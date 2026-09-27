@@ -49,6 +49,8 @@ for (const u of UNITS) for (const sc of u.scenes) {
       const toks = (s, what) => {
         if (typeof s !== 'string') return;
         for (const m of s.matchAll(TOK)) if (!has(m[1])) err(`${what}에 없는 배역 {${m[1]}}`);
+        // 자동 조사 변환은 이/가·은/는·을/를·과/와·으로/로만 한다. 받침에 따라 바뀌어야 하는 다른 말은 이름 뒤에 바로 붙이지 않는다.
+        for (const m of s.matchAll(/\{[A-Z]\}(이에요|예요|이고|이다|이랑|랑|이야|야|아)(?![가-힣])/g)) err(`${what}: "${m[0]}"는 받침에 따라 틀려요`);
       };
       for (const k of Object.keys(roles)) toks(roles[k], `roles.${k}`);
       for (const ft of sc.facts) {
