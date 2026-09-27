@@ -8,8 +8,8 @@ const start = html.indexOf('<script>'), end = html.indexOf('/* ---------- 상태
 if (start < 0 || end < 0) { console.error('<script> 또는 "/* ---------- 상태" 주석을 찾지 못했어요.'); process.exit(1); }
 const ctx = {};
 vm.createContext(ctx);
-vm.runInContext(html.slice(start + 8, end) + ';this.UNITS=UNITS;this.POS=POS;', ctx);
-const { UNITS, POS } = ctx;
+vm.runInContext(html.slice(start + 8, end) + ';this.UNITS=UNITS;this.POS=POS;this.castOf=castOf;this.HINTS=HINTS;', ctx);
+const { UNITS, POS, castOf, HINTS } = ctx;
 
 const KINDS = ['claim', 'real', 'act', 'direct', 'dead'];
 const TONES = ['ok', 'kak', 'gi', 'note'];
@@ -53,6 +53,11 @@ for (const u of UNITS) for (const sc of u.scenes) {
         for (const m of s.matchAll(/\{[A-Z]\}(이에요|예요|이고|이다|이랑|랑|이야|야|아)(?![가-힣])/g)) err(`${what}: "${m[0]}"는 받침에 따라 틀려요`);
       };
       for (const k of Object.keys(roles)) toks(roles[k], `roles.${k}`);
+      const hint = castOf(u, sc, f);
+      for (const k of Object.keys(hint)) {
+        if (!has(k)) err(`cast에 없는 배역 ${k}`);
+        if (!HINTS.includes(hint[k])) err(`cast.${k} "${hint[k]}"`);
+      }
       for (const ft of sc.facts) {
         if (ft.show && !ft.show(f)) continue;
         if (ft.radio) ft.radio.forEach(o => toks(o.label, `선택지 ${ft.k}`)); else toks(ft.label, `체크박스 ${ft.k}`);

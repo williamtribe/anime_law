@@ -11,7 +11,9 @@
   - 취소 단원 배역: A 채권자, B 채무자, C 수익자, D 전득자(장면에 따라 양수인·보증인·주채무자). 단원에 `legend:{real,act,direct}`를 주면 관계도 범례 문구가 바뀐다.
 
 ## 코드 구조 (`index.html`의 `<script>`)
-- `SEED`: 기본 인물 `{id,name,img(base64|null)}`.
+- `SEED`: 기본 인물 `{id,name,tag?,img(base64|null)}`. `tag`: `build` 건설업체(레제건설·두산건설), `bank` 은행(마키마캐피탈·우리은행), `villain` 악역(조준한). 나머지는 지정 없음.
+- `castOf(u,sc,f)`: 자리마다 성격을 정한다. `v` 보호받는 쪽(피해자) · `x` 가해자 · `bank` · `build` · `''`. 배역 이름의 낱말(은행·수급인·불법점유자 등)과 단원(취소는 채무자 B가 가해자, 대위는 채무자 B 또는 불법점유자 등 C)으로 정하고, 장면의 `cast`로 덮어쓴다.
+- 기본 배역(`autoAssign`): 은행·건설·가해자 자리에 해당 태그 인물을 먼저 앉히고, 피해자 자리는 덴지부터, 나머지는 장면마다 돌려 가며 앉힌다. 사용자가 고른 자리는 `state.pick[장면id]`에 남고 "기본 배역으로"로 지운다.
 - `POS`/`LP`: 노드 좌표(viewBox 420×400). A(80,112) B(340,112) C(340,300) D(80,300). 수익자·전득자 때문에 노드가 5개 필요하면 `POS`에 E를 추가한다(`TOK` 정규식 `[ABCD]`도 함께 넓힐 것).
 - `ALLCASES`: "각하·기각 사유 모음" 목록.
 - `UNITS`: 단원 데이터. **새 단원은 마지막 `'prac'` 단원 앞에 넣는다.**
@@ -19,7 +21,7 @@
 
 ### 장면 스키마
 ```
-{ id, title, cases, roles:{A,B,C,D?}|f=>…, facts:[{k,label,def,show?}|{k,radio:[{v,label}],def}],
+{ id, title, cases, roles:{A,B,C,D?}|f=>…, cast?:{A:'v'|'x'|'bank'|'build'|''}|f=>…, facts:[{k,label,def,show?}|{k,radio:[{v,label}],def}],
   edges:f=>[{a,b,label,kind:'claim'|'real'|'act'|'direct'|'dead',off?,t?,lp?:[dx,dy,anchor],noArrow?,hideLine?}],
   judge:f=>({tone:'ok'|'kak'|'gi'|'note',head,body}),
   ex:{s?,j?,p?,sfix?} }   // 문자열 또는 f=>문자열|null, null이면 그 탭을 숨김
