@@ -45,3 +45,38 @@ returns void language sql security definer set search_path = '' as $$
 $$;
 revoke all on function public.delete_my_account() from public, anon;
 grant execute on function public.delete_my_account() to authenticated;
+
+-- ---------- 비공개 기본 인물(허용된 사람만) ----------
+-- private_members에 있는 이메일로 로그인하면 private_people이 기본 인물로 쓰인다. 다른 사람에게는 행이 0개로 보인다.
+-- 멤버 추가: insert into public.private_members(email) values ('someone@example.com');
+create table if not exists public.private_members (
+  email text primary key check (email = lower(email))
+);
+alter table public.private_members enable row level security;   -- 정책 없음: 앱에서 직접 읽거나 쓸 수 없다
+
+create or replace function public.is_private_member()
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.private_members m where m.email = lower(auth.jwt() ->> 'email'));
+$$;
+revoke all on function public.is_private_member() from public, anon;
+grant execute on function public.is_private_member() to authenticated;
+
+create table if not exists public.private_people (
+  id text primary key,            -- 예전 SEED id(seed-sw 등)를 그대로 써서 저장된 자리 배치가 이어진다
+  name text not null,
+  tag text check (tag in ('villain','bank','build')),
+  img_path text,
+  sort int not null default 0
+);
+alter table public.private_people enable row level security;
+drop policy if exists "members read" on public.private_people;
+create policy "members read" on public.private_people for select to authenticated
+  using (public.is_private_member());
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('private-cast', 'private-cast', false, 1048576, array['image/jpeg'])
+on conflict (id) do update set public = false;
+
+drop policy if exists "members read private-cast" on storage.objects;
+create policy "members read private-cast" on storage.objects for select to authenticated
+  using (bucket_id = 'private-cast' and public.is_private_member());

@@ -14,6 +14,20 @@
 6. **Project Settings → API**에서 `Project URL`과 `anon public` 키를 복사한다.
    - anon 키는 브라우저에 공개되는 키라 괜찮다. `service_role` 키는 절대 앱에 넣지 않는다.
 
+## 1-1. 비공개 기본 인물(지인 사진) 올리기
+예전 기본 인물 13명(지인 사진, 기업 로고, 캐릭터 이미지)은 공개 빌드에 넣지 않는다. Supabase의 비공개 영역에 올리고, 허용한 이메일로 로그인한 사람에게만 기본 인물로 보여 준다.
+1. 저장소 폴더에서 목록 확인: `node tools/private_cast.mjs --dry-run`
+2. 올리기(**Project Settings → API**의 `service_role` 키. 이 키는 이 명령에만 쓰고 어디에도 저장하지 않는다):
+   ```
+   SUPABASE_URL=https://xxxx.supabase.co SUPABASE_SERVICE_ROLE_KEY=… node tools/private_cast.mjs
+   ```
+3. SQL Editor에서 볼 수 있는 사람 추가(소문자 이메일):
+   ```
+   insert into public.private_members(email) values ('me@example.com'), ('friend@example.com');
+   ```
+   빼려면 `delete from public.private_members where email = '…';`
+4. 그 이메일로 로그인하면 덴지·조준한·마키마캐피탈 등이 기본 인물로 나오고, 예전 자리 배치도 그대로 이어진다. 다른 사람에게는 가상 인물이 나온다.
+
 ## 2. Cloudflare Pages 연결
 1. Cloudflare 대시보드 → **Workers & Pages → Create → Pages → Connect to Git** → `williamtribe/anime_law` 선택(비공개 저장소도 된다).
 2. 빌드 설정

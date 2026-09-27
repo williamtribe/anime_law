@@ -1770,9 +1770,10 @@ function facts(sc){
   return state.facts[sc.id];
 }
 function val(x,f){return typeof x==='function'?x(f):x;}
-const NEUTRAL=['seed-n1','seed-n2','seed-n3','seed-n4','seed-n5','seed-n6'];
+const PUBLIC_NEUTRAL=['seed-n1','seed-n2','seed-n3','seed-n4','seed-n5','seed-n6'];
+let seeds=SEED,NEUTRAL=PUBLIC_NEUTRAL;   // 허용된 계정은 loadCloud에서 비공개 기본 인물로 바뀐다
 const HINT_TAG={x:'villain',bank:'bank',build:'build'};
-function tagOf(p){const s=SEED.find(x=>x.id===p.id);return p.tag||(s&&s.tag)||'';}
+function tagOf(p){const s=seeds.find(x=>x.id===p.id);return p.tag||(s&&s.tag)||'';}
 function autoAssign(u,sc,f){
   const hint=castOf(u,sc,f),used=new Set(),out={};
   const n=[...(u.id+sc.id)].reduce((h,c)=>(h*31+c.charCodeAt(0))>>>0,7);
@@ -1975,6 +1976,7 @@ async function delPerson(c){
 }
 
 async function loadLocal(){
+  seeds=SEED;NEUTRAL=PUBLIC_NEUTRAL;
   cast=SEED.map(p=>({...p}));
   $('storeNote').textContent=CFG?'추가한 인물은 이 기기에만 저장돼요. 로그인하면 계정에 저장돼 다른 기기에서도 보여요.':'추가한 인물은 이 기기의 브라우저에만 저장돼요.';
   if(!db) db=await openDB();
@@ -1993,12 +1995,24 @@ async function loadCloud(){
   if(pr.data&&pr.data.data&&pr.data.data.state){state=Object.assign(state,pr.data.data.state);state.pick=state.pick||{};state.hidden=state.hidden||[];}
   const {data,error}=await sb.from('people').select('id,name,tag,img_path').order('created_at');
   if(error){$('storeNote').textContent='계정의 인물을 불러오지 못했어요. 새로고침해 주세요.';return;}
+  await loadPrivateSeeds();
   const paths=data.filter(p=>p.img_path).map(p=>p.img_path),urls={};
   if(paths.length){const r=await sb.storage.from(BUCKET).createSignedUrls(paths,60*60*12);(r.data||[]).forEach(x=>{if(x.signedUrl)urls[x.path]=x.signedUrl;});}
-  cast=SEED.filter(p=>!state.hidden.includes(p.id)).map(p=>({...p}))
+  cast=seeds.filter(p=>!state.hidden.includes(p.id)).map(p=>({...p}))
     .concat(data.map(p=>({id:p.id,name:p.name,tag:p.tag||'',img:urls[p.img_path]||null,img_path:p.img_path,cloud:true})));
   $('storeNote').textContent='추가한 인물은 계정에 저장돼요. 사진은 본인만 볼 수 있어요.';
   renderAll();
+}
+
+// 비공개 기본 인물: private_members에 있는 계정에만 행이 보인다(supabase/schema.sql). 없으면 공개 SEED를 쓴다.
+async function loadPrivateSeeds(){
+  seeds=SEED;NEUTRAL=PUBLIC_NEUTRAL;
+  const {data}=await sb.from('private_people').select('id,name,tag,img_path,sort').order('sort');
+  if(!data||!data.length) return;
+  const urls={},paths=data.filter(p=>p.img_path).map(p=>p.img_path);
+  if(paths.length){const r=await sb.storage.from('private-cast').createSignedUrls(paths,60*60*12);(r.data||[]).forEach(x=>{if(x.signedUrl)urls[x.path]=x.signedUrl;});}
+  seeds=data.map(p=>({id:p.id,name:p.name,tag:p.tag||'',img:urls[p.img_path]||null,priv:true}));
+  NEUTRAL=seeds.filter(p=>!p.tag).map(p=>p.id);
 }
 
 // 로그인 전 이 기기에 추가한 인물을 계정으로 옮길지 한 번 묻는다.
