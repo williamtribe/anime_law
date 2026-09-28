@@ -69,7 +69,7 @@ svg.graph{width:100%;max-width:560px;display:block;margin:0 auto}
 .levels{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
 .lv{border:1px solid var(--line);background:transparent;border-radius:8px;padding:5px 10px;cursor:pointer;font-size:14px}
 .lv[aria-pressed="true"]{border-color:var(--ink);background:var(--ink);color:var(--paper)}
-.ex p{margin:0 0 10px}
+.ex p{margin:0 0 10px;word-break:keep-all;overflow-wrap:anywhere}
 .ex .who{color:var(--who);font-weight:600}
 .ex .lab{font-weight:600}
 .ex .quote{border-left:3px solid var(--line);padding-left:10px;color:var(--ink)}
@@ -126,15 +126,18 @@ main.wide{max-width:1480px}
 .st-frame{width:100%;aspect-ratio:9/16;background:var(--paper);color:var(--ink);
   border:1px solid var(--line);border-radius:10px;display:flex;flex-direction:column;padding:7cqw 5cqw 5cqw;gap:3cqw;overflow:hidden}
 .st-top .st-unit{font-size:3.4cqw;color:var(--muted);font-weight:600}
+.st-top{word-break:keep-all}
 .st-top h2{font:700 7cqw/1.2 "Gowun Batang",serif;margin:.6cqw 0 .8cqw}
 .st-top p{font-size:3.2cqw;color:var(--muted);margin:0}
-.st-text{font-size:4.3cqw;line-height:1.55;background:var(--card);border:1px solid var(--line);border-radius:3cqw;padding:3.4cqw 4cqw}
+.st-text{word-break:keep-all;overflow-wrap:anywhere;font-size:4.3cqw;line-height:1.55;background:var(--card);border:1px solid var(--line);border-radius:3cqw;padding:3.4cqw 4cqw}
 .st-text .lab{display:inline-block;font-size:3.2cqw;font-weight:700;color:var(--paper);background:var(--ink);border-radius:99px;padding:0 2.2cqw;margin-right:1.5cqw;vertical-align:.3cqw}
+.st-text.long{font-size:3.7cqw;line-height:1.5}
+.st-text.xlong{font-size:3.2cqw;line-height:1.45}
 .st-text .who{color:var(--who);font-weight:700}
 .st-text.quote{font-family:"Gowun Batang",serif}
 .st-graph{width:100%;display:block;flex:1 1 auto;min-height:0}
 .st-top,.st-text,.st-verdict,.st-foot{flex:none}   /* 공간이 모자라면 관계도만 줄어든다 */
-.st-verdict{display:flex;align-items:center;gap:2.4cqw;border-radius:3cqw;padding:2.8cqw 4cqw}
+.st-verdict{word-break:keep-all;display:flex;align-items:center;gap:2.4cqw;border-radius:3cqw;padding:2.8cqw 4cqw}
 .st-verdict .tag{margin:0!important;flex:none;font-size:3cqw!important;padding:0 2cqw!important}
 .st-verdict strong{font-size:4.6cqw!important}
 .st-verdict div{display:none}
@@ -2047,7 +2050,7 @@ function renderEx(){
 }
 function exHTML(txt){
   return txt.split(/\n\s*\n/).map(par=>{
-    let s=esc(par.trim());
+    let s=esc(par.trim()).replace(/\n/g,'<br>');
     s=s.replace(TOK,(m,k,p)=>{const n=nameOf(k);return `<span class="who">${esc(n)}</span>`+josa(n,p);});
     const m=s.match(/^\[([^\]]+)\]\s*/);
     if(m){const lab=m[1];s=s.slice(m[0].length);return `<p class="${lab==='판시'||lab==='조문'?'quote':''}"><span class="lab">${lab}</span> ${s}</p>`;}
@@ -2149,7 +2152,7 @@ function storyPick(sc,f,ps){const w=state.story.what;
   const lv=w.split(':')[0];
   return ps.find(p=>p.key===w)||ps.find(p=>p.lv===lv)||ps[0]||null;}
 function storyHTML(t){   // 배역 이름을 강조해서 채운다
-  const marked=esc(t.txt).replace(TOK,(m,k,p)=>{const n=nameOf(k);return `<span class="who">${esc(n)}</span>`+josa(n,p);});
+  const marked=esc(t.txt).replace(/\n/g,'<br>').replace(TOK,(m,k,p)=>{const n=nameOf(k);return `<span class="who">${esc(n)}</span>`+josa(n,p);});
   return `<span class="lab">${esc(t.lab)}</span>${marked}`;}
 function renderStory(){
   const u=curUnit(),sc=curScene(),f=facts(sc),ps=storyParas(sc,f),t=storyPick(sc,f,ps);
@@ -2162,8 +2165,9 @@ function renderStory(){
   // 사람이 넷이면 선·글자가 가리지 않게 덜 키운다
   drawGraph($('stGraph'),sc,f,val(sc.roles,f).D?1.2:1.5,'st-');renderVerdict($('stVerdict'),sc,f);
   const top=$('stTextTop'),bot=$('stTextBottom');
-  [top,bot].forEach(x=>{x.hidden=true;x.innerHTML='';x.classList.remove('quote');});
-  if(t){const box=state.story.top?top:bot;box.hidden=false;box.innerHTML=storyHTML(t);box.classList.toggle('quote',!!t.quote);}
+  [top,bot].forEach(x=>{x.hidden=true;x.innerHTML='';x.classList.remove('quote','long','xlong');});
+  if(t){const box=state.story.top?top:bot,n=fill(t.txt).length;box.hidden=false;box.innerHTML=storyHTML(t);box.classList.toggle('quote',!!t.quote);
+    if(n>200)box.classList.add('xlong');else if(n>110)box.classList.add('long');}   // 글이 길면 글자를 줄여 관계도 자리를 남긴다
   $('stVerdict').hidden=!!t&&t.key==='v';
   $('stPos').textContent=state.story.top?'글: 그래프 위':'글: 그래프 아래';
   $('storyBtn').textContent='인스타 화면 끄기';
