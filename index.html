@@ -118,11 +118,13 @@ main.wide{max-width:1480px}
 .layout li .nm{flex:1}
 .layout li button{border:1px solid var(--line);background:transparent;border-radius:6px;width:34px;height:30px;cursor:pointer}
 .layout li button:disabled{opacity:.3;cursor:default}
-/* 스토리·릴스 화면(9:16) */
-.story{position:fixed;inset:0;z-index:50;background:#000;display:flex;align-items:center;justify-content:center}
-.story[hidden]{display:none}
-.st-frame{container-type:inline-size;width:100vw;height:100dvh;background:var(--paper);color:var(--ink);
-  display:flex;flex-direction:column;padding:7cqw 5cqw 5cqw;gap:3cqw;overflow:hidden}
+/* 인스타 화면: 배치 패널 안의 9:16 영역. 이 영역만 화면 녹화·캡처한다 */
+.st-ctrl{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
+.st-ctrl select{flex:1 1 180px;min-width:0;height:36px;border:1px solid var(--line);border-radius:8px;padding:0 8px;background:var(--card)}
+.st-ctrl .btn{height:36px;font-size:14px;padding:0 12px}
+.st-wrap{container-type:inline-size;max-width:440px;margin:0 auto}   /* cqw 기준: 틀 바깥 폭 */
+.st-frame{width:100%;aspect-ratio:9/16;background:var(--paper);color:var(--ink);
+  border:1px solid var(--line);border-radius:10px;display:flex;flex-direction:column;padding:7cqw 5cqw 5cqw;gap:3cqw;overflow:hidden}
 .st-top .st-unit{font-size:3.4cqw;color:var(--muted);font-weight:600}
 .st-top h2{font:700 7cqw/1.2 "Gowun Batang",serif;margin:.6cqw 0 .8cqw}
 .st-top p{font-size:3.2cqw;color:var(--muted);margin:0}
@@ -132,20 +134,11 @@ main.wide{max-width:1480px}
 .st-text.quote{font-family:"Gowun Batang",serif}
 .st-graph{width:100%;display:block;flex:1 1 auto;min-height:0}
 .st-top,.st-text,.st-verdict,.st-foot{flex:none}   /* 공간이 모자라면 관계도만 줄어든다 */
-@media (min-aspect-ratio:9/16){.st-frame{width:56.25dvh}}   /* 폰보다 넓은 화면에서는 9:16 */
-.st-verdict{display:flex;align-items:center;gap:2.4cqw}
-.st-verdict .tag{margin:0!important;flex:none}
-.st-verdict div{display:none}
-.st-verdict{border-radius:3cqw;padding:2.8cqw 4cqw}
-.st-verdict .tag{font-size:3cqw!important;padding:0 2cqw!important}
+.st-verdict{display:flex;align-items:center;gap:2.4cqw;border-radius:3cqw;padding:2.8cqw 4cqw}
+.st-verdict .tag{margin:0!important;flex:none;font-size:3cqw!important;padding:0 2cqw!important}
 .st-verdict strong{font-size:4.6cqw!important}
-.st-verdict div{font-size:3.5cqw;line-height:1.5}
+.st-verdict div{display:none}
 .st-foot{display:flex;justify-content:space-between;font-size:3cqw;color:var(--muted);margin-top:auto}
-.st-ctrl{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);display:flex;gap:6px;flex-wrap:wrap;justify-content:center;
-  background:rgba(20,22,28,.86);color:#fff;border-radius:14px;padding:8px;max-width:calc(100vw - 16px);z-index:51}
-.st-ctrl[hidden]{display:none}
-.st-ctrl button,.st-ctrl select{height:32px;border-radius:8px;border:1px solid rgba(255,255,255,.35);background:transparent;color:#fff;padding:0 9px;font-size:13px}
-.st-ctrl select option{color:#000}
 /* 개관 */
 dialog.intro{max-width:680px;width:calc(100% - 32px);border:1px solid var(--line);border-radius:16px;padding:0;background:var(--card);color:var(--ink)}
 dialog.intro::backdrop{background:rgba(0,0,0,.45)}
@@ -190,7 +183,7 @@ dialog.intro::backdrop{background:rgba(0,0,0,.45)}
     <section data-panel="scene" aria-labelledby="h-scene">
       <h2 id="h-scene">사건</h2>
       <div class="scenes" id="scenes" role="group" aria-label="판례"></div>
-      <div class="row" style="margin:0 0 6px;align-items:center;justify-content:space-between"><p class="meta" id="meta" style="margin:0"></p><button class="btn" id="storyBtn" style="height:34px;font-size:14px">스토리·릴스 화면</button></div>
+      <div class="row" style="margin:0 0 6px;align-items:center;justify-content:space-between"><p class="meta" id="meta" style="margin:0"></p><button class="btn" id="storyBtn" style="height:34px;font-size:14px">인스타 화면 켜기</button></div>
       <svg class="graph" id="graph" viewBox="0 0 420 400" role="img" aria-label="당사자 관계도"></svg>
       <div class="legend" id="legend"><span class="lg-claim" data-k="claim">채권</span><span class="lg-real" data-k="real">물권적 청구권·담보</span><span class="lg-act" data-k="act">대위 행사</span><span class="lg-direct" data-k="direct">직접 청구</span><span class="lg-dead" data-k="dead">인정 안 됨</span></div>
       <div class="facts" id="facts"></div>
@@ -230,31 +223,28 @@ dialog.intro::backdrop{background:rgba(0,0,0,.45)}
         <p class="note" id="storeNote">추가한 인물은 이 기기의 브라우저에만 저장돼요.</p>
       </details>
     </section>
+    <section data-panel="story" aria-labelledby="h-story">
+      <h2 id="h-story">인스타 화면</h2>
+      <div class="st-ctrl">
+        <select id="stWhat" aria-label="보여 줄 글"></select>
+        <button class="btn" id="stPos">글: 그래프 위</button>
+        <button class="btn" id="stPrev" aria-label="이전 사실">◀</button><button class="btn" id="stNext" aria-label="다음 사실">▶</button>
+        <button class="btn" id="stPlay">자동 재생</button>
+      </div>
+      <div class="st-wrap"><div class="st-frame" id="stFrame">
+        <div class="st-top"><div class="st-unit" id="stUnit"></div><h2 id="stTitle"></h2><p id="stCases"></p></div>
+        <div class="st-text" id="stTextTop"></div>
+        <svg class="st-graph" id="stGraph" viewBox="-8 -24 436 440" role="img" aria-label="당사자 관계도"></svg>
+        <div class="st-text" id="stTextBottom"></div>
+        <div class="st-verdict verdict" id="stVerdict"></div>
+        <div class="st-foot"><span>판례 캐스팅</span><span>anime-law.pages.dev</span></div>
+      </div></div>
+      <p class="note">이 9:16 칸만 화면 녹화하거나 캡처해서 스토리·릴스에 올리세요. 옆 패널에서 배역을 바꾸면 바로 반영돼요.</p>
+    </section>
   </div>
 
   <p class="foot">학습용으로 단순화한 사례예요. 책: 변리사 민법(채권자대위 56–71쪽, 채권자취소 71쪽~). 쉬운 설명과 강의 요약은 공부 모임과 강의 내용을 바탕으로 다시 쓴 요약이고, 판례 포섭의 [판시]는 판결문 문장이에요. <a href="privacy.html">개인정보 처리방침</a></p>
 </main>
-
-<div class="story" id="story" hidden role="dialog" aria-label="스토리·릴스 화면">
-  <div class="st-frame" id="stFrame">
-    <div class="st-top"><div class="st-unit" id="stUnit"></div><h2 id="stTitle"></h2><p id="stCases"></p></div>
-    <div class="st-text" id="stTextTop"></div>
-    <svg class="st-graph" id="stGraph" viewBox="-8 -24 436 440" role="img" aria-label="당사자 관계도"></svg>
-    <div class="st-text" id="stTextBottom"></div>
-    <div class="st-verdict verdict" id="stVerdict"></div>
-    <div class="st-foot"><span>판례 캐스팅</span><span>anime-law.pages.dev</span></div>
-  </div>
-  <div class="st-ctrl" id="stCtrl">
-    <select id="stWhat" aria-label="보여 줄 글">
-      <option value="p">포섭</option><option value="h">판시</option><option value="s">쉬운 설명</option><option value="j">강의 요약</option><option value="v">결론만</option><option value="none">글 없음</option>
-    </select>
-    <button id="stPos">글: 그래프 위</button>
-    <button id="stPrev" aria-label="이전 사실">◀</button><button id="stNext" aria-label="다음 사실">▶</button>
-    <button id="stPlay">자동 재생</button>
-    <button id="stHide">버튼 숨기기</button>
-    <button id="stClose">닫기</button>
-  </div>
-</div>
 
 <dialog class="intro" id="intro" aria-labelledby="introTitle">
   <div class="in">
@@ -940,7 +930,9 @@ ${t}`;
     },
     ex:{
       s:f=>({
-        div:`피대위권리는 일신전속권이 아니어야 돼. 대위해서 이혼할 수 없고 대위해서 청혼할 수 없잖아.`,
+        div:`{A}가 아무리 {B}가 돈을 안 갚아서 화나도, {B}를 배우자 {C}와 이혼시켜서 재산분할로 돈 받아 내게 할 수는 없어. 이혼하고 재산분할 받을지 말지는 {B}가 정할 일이거든.
+
+피대위권리는 일신전속권이 아니어야 돼. 대위해서 이혼할 수 없고 대위해서 청혼할 수 없잖아.`,
         res:`피대위권리는 일신전속권이 아니어야 돼. 대위해서 이혼할 수 없고 대위해서 청혼할 수 없잖아.`,
         fam:`피대위권리는 일신전속권이 아니어야 돼. 대위해서 이혼할 수 없고 대위해서 청혼할 수 없잖아.`,
         sol:`위자료도 사회 관념상 대위하면 안 될 것 같지. 근데 금액이 확정되면 할 수 있을 것 같고.`,
@@ -1889,12 +1881,13 @@ const LEVELS=[['s','쉬운 설명'],['j','강의 요약'],['p','판례 포섭']]
 let state={unit:'req',scene:{},facts:{},assign:{},pick:{},hidden:[],level:'s'};
 try{const s=JSON.parse(localStorage.getItem('cc2-state')||'null'); if(s&&s.unit) state=Object.assign(state,s);}catch(e){}
 state.pick=state.pick||{};state.hidden=state.hidden||[];
-const PANELS={scene:'사건',ex:'설명',roles:'배역',cast:'인물 보관함'};
-const DEF_LAYOUT={cols:2,order:['scene','ex','roles','cast'],off:[]};
+const PANELS={scene:'사건',ex:'설명',roles:'배역',cast:'인물 보관함',story:'인스타 화면'};
+const DEF_LAYOUT={cols:2,order:['scene','ex','roles','cast','story'],off:['story']};
 function fixLayout(){const l=state.layout||{};
   const order=(Array.isArray(l.order)?l.order:[]).filter(k=>PANELS[k]);
-  for(const k of DEF_LAYOUT.order) if(!order.includes(k)) order.push(k);
-  state.layout={cols:[1,2,3].includes(l.cols)?l.cols:2,order,off:(Array.isArray(l.off)?l.off:[]).filter(k=>PANELS[k]&&k!=='scene')};}
+  const off=(Array.isArray(l.off)?l.off:DEF_LAYOUT.off).filter(k=>PANELS[k]&&k!=='scene');
+  for(const k of DEF_LAYOUT.order) if(!order.includes(k)){order.push(k);if(DEF_LAYOUT.off.includes(k)&&!off.includes(k))off.push(k);}   // 새 패널은 처음엔 꺼 둔다
+  state.layout={cols:[1,2,3].includes(l.cols)?l.cols:2,order,off};}
 fixLayout();
 function save(){try{localStorage.setItem('cc2-state',JSON.stringify(state));}catch(e){} savePrefs();}
 let cast=[];
@@ -1987,7 +1980,7 @@ function renderGraph(){
   $('legend').querySelectorAll('span').forEach(x=>x.textContent=lg[x.dataset.k]);
   drawGraph($('graph'),sc,f,1,'');
   renderVerdict($('verdict'),sc,f);
-  if(!$('story').hidden) renderStory();
+  if(storyOn()) renderStory();
 }
 // z: 크기 배율(스토리 화면은 크게), id: 같은 문서 안 svg끼리 marker·clipPath id가 겹치지 않게 붙이는 접두어
 function drawGraph(svg,sc,f,z,id){
@@ -2117,38 +2110,50 @@ function renderLayout(){
     const mv=(d,t,lab)=>{const b=document.createElement('button');b.textContent=t;b.setAttribute('aria-label',PANELS[k]+' '+lab);
       b.disabled=i+d<0||i+d>=l.order.length;b.onclick=()=>{const o=l.order;[o[i],o[i+d]]=[o[i+d],o[i]];changed();};return b;};
     li.append(cb,nm,mv(-1,'↑','앞으로'),mv(1,'↓','뒤로'));ol.appendChild(li);});
-  function changed(){save();applyLayout();renderLayout();}
+  function changed(){save();applyLayout();renderLayout();
+    if(storyOn())renderStory();else{storyStop();$('storyBtn').textContent='인스타 화면 켜기';}}
 }
 $('layoutBtn').onclick=()=>{const p=$('layout'),open=p.hidden;p.hidden=!open;$('layoutBtn').setAttribute('aria-expanded',String(open));if(open)renderLayout();};
 $('layoutReset').onclick=()=>{state.layout=JSON.parse(JSON.stringify(DEF_LAYOUT));save();applyLayout();renderLayout();};
 applyLayout();
 
-/* ---------- 스토리·릴스 화면 ---------- */
-// 휴대폰 세로(9:16) 한 장에 제목·글·큰 관계도·결론을 담는다. 스크린샷(스토리)이나 화면 녹화(릴스)용.
-state.story=Object.assign({what:'p',top:true},state.story||{});
+/* ---------- 인스타 화면 ---------- */
+// 배치 패널 안 9:16 칸에 제목·글·큰 관계도·결론을 담는다. 그 칸만 녹화·캡처해서 스토리·릴스에 쓴다.
+state.story=Object.assign({what:'p:포섭',top:true},state.story||{});
+if(!/:|^v$|^none$/.test(state.story.what)) state.story.what='p:포섭';   // 예전 값(p·h·s·j) 정리
 let stTimer=null;
-function storyParas(k,f,sc){const t=val((sc.ex||{})[k],f);return t?t.split(/\n\s*\n/).map(x=>x.trim()).filter(Boolean):[];}
-function storyText(sc,f){
-  const w=state.story.what;if(w==='none')return null;
-  if(w==='v'){const v=sc.judge(f);return {lab:'결론',txt:v.head+(v.body?' '+v.body:'')};}
-  if(w==='p'||w==='h'){const lab=w==='p'?'포섭':'판시',ps=storyParas('p',f,sc);
-    const hit=ps.find(x=>x.startsWith('['+lab+']'));if(hit)return {lab,txt:hit.replace(/^\[[^\]]+\]\s*/,''),quote:w==='h'};
-    const s1=storyParas('s',f,sc)[0];return s1?{lab:'쉬운 설명',txt:s1.replace(/^\[[^\]]+\]\s*/,'')}:null;}
-  const p=storyParas(w,f,sc)[0];if(!p)return null;const m=p.match(/^\[([^\]]+)\]\s*/);
-  return {lab:m?m[1]:(w==='s'?'쉬운 설명':'강의 요약'),txt:m?p.slice(m[0].length):p};
+function storyOn(){return !state.layout.off.includes('story');}
+function storyParas(sc,f){   // 모든 설명 단계의 문단: [{key,lv,lab,txt,quote}]
+  const out=[];
+  LEVELS.forEach(([lv,name])=>{const t=val((sc.ex||{})[lv],f);if(!t)return;
+    t.split(/\n\s*\n/).map(x=>x.trim()).filter(Boolean).forEach((p,i)=>{const m=p.match(/^\[([^\]]+)\]\s*/);
+      out.push({key:lv+':'+(m?m[1]:i+1),lv,name,lab:m?m[1]:name,txt:m?p.slice(m[0].length):p,quote:m&&m[1]==='판시'});});});
+  return out;
 }
-function storyHTML(t){const s=esc(t.txt).replace(TOK,(m,k,p)=>{const n=nameOf(k);return `<span class="who">${esc(n)}</span>`+josa(n,p);});
-  return `<span class="lab">${esc(t.lab)}</span>${s}`;}
+function storyPick(sc,f,ps){const w=state.story.what;
+  if(w==='none')return null;
+  if(w==='v'){const v=sc.judge(f);return {key:'v',lab:'결론',txt:v.head+(v.body?' '+v.body:'')};}
+  const lv=w.split(':')[0];
+  return ps.find(p=>p.key===w)||ps.find(p=>p.lv===lv)||ps[0]||null;}
+function storyHTML(t){   // 배역 이름을 강조해서 채운다
+  const marked=esc(t.txt).replace(TOK,(m,k,p)=>{const n=nameOf(k);return `<span class="who">${esc(n)}</span>`+josa(n,p);});
+  return `<span class="lab">${esc(t.lab)}</span>${marked}`;}
 function renderStory(){
-  const u=curUnit(),sc=curScene(),f=facts(sc),t=storyText(sc,f);
+  const u=curUnit(),sc=curScene(),f=facts(sc),ps=storyParas(sc,f),t=storyPick(sc,f,ps);
+  const sel=$('stWhat');sel.innerHTML='';
+  ps.forEach(p=>{const o=document.createElement('option');o.value=p.key;
+    const head=fill(p.txt).slice(0,18);o.textContent=`${p.name} · ${p.lab===p.name?'':p.lab+' · '}${head}…`;sel.appendChild(o);});
+  [['v','결론만'],['none','글 없음']].forEach(([v,l])=>{const o=document.createElement('option');o.value=v;o.textContent=l;sel.appendChild(o);});
+  sel.value=t?t.key:'none';
   $('stUnit').textContent=u.title;$('stTitle').textContent=sc.title;$('stCases').textContent=sc.cases;
   // 사람이 넷이면 선·글자가 가리지 않게 덜 키운다
   drawGraph($('stGraph'),sc,f,val(sc.roles,f).D?1.2:1.5,'st-');renderVerdict($('stVerdict'),sc,f);
   const top=$('stTextTop'),bot=$('stTextBottom');
   [top,bot].forEach(x=>{x.hidden=true;x.innerHTML='';x.classList.remove('quote');});
   if(t){const box=state.story.top?top:bot;box.hidden=false;box.innerHTML=storyHTML(t);box.classList.toggle('quote',!!t.quote);}
-  $('stVerdict').hidden=state.story.what==='v';
-  $('stWhat').value=state.story.what;$('stPos').textContent=state.story.top?'글: 그래프 위':'글: 그래프 아래';
+  $('stVerdict').hidden=!!t&&t.key==='v';
+  $('stPos').textContent=state.story.top?'글: 그래프 위':'글: 그래프 아래';
+  $('storyBtn').textContent='인스타 화면 끄기';
 }
 // 사실 조합(체크박스·선택지의 모든 경우)을 차례로 넘긴다
 function storyCombos(sc){return sc.facts.reduce((r,ft)=>{const vs=ft.radio?ft.radio.map(o=>o.v):[false,true];
@@ -2157,19 +2162,16 @@ function storyStep(d){const sc=curScene(),cs=storyCombos(sc),f=facts(sc);
   const i=cs.findIndex(c=>Object.keys(c).every(k=>c[k]===f[k]));
   state.facts[sc.id]={...cs[((i<0?0:i)+d+cs.length)%cs.length]};syncAssign();save();renderAll();}
 function storyStop(){clearInterval(stTimer);stTimer=null;$('stPlay').textContent='자동 재생';}
-function openStory(){$('story').hidden=false;$('stCtrl').hidden=false;document.body.style.overflow='hidden';renderStory();}
-function closeStory(){storyStop();$('story').hidden=true;document.body.style.overflow='';}
-$('storyBtn').onclick=openStory;
-$('stClose').onclick=closeStory;
+function setStory(on){const l=state.layout;l.off=on?l.off.filter(k=>k!=='story'):l.off.concat('story');
+  if(!on){storyStop();$('storyBtn').textContent='인스타 화면 켜기';}
+  save();applyLayout();if(!$('layout').hidden)renderLayout();
+  if(on){renderStory();document.querySelector('[data-panel="story"]').scrollIntoView({behavior:'smooth',block:'nearest'});}}
+$('storyBtn').onclick=()=>setStory(!storyOn());
 $('stWhat').onchange=()=>{state.story.what=$('stWhat').value;save();renderStory();};
 $('stPos').onclick=()=>{state.story.top=!state.story.top;save();renderStory();};
 $('stPrev').onclick=()=>storyStep(-1);
 $('stNext').onclick=()=>storyStep(1);
 $('stPlay').onclick=()=>{if(stTimer){storyStop();return;}$('stPlay').textContent='멈춤';stTimer=setInterval(()=>storyStep(1),3500);};
-$('stHide').onclick=()=>{$('stCtrl').hidden=true;};
-$('stFrame').onclick=()=>{$('stCtrl').hidden=false;};
-document.addEventListener('keydown',e=>{if($('story').hidden)return;
-  if(e.key==='Escape')closeStory();else if(e.key==='ArrowRight')storyStep(1);else if(e.key==='ArrowLeft')storyStep(-1);});
 
 /* ---------- 개관 ---------- */
 const intro=$('intro');
