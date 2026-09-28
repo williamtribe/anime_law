@@ -142,3 +142,35 @@ returns void language sql security definer set search_path = '' as $$
 $$;
 revoke all on function public.delete_my_account() from public, anon;
 grant execute on function public.delete_my_account() to authenticated;
+
+-- ---------- 설명 수정본(앱 안 편집기) ----------
+-- 코드의 설명 문장(원문) 해시별로 수정본을 둔다. 누구나 읽고, content_editors 이메일(이메일 인증 필수)만 쓴다.
+-- 편집자 추가: insert into public.content_editors(email) values ('someone@example.com');
+create table if not exists public.content_editors (
+  email text primary key check (email = lower(email))
+);
+alter table public.content_editors enable row level security;   -- 정책 없음: 함수로만 확인
+
+create or replace function public.is_editor()
+returns boolean language sql stable security definer set search_path = '' as $$
+  select public.is_verified_user()
+     and exists (select 1 from public.content_editors e where e.email = lower(auth.jwt() ->> 'email'));
+$$;
+revoke all on function public.is_editor() from public, anon;
+grant execute on function public.is_editor() to authenticated;
+
+create table if not exists public.ex_overrides (
+  scene_id text not null,
+  level text not null check (level in ('s','j','p')),
+  orig_hash text not null,          -- 코드 원문의 FNV-1a 해시(앱의 exHash). 원문이 바뀌면 수정본은 더 쓰이지 않는다
+  text text not null check (char_length(text) <= 8000),
+  updated_by text,
+  updated_at timestamptz not null default now(),
+  primary key (scene_id, level, orig_hash)
+);
+alter table public.ex_overrides enable row level security;
+drop policy if exists "anyone reads overrides" on public.ex_overrides;
+create policy "anyone reads overrides" on public.ex_overrides for select to anon, authenticated using (true);
+drop policy if exists "editors write overrides" on public.ex_overrides;
+create policy "editors write overrides" on public.ex_overrides for all to authenticated
+  using (public.is_editor()) with check (public.is_editor());
