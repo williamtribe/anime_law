@@ -139,6 +139,14 @@ main.wide{max-width:1480px}
 .st-verdict strong{font-size:4.6cqw!important}
 .st-verdict div{display:none}
 .st-foot{display:flex;justify-content:space-between;font-size:3cqw;color:var(--muted);margin-top:auto}
+/* 설명 편집기 */
+.exedit{margin-top:12px;border-top:1px dashed var(--line);padding-top:10px}
+.exedit textarea{width:100%;min-height:220px;border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--card);font:14px/1.6 inherit;resize:vertical}
+.exedit input[type=text]{width:100%;height:36px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:var(--card)}
+.exedit .warn{color:var(--lien);font-size:13px;margin:4px 0 0}
+.exedit .pv{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-top:8px}
+.exedit .btn{height:36px;font-size:14px}
+.edited{font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:0 8px;margin-left:6px}
 /* 개관 */
 dialog.intro{max-width:680px;width:calc(100% - 32px);border:1px solid var(--line);border-radius:16px;padding:0;background:var(--card);color:var(--ink)}
 dialog.intro::backdrop{background:rgba(0,0,0,.45)}
@@ -194,6 +202,7 @@ dialog.intro::backdrop{background:rgba(0,0,0,.45)}
       <h2 id="h-ex">설명</h2>
       <div class="levels" id="levels" role="group" aria-label="설명 단계"></div>
       <div class="ex" id="ex"></div>
+      <div class="exedit" id="exEdit" hidden></div>
     </section>
 
     <section data-panel="roles" aria-labelledby="h-roles">
@@ -2026,19 +2035,23 @@ function renderVerdict(box,sc,f){
 function esc(s){return s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
 function renderEx(){
   const sc=curScene(),f=facts(sc),ex=sc.ex||{},box=$('levels');box.innerHTML='';
-  const avail=LEVELS.filter(([k])=>ex[k]&&val(ex[k],f));
+  const avail=LEVELS.filter(([k])=>exText(sc,k,f)||(isEditor&&ex[k]!==undefined));
   if(!avail.find(([k])=>k===state.level)) state.level=avail[0][0];
   avail.forEach(([k,t])=>{const b=document.createElement('button');b.className='lv';b.textContent=t;
     b.setAttribute('aria-pressed',String(k===state.level));b.onclick=()=>{state.level=k;save();renderEx();};box.appendChild(b);});
-  const txt=val(ex[state.level],f)||'';
-  const html=txt.split(/\n\s*\n/).map(par=>{
+  const txt=exText(sc,state.level,f)||'';
+  const html=exHTML(txt);
+  let fix='';const sf=val(ex.sfix,f);if(state.level==='s'&&sf) fix=`<p class="fix">바로잡기: ${esc(fill(sf))}</p>`;
+  $('ex').innerHTML=html+fix;
+  renderExEdit(sc,f);
+}
+function exHTML(txt){
+  return txt.split(/\n\s*\n/).map(par=>{
     let s=esc(par.trim());
     s=s.replace(TOK,(m,k,p)=>{const n=nameOf(k);return `<span class="who">${esc(n)}</span>`+josa(n,p);});
     const m=s.match(/^\[([^\]]+)\]\s*/);
     if(m){const lab=m[1];s=s.slice(m[0].length);return `<p class="${lab==='판시'||lab==='조문'?'quote':''}"><span class="lab">${lab}</span> ${s}</p>`;}
     return `<p>${s}</p>`;}).join('');
-  let fix='';const sf=val(ex.sfix,f);if(state.level==='s'&&sf) fix=`<p class="fix">바로잡기: ${esc(fill(sf))}</p>`;
-  $('ex').innerHTML=html+fix;
 }
 function renderRoles(){
   const sc=curScene(),f=facts(sc),roles=val(sc.roles,f),box=$('roles');box.innerHTML='';
@@ -2125,7 +2138,7 @@ let stTimer=null;
 function storyOn(){return !state.layout.off.includes('story');}
 function storyParas(sc,f){   // 모든 설명 단계의 문단: [{key,lv,lab,txt,quote}]
   const out=[];
-  LEVELS.forEach(([lv,name])=>{const t=val((sc.ex||{})[lv],f);if(!t)return;
+  LEVELS.forEach(([lv,name])=>{const t=exText(sc,lv,f);if(!t)return;
     t.split(/\n\s*\n/).map(x=>x.trim()).filter(Boolean).forEach((p,i)=>{const m=p.match(/^\[([^\]]+)\]\s*/);
       out.push({key:lv+':'+(m?m[1]:i+1),lv,name,lab:m?m[1]:name,txt:m?p.slice(m[0].length):p,quote:m&&m[1]==='판시'});});});
   return out;
@@ -2172,6 +2185,98 @@ $('stPos').onclick=()=>{state.story.top=!state.story.top;save();renderStory();};
 $('stPrev').onclick=()=>storyStep(-1);
 $('stNext').onclick=()=>storyStep(1);
 $('stPlay').onclick=()=>{if(stTimer){storyStop();return;}$('stPlay').textContent='멈춤';stTimer=setInterval(()=>storyStep(1),3500);};
+
+/* ---------- 설명 편집기 ---------- */
+// 코드의 원문 설명을 해시로 식별해 DB(ex_overrides)의 수정본으로 바꿔 보여 준다. content_editors 이메일만 고칠 수 있다.
+let OVR={},isEditor=false,exDraft=null;   // exDraft: {key,text,ask}
+function exHash(t){let h=0x811c9dc5;for(let i=0;i<t.length;i++){h^=t.charCodeAt(i);h=Math.imul(h,0x01000193)>>>0;}return h.toString(16).padStart(8,'0');}
+function exOrig(sc,lv,f){return val((sc.ex||{})[lv],f)||'';}
+function exKey(sc,lv,f){return sc.id+'|'+lv+'|'+exHash(exOrig(sc,lv,f));}
+function exText(sc,lv,f){const o=OVR[exKey(sc,lv,f)];return o!=null?o:(exOrig(sc,lv,f)||null);}
+function exCheck(t,roles){const w=[];
+  for(const m of t.matchAll(/\{([A-Z])\}/g)) if(!roles[m[1]]) w.push(`{${m[1]}} 자리는 이 장면에 없어요.`);
+  for(const m of t.matchAll(/\{[A-Z]\}(이에요|예요|이고|이다|이랑|랑|이야|야|아)(?![가-힣])/g)) w.push(`"${m[0]}"는 받침에 따라 틀려요. 이/가·은/는·을/를·과/와·으로/로만 붙여 주세요.`);
+  return [...new Set(w)];}
+const LV_GUIDE={s:'선배가 과외하듯 반말로, 뭉개서 웃기게. 욕설·실존 정치인 이름은 빼기.',
+  j:'적당히 뭉개되 정확하게. 별표·기출 같은 출제 포인트를 살리기.',
+  p:'[판시]에는 판결문 문장을 그대로, [포섭]에는 "채권자({A})는…"처럼 괄호에 배역을 넣어 적용. 책 각주 번호도 인용.'};
+function exPrompt(sc,f,lv,text,ask){
+  const u=curUnit(),roles=val(sc.roles,f),v=sc.judge(f),name=Object.fromEntries(LEVELS)[lv];
+  const factLines=sc.facts.filter(ft=>!ft.show||ft.show(f)).map(ft=>ft.radio
+    ?'- (선택) '+fill((ft.radio.find(o=>o.v===f[ft.k])||{}).label||'')
+    :`- [${f[ft.k]?'x':' '}] `+fill(ft.label)).join('\n');
+  return `변리사 민법 학습 앱 "판례 캐스팅"의 설명 문단을 고쳐 줘.
+
+[판례] ${u.title} > ${sc.title} (${sc.cases})
+[배역] ${Object.keys(roles).map(k=>`{${k}} = ${fill(roles[k])} (지금 앉은 사람: ${nameOf(k)})`).join(', ')}
+[지금 사실]
+${factLines}
+[결론] ${({ok:'인용·가능',kak:'각하',gi:'기각',note:'참고'})[v.tone]} · ${fill(v.head)} — ${fill(v.body||'')}
+[고칠 단계] ${name}. ${LV_GUIDE[lv]}
+
+[지금 문장]
+${text||'(비어 있음)'}
+
+[요청]
+${ask||'더 쉽고 정확하게 다듬어 줘.'}
+
+[규칙]
+- {A}{B}{C}{D}는 앱에서 배역 이름으로 바뀐다. 사람 이름 대신 이 토큰을 그대로 써 줘. 토큰 바로 뒤에는 이/가·은/는·을/를·과/와·으로/로만 붙인다({B}예요, {A}랑, {C}야는 안 됨).
+- 문단은 빈 줄로 나눈다. [판시] [포섭] [정리] [함께 보기]로 시작하면 라벨이 붙는다.
+- 결론(인용/각하/기각)은 바꾸지 않는다. 판례가 직접 말하지 않은 반대해석·통설은 그렇다고 밝힌다. 확실하지 않으면 지어내지 말고 모른다고 해 줘.
+- 교재·강의 문장을 길게 옮기지 않는다. 판결문 문장과 다시 쓴 설명만.
+
+답은 고친 문단 전체만 코드블록 하나로 줘.`;}
+function renderExEdit(sc,f){
+  const box=$('exEdit');
+  if(!isEditor){box.hidden=true;return;}
+  box.hidden=false;box.innerHTML='';
+  const lv=state.level,key=exKey(sc,lv,f),has=OVR[key]!=null,roles=val(sc.roles,f);
+  if(!exDraft||exDraft.key!==key){
+    const b=document.createElement('button');b.className='btn';b.textContent='이 설명 고치기';
+    b.onclick=()=>{exDraft={key,text:exText(sc,lv,f)||'',ask:''};renderExEdit(sc,f);};
+    box.appendChild(b);
+    if(has){const t=document.createElement('span');t.className='edited';t.textContent='고친 설명이에요';box.appendChild(t);}
+    return;
+  }
+  const el2=(tag,props)=>Object.assign(document.createElement(tag),props);
+  const ta=el2('textarea',{value:exDraft.text});ta.setAttribute('aria-label','설명 문장');
+  const warn=el2('div',{className:'warn'}),pv=el2('div',{className:'pv ex'});
+  const upd=()=>{exDraft.text=ta.value;const w=exCheck(ta.value,roles);warn.innerHTML=w.map(esc).join('<br>');pv.innerHTML=exHTML(ta.value);};
+  ta.oninput=upd;
+  const help=el2('p',{className:'note',textContent:'{A}~{D}는 배역 이름으로 바뀌어요. 문단은 빈 줄로 나누고, [판시] [포섭] [정리] [함께 보기]로 시작하면 라벨이 붙어요.'});
+  const ask=el2('input',{type:'text',placeholder:'Claude에게 부탁할 내용 (예: 이혼 예시로 더 쉽게)',value:exDraft.ask});
+  ask.oninput=()=>{exDraft.ask=ask.value;};
+  const msg=el2('p',{className:'note'});
+  const row=el2('div',{className:'row'});
+  const btn=(t,fn,solid)=>{const b=el2('button',{className:'btn'+(solid?' solid':''),textContent:t});b.onclick=fn;row.appendChild(b);return b;};
+  btn('저장',async()=>{
+    const w=exCheck(ta.value,roles);if(w.length&&!confirm('확인할 점이 있어요:\n'+w.join('\n')+'\n그래도 저장할까요?'))return;
+    const [scene_id,level,orig_hash]=key.split('|');
+    const {error}=await sb.from('ex_overrides').upsert({scene_id,level,orig_hash,text:ta.value.trim(),updated_by:user&&user.email});
+    if(error){msg.textContent='저장하지 못했어요: '+error.message;return;}
+    OVR[key]=ta.value.trim();exDraft=null;renderAll();
+  },true);
+  if(has) btn('원래 문장으로',async()=>{
+    if(!confirm('고친 설명을 지우고 원래 문장으로 돌릴까요?'))return;
+    const [scene_id,level,orig_hash]=key.split('|');
+    const {error}=await sb.from('ex_overrides').delete().match({scene_id,level,orig_hash});
+    if(error){msg.textContent='지우지 못했어요: '+error.message;return;}
+    delete OVR[key];exDraft=null;renderAll();
+  });
+  btn('Claude에게 부탁하기',async()=>{
+    const p=exPrompt(sc,f,lv,ta.value,ask.value);let copied=false;
+    try{await navigator.clipboard.writeText(p);copied=true;}catch(e){}
+    const url='https://claude.ai/new'+(encodeURIComponent(p).length<7000?'?q='+encodeURIComponent(p):'');
+    window.open(url,'_blank','noopener');
+    msg.textContent=copied?'요청문을 복사하고 Claude 채팅을 열었어요. 내용이 비어 있으면 붙여넣기 하세요. 받은 답을 위 칸에 붙여 넣고 저장하면 돼요.'
+      :'Claude 채팅을 열었어요. 받은 답을 위 칸에 붙여 넣고 저장하세요.';
+  });
+  btn('취소',()=>{exDraft=null;renderEx();});
+  const orig=el2('details',{});orig.append(el2('summary',{textContent:'코드에 있는 원래 문장'}),el2('pre',{textContent:exOrig(sc,lv,f)||'(없음)',style:'white-space:pre-wrap;font-size:13px'}));
+  box.append(ta,warn,help,ask,row,msg,el2('strong',{textContent:'미리보기'}),pv,orig);
+  upd();
+}
 
 /* ---------- 개관 ---------- */
 const intro=$('intro');
@@ -2297,9 +2402,12 @@ async function loadPrivateSeeds(){
   seeds=SEED;NEUTRAL=PUBLIC_NEUTRAL;privState='none';
   if(!sb) return;
   const no={data:false};
-  const [rows,mem,opened]=await Promise.all([
+  const [rows,mem,opened,ovr,ed]=await Promise.all([
     sb.from('cast_people').select('id,name,tag,img,sort').order('sort'),
-    user?sb.rpc('is_private_member'):no,user?sb.rpc('is_private_unlocked'):no]);
+    user?sb.rpc('is_private_member'):no,user?sb.rpc('is_private_unlocked'):no,
+    sb.from('ex_overrides').select('scene_id,level,orig_hash,text'),user?sb.rpc('is_editor'):no]);
+  OVR={};(ovr.data||[]).forEach(o=>{OVR[o.scene_id+'|'+o.level+'|'+o.orig_hash]=o.text;});
+  isEditor=!!ed.data;
   privState=opened.data?'open':mem.data?'locked':'none';
   const data=rows.data;
   if(!data||!data.length) return;
