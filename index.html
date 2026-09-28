@@ -2004,15 +2004,26 @@ async function loadCloud(){
   renderAll();
 }
 
-// 비공개 기본 인물: private_members에 있는 계정에만 행이 보인다(supabase/schema.sql). 없으면 공개 SEED를 쓴다.
+// 로그인한 사람의 기본 인물(cast_people). 이메일 인증을 마치면 'login' 등급이, 허용 이메일이 비밀번호까지
+// 통과하면 'secret' 등급도 RLS로 내려온다(supabase/schema.sql). 하나도 없으면 공개 SEED를 쓴다.
+let privState='none';   // none: 허용 이메일 아님 · locked: 비밀번호 전 · open: 비밀 인물까지 보임
 async function loadPrivateSeeds(){
   seeds=SEED;NEUTRAL=PUBLIC_NEUTRAL;
-  const {data}=await sb.from('private_people').select('id,name,tag,img_path,sort').order('sort');
+  const [rows,mem,opened]=await Promise.all([
+    sb.from('cast_people').select('id,name,tag,img,sort').order('sort'),
+    sb.rpc('is_private_member'),sb.rpc('is_private_unlocked')]);
+  privState=opened.data?'open':mem.data?'locked':'none';
+  const data=rows.data;
   if(!data||!data.length) return;
-  const urls={},paths=data.filter(p=>p.img_path).map(p=>p.img_path);
-  if(paths.length){const r=await sb.storage.from('private-cast').createSignedUrls(paths,60*60*12);(r.data||[]).forEach(x=>{if(x.signedUrl)urls[x.path]=x.signedUrl;});}
-  seeds=data.map(p=>({id:p.id,name:p.name,tag:p.tag||'',img:urls[p.img_path]||null,priv:true}));
+  seeds=data.map(p=>({id:p.id,name:p.name,tag:p.tag||'',img:p.img||null,priv:true}));
   NEUTRAL=seeds.filter(p=>!p.tag).map(p=>p.id);
+}
+
+async function unlockPrivate(pw){
+  const {data,error}=await sb.rpc('unlock_private',{p:pw});
+  if(error){renderAcct(/too_many_attempts/.test(error.message)?'여러 번 틀렸어요. 15분 뒤 다시 해 주세요.':'확인하지 못했어요. 잠시 뒤 다시 해 주세요.');return;}
+  if(!data){renderAcct('비밀번호가 맞지 않아요.');return;}
+  await loadCloud();renderAcct('비공개 인물을 열었어요.');
 }
 
 // 로그인 전 이 기기에 추가한 인물을 계정으로 옮길지 한 번 묻는다.
@@ -2040,6 +2051,13 @@ function renderAcct(msg){
   if(user){
     const me=txt(user.email||'로그인됨');me.className='me';
     box.append(me,btn('로그아웃',async()=>{await sb.auth.signOut();}),btn('계정 삭제',deleteAccount));
+    if(privState==='locked'){
+      const pw=document.createElement('input');pw.type='password';pw.placeholder='비공개 인물 비밀번호';pw.setAttribute('aria-label','비공개 인물 비밀번호');pw.autocomplete='off';
+      const go=btn('열기',()=>{if(pw.value){go.disabled=true;unlockPrivate(pw.value);}});
+      pw.onkeydown=e=>{if(e.key==='Enter')go.click();};
+      const row=document.createElement('div');row.style.cssText='display:flex;gap:8px;flex-basis:100%';row.append(pw,go);
+      box.appendChild(row);
+    }
   }else{
     const inp=document.createElement('input');inp.type='email';inp.placeholder='이메일';inp.setAttribute('aria-label','이메일');inp.autocomplete='email';
     const go=btn('로그인 링크 받기',async()=>{
@@ -2064,8 +2082,8 @@ async function deleteAccount(){
 }
 
 async function onUser(){
-  renderAcct();
-  if(user){await loadCloud();await offerMigrate();}
+  privState='none';renderAcct();
+  if(user){await loadCloud();renderAcct();await offerMigrate();}
   else await loadLocal();
 }
 

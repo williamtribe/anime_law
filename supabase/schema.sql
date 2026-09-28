@@ -1,6 +1,8 @@
--- 판례 캐스팅: Supabase SQL Editor에서 한 번 실행한다.
--- 인물(people)과 화면 상태(prefs)는 본인 행만 읽고 쓸 수 있다. 사진은 비공개 버킷 avatars/<user_id>/ 아래에 둔다.
+-- 판례 캐스팅: Supabase 스키마. 새 프로젝트면 SQL Editor에서 한 번 실행한다(여러 번 실행해도 된다).
+-- 비공개 멤버 이메일과 비밀번호는 여기에 쓰지 않는다. docs/LAUNCH.md의 "비공개 인물" 절을 따라 따로 넣는다.
 
+-- ---------- 사용자가 추가한 인물 ----------
+-- people·prefs는 본인 행만 읽고 쓴다. 사진은 비공개 버킷 avatars/<user_id>/ 아래에 둔다.
 create table if not exists public.people (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
@@ -22,61 +24,116 @@ alter table public.prefs  enable row level security;
 
 drop policy if exists "own people" on public.people;
 create policy "own people" on public.people for all to authenticated
-  using (user_id = auth.uid()) with check (user_id = auth.uid());
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 
 drop policy if exists "own prefs" on public.prefs;
 create policy "own prefs" on public.prefs for all to authenticated
-  using (user_id = auth.uid()) with check (user_id = auth.uid());
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 
--- 사진 버킷(비공개, 파일당 1MB, JPEG만)
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('avatars', 'avatars', false, 1048576, array['image/jpeg'])
 on conflict (id) do update set public = false, file_size_limit = 1048576, allowed_mime_types = array['image/jpeg'];
 
 drop policy if exists "own avatars" on storage.objects;
 create policy "own avatars" on storage.objects for all to authenticated
-  using (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text)
-  with check (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text);
+  using (bucket_id = 'avatars' and (storage.foldername(name))[1] = (select auth.uid())::text)
+  with check (bucket_id = 'avatars' and (storage.foldername(name))[1] = (select auth.uid())::text);
 
--- 계정 삭제: 앱이 사진을 먼저 지운 뒤 부른다. people·prefs는 on delete cascade로 함께 지워진다.
+-- ---------- 로그인한 사람의 기본 인물(cast_people) ----------
+-- tier 'login' : 이메일 인증을 마친 계정이면 누구나 본다.
+-- tier 'secret': private_members에 있는 이메일이 비밀번호로 unlock_private()을 통과한 뒤에만 본다.
+-- 사진은 작은 JPEG data URL로 img에 넣는다(tools/private_cast.py가 SQL을 만든다).
+create table if not exists public.cast_people (
+  id text primary key,            -- 예전 SEED id(seed-sw 등)를 그대로 써서 저장된 자리 배치가 이어진다
+  name text not null,
+  tag text check (tag in ('villain','bank','build')),
+  img text,
+  sort int not null default 0,
+  tier text not null default 'login' check (tier in ('login','secret'))
+);
+alter table public.cast_people enable row level security;
+
+create table if not exists public.private_members (          -- 비밀 인물을 볼 수 있는 이메일(소문자)
+  email text primary key check (email = lower(email))
+);
+create table if not exists public.private_secret (            -- 공용 비밀번호의 bcrypt 해시 한 줄
+  id int primary key default 1 check (id = 1),
+  hash text not null
+);
+create table if not exists public.private_unlocked (          -- 비밀번호를 통과한 계정
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  unlocked_at timestamptz not null default now()
+);
+create table if not exists public.private_attempts (          -- 비밀번호 실패 횟수(15분에 5번까지)
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  fails int not null default 0,
+  last_at timestamptz not null default now()
+);
+-- 아래 네 테이블은 정책이 없어 앱에서 직접 읽거나 쓸 수 없다. 함수로만 다룬다.
+alter table public.private_members  enable row level security;
+alter table public.private_secret   enable row level security;
+alter table public.private_unlocked enable row level security;
+alter table public.private_attempts enable row level security;
+
+create or replace function public.is_verified_user()
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from auth.users u where u.id = auth.uid() and u.email_confirmed_at is not null)
+     and not coalesce((auth.jwt() ->> 'is_anonymous')::boolean, false);
+$$;
+
+create or replace function public.is_private_member()
+returns boolean language sql stable security definer set search_path = '' as $$
+  select public.is_verified_user()
+     and exists (select 1 from public.private_members m where m.email = lower(auth.jwt() ->> 'email'));
+$$;
+
+create or replace function public.is_private_unlocked()
+returns boolean language sql stable security definer set search_path = '' as $$
+  select public.is_private_member()      -- 멤버에서 빼면 바로 못 본다
+     and exists (select 1 from public.private_unlocked u where u.user_id = auth.uid());
+$$;
+
+create or replace function public.unlock_private(p text)
+returns boolean language plpgsql security definer set search_path = '' as $$
+declare h text; a public.private_attempts;
+begin
+  if not public.is_private_member() then return false; end if;
+  select * into a from public.private_attempts where user_id = auth.uid();
+  if found and a.fails >= 5 and a.last_at > now() - interval '15 minutes' then
+    raise exception 'too_many_attempts';
+  end if;
+  select hash into h from public.private_secret where id = 1;
+  if h is not null and extensions.crypt(p, h) = h then
+    insert into public.private_unlocked(user_id) values (auth.uid()) on conflict do nothing;
+    delete from public.private_attempts where user_id = auth.uid();
+    return true;
+  end if;
+  insert into public.private_attempts(user_id, fails, last_at) values (auth.uid(), 1, now())
+  on conflict (user_id) do update set
+    fails = case when public.private_attempts.last_at < now() - interval '15 minutes' then 1 else public.private_attempts.fails + 1 end,
+    last_at = now();
+  return false;
+end;
+$$;
+
+revoke all on function public.is_verified_user()    from public, anon;
+revoke all on function public.is_private_member()   from public, anon;
+revoke all on function public.is_private_unlocked() from public, anon;
+revoke all on function public.unlock_private(text)  from public, anon;
+grant execute on function public.is_verified_user()    to authenticated;
+grant execute on function public.is_private_member()   to authenticated;
+grant execute on function public.is_private_unlocked() to authenticated;
+grant execute on function public.unlock_private(text)  to authenticated;
+
+drop policy if exists "verified read" on public.cast_people;
+create policy "verified read" on public.cast_people for select to authenticated
+  using (public.is_verified_user() and (tier = 'login' or public.is_private_unlocked()));
+
+-- ---------- 계정 삭제 ----------
+-- 앱이 avatars 사진을 먼저 지운 뒤 부른다. people·prefs·private_unlocked·private_attempts는 on delete cascade로 함께 지워진다.
 create or replace function public.delete_my_account()
 returns void language sql security definer set search_path = '' as $$
   delete from auth.users where id = auth.uid();
 $$;
 revoke all on function public.delete_my_account() from public, anon;
 grant execute on function public.delete_my_account() to authenticated;
-
--- ---------- 비공개 기본 인물(허용된 사람만) ----------
--- private_members에 있는 이메일로 로그인하면 private_people이 기본 인물로 쓰인다. 다른 사람에게는 행이 0개로 보인다.
--- 멤버 추가: insert into public.private_members(email) values ('someone@example.com');
-create table if not exists public.private_members (
-  email text primary key check (email = lower(email))
-);
-alter table public.private_members enable row level security;   -- 정책 없음: 앱에서 직접 읽거나 쓸 수 없다
-
-create or replace function public.is_private_member()
-returns boolean language sql stable security definer set search_path = '' as $$
-  select exists (select 1 from public.private_members m where m.email = lower(auth.jwt() ->> 'email'));
-$$;
-revoke all on function public.is_private_member() from public, anon;
-grant execute on function public.is_private_member() to authenticated;
-
-create table if not exists public.private_people (
-  id text primary key,            -- 예전 SEED id(seed-sw 등)를 그대로 써서 저장된 자리 배치가 이어진다
-  name text not null,
-  tag text check (tag in ('villain','bank','build')),
-  img_path text,
-  sort int not null default 0
-);
-alter table public.private_people enable row level security;
-drop policy if exists "members read" on public.private_people;
-create policy "members read" on public.private_people for select to authenticated
-  using (public.is_private_member());
-
-insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('private-cast', 'private-cast', false, 1048576, array['image/jpeg'])
-on conflict (id) do update set public = false;
-
-drop policy if exists "members read private-cast" on storage.objects;
-create policy "members read private-cast" on storage.objects for select to authenticated
-  using (bucket_id = 'private-cast' and public.is_private_member());

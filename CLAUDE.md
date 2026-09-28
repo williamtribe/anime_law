@@ -49,7 +49,10 @@
 
 ## 제약
 - 공개 서비스라 `SEED`와 화면에 실존 인물 사진·실제 기업 로고·저작권 있는 캐릭터 이미지를 넣지 않는다. 예전 커밋에는 남아 있으니 **저장소를 공개로 바꾸기 전에 git 기록에서 지워야 한다**(Cloudflare는 현재 파일만 배포하므로 비공개 저장소 배포는 괜찮다).
-- 예전 기본 인물 13명(지인 사진·기업 로고·캐릭터)은 **비공개 기능**이다. `tools/private_cast.mjs`가 git 기록(edce8bf)에서 꺼내 Supabase `private_people` 테이블과 `private-cast` 버킷에 올리고, `private_members`에 있는 이메일로 로그인한 사람에게만 `loadPrivateSeeds()`가 기본 인물로 바꿔 보여 준다. 이 사진들을 `index.html`이나 `dist/`에 다시 넣지 않는다.
+- 예전 기본 인물 13명(지인 사진·기업 로고·캐릭터)은 Supabase `cast_people`(사진은 `img` 열의 data URL)에만 둔다. `tools/private_cast.py`가 git 기록(edce8bf)에서 꺼내 SQL을 만든다. 이 사진들을 `index.html`이나 `dist/`에 다시 넣지 않는다.
+  - `tier='login'`은 이메일 인증을 마친 계정 누구나, `tier='secret'`(조준한·김근형)은 `private_members` 이메일이 `unlock_private()` 비밀번호를 통과한 뒤에만 RLS로 보인다. `loadPrivateSeeds()`가 불러와 기본 인물로 바꾼다.
+  - 허용 이메일과 비밀번호는 저장소·문서에 쓰지 않는다(DB의 `private_members`, `private_secret` 해시에만 있다).
+- Supabase 프로젝트는 `izoecepefqptejxhweuh`(서울)이다. 스키마를 바꾸면 `supabase/schema.sql`도 함께 고친다.
 - 사용자 사진은 비공개 버킷 `avatars/<user_id>/`에만 두고, RLS로 본인만 읽는다. 새 테이블·버킷을 만들면 반드시 RLS 정책을 함께 둔다.
 - 새 기본 인물 일러스트는 256px 정사각형으로 잘라 JPEG base64로 `SEED`에 넣는다(앱의 `shrink()`와 같은 방식).
 - 교재나 강의 문장을 길게 옮기지 않는다. 판결문 문장과 다시 쓴 설명만 넣는다.
