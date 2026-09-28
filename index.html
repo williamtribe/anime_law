@@ -2080,7 +2080,10 @@ function renderAcct(msg){
       const email=inp.value.trim();if(!/^\S+@\S+\.\S+$/.test(email)){renderAcct('이메일을 확인해 주세요.');return;}
       go.disabled=true;
       const {error}=await sb.auth.signInWithOtp({email,options:{emailRedirectTo:location.origin+location.pathname}});
-      renderAcct(error?'메일을 보내지 못했어요. 잠시 뒤 다시 해 주세요.':`${email}로 로그인 링크를 보냈어요. 메일함을 확인해 주세요.`);
+      const limited=error&&(error.status===429||/rate limit/i.test(error.message||''));
+      renderAcct(!error?`${email}로 로그인 링크를 보냈어요. 메일함을 확인해 주세요.`
+        :limited?'로그인 메일 발송 한도에 걸렸어요. 한 시간쯤 뒤에 다시 해 주세요.'
+        :'메일을 보내지 못했어요. 잠시 뒤 다시 해 주세요.');
     });
     box.append(txt('로그인하면 추가한 인물이 계정에 저장돼요.'),inp,go);
   }
