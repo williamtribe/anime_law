@@ -98,6 +98,48 @@ select,input[type=text]{width:100%;height:40px;border:1px solid var(--line);bord
 details summary{cursor:pointer;font-family:"Gowun Batang",serif;font-weight:700;font-size:19px}
 :focus-visible{outline:2px solid var(--act);outline-offset:2px}
 .foot{color:var(--muted);font-size:13px;margin-top:22px;max-width:72ch}
+/* 화면 배치 */
+main.wide{max-width:1480px}
+@media(min-width:900px){
+  .grid.c1{grid-template-columns:minmax(0,1fr)}
+  .grid.c3{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) minmax(0,.85fr);align-items:start}
+}
+@media(min-width:900px) and (max-width:1179px){.grid.c3{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}}
+.grid>section[hidden]{display:none}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}
+.toolbar .btn{height:36px;font-size:14px}
+.layout{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:0 0 14px;background:var(--card)}
+.layout[hidden]{display:none}
+.layout .seg{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 12px}
+.layout .seg button{border:1px solid var(--line);background:transparent;border-radius:8px;padding:5px 12px;cursor:pointer}
+.layout .seg button[aria-pressed="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.layout ol{list-style:none;margin:0;padding:0;display:grid;gap:6px;max-width:460px}
+.layout li{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line);padding-top:6px}
+.layout li .nm{flex:1}
+.layout li button{border:1px solid var(--line);background:transparent;border-radius:6px;width:34px;height:30px;cursor:pointer}
+.layout li button:disabled{opacity:.3;cursor:default}
+/* 개관 */
+dialog.intro{max-width:680px;width:calc(100% - 32px);border:1px solid var(--line);border-radius:16px;padding:0;background:var(--card);color:var(--ink)}
+dialog.intro::backdrop{background:rgba(0,0,0,.45)}
+.intro .in{padding:22px 22px 18px;max-height:calc(100vh - 80px);overflow:auto}
+.intro h2{font-size:22px;margin:0 0 6px}
+.intro h3{font:700 17px/1.4 "Gowun Batang",serif;margin:18px 0 6px}
+.intro p,.intro li{margin:0 0 6px}
+.intro ol,.intro ul{padding-left:20px;margin:0 0 6px}
+.intro .two{display:grid;gap:10px}
+@media(min-width:620px){.intro .two{grid-template-columns:1fr 1fr}}
+.intro .box{border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.intro .box b{font-family:"Gowun Batang",serif}
+.intro .tags{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0}
+.intro .tags span{font-size:13px;border-radius:999px;padding:1px 10px}
+.intro .say{border-left:3px solid var(--claim);padding:2px 0 2px 12px;margin:8px 0}
+.intro .who{color:var(--who);font-weight:600}
+.intro .pick{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.intro .pick button{border:1px solid var(--line);background:transparent;border-radius:10px;padding:8px;cursor:pointer;color:inherit;font:inherit}
+.intro .pick button[aria-pressed="true"]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.intro .pv{display:grid;gap:3px;height:46px;margin-bottom:6px}
+.intro .pv i{background:var(--line);border-radius:3px}
+.intro .end{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:14px}
 </style>
 </head>
 <body>
@@ -105,10 +147,19 @@ details summary{cursor:pointer;font-family:"Gowun Batang",serif;font-weight:700;
   <h1>판례 캐스팅 · 채권자대위·취소</h1>
   <p class="lead">아는 사람을 A, B, C, D 자리에 앉히고, 사실을 켜고 끄며 결론이 어떻게 바뀌는지 보세요.</p>
   <div class="acct" id="acct" hidden></div>
+  <div class="toolbar"><button class="btn" id="introBtn">처음이라면 · 개관</button><button class="btn" id="layoutBtn" aria-expanded="false" aria-controls="layout">화면 배치</button></div>
+  <div class="layout" id="layout" hidden>
+    <strong>열 개수</strong>
+    <div class="seg" id="layoutCols" role="group" aria-label="열 개수"></div>
+    <strong>순서와 보이기</strong>
+    <ol id="layoutList"></ol>
+    <div class="row"><button class="btn" id="layoutReset">기본 배치로</button></div>
+    <p class="note">좁은 화면에서는 항상 한 줄로 보여요. 3단은 넓은 화면에서 쓰기 좋아요.</p>
+  </div>
   <div class="units" id="units" role="group" aria-label="단원"></div>
 
   <div class="grid">
-    <section aria-labelledby="h-scene">
+    <section data-panel="scene" aria-labelledby="h-scene">
       <h2 id="h-scene">사건</h2>
       <div class="scenes" id="scenes" role="group" aria-label="판례"></div>
       <p class="meta" id="meta"></p>
@@ -118,20 +169,20 @@ details summary{cursor:pointer;font-family:"Gowun Batang",serif;font-weight:700;
       <div class="verdict" id="verdict" aria-live="polite"></div>
     </section>
 
-    <section aria-labelledby="h-ex">
+    <section data-panel="ex" aria-labelledby="h-ex">
       <h2 id="h-ex">설명</h2>
       <div class="levels" id="levels" role="group" aria-label="설명 단계"></div>
       <div class="ex" id="ex"></div>
     </section>
 
-    <section aria-labelledby="h-roles">
+    <section data-panel="roles" aria-labelledby="h-roles">
       <h2 id="h-roles">배역</h2>
       <div class="roles" id="roles"></div>
       <div class="row"><button class="btn" id="rotate">자리 돌리기</button><button class="btn" id="resetCast">기본 배역으로</button></div>
       <p class="note">장면마다 피해자·가해자·은행·건설업체 자리에 맞는 인물이 먼저 앉아요. 자리를 돌려 내가 불리한 쪽에도 앉아 보세요.</p>
     </section>
 
-    <section>
+    <section data-panel="cast">
       <details>
         <summary>인물 보관함</summary>
         <div class="addform" style="margin-top:10px">
@@ -155,6 +206,23 @@ details summary{cursor:pointer;font-family:"Gowun Batang",serif;font-weight:700;
 
   <p class="foot">학습용으로 단순화한 사례예요. 책: 변리사 민법(채권자대위 56–71쪽, 채권자취소 71쪽~). 쉬운 설명과 강의 요약은 공부 모임과 강의 내용을 바탕으로 다시 쓴 요약이고, 판례 포섭의 [판시]는 판결문 문장이에요. <a href="privacy.html">개인정보 처리방침</a></p>
 </main>
+
+<dialog class="intro" id="intro" aria-labelledby="introTitle">
+  <div class="in">
+    <h2 id="introTitle">처음 왔어? 5분만 들어 봐</h2>
+    <div id="introBody"></div>
+
+    <h3>화면은 어떻게 볼래?</h3>
+    <div class="pick" id="introLayout" role="group" aria-label="화면 배치"></div>
+    <p class="note">나중에 위쪽 "화면 배치"에서 순서나 숨길 칸까지 바꿀 수 있어.</p>
+
+    <div class="end">
+      <button class="btn" data-go="req">대위 · 0 요건 판정기부터</button>
+      <button class="btn" data-go="fr0">취소 · 0 보사악부터</button>
+      <button class="btn solid" id="introClose">닫기</button>
+    </div>
+  </div>
+</dialog>
 
 <script src="config.js"></script>
 <script>
@@ -1772,6 +1840,13 @@ const LEVELS=[['s','쉬운 설명'],['j','강의 요약'],['p','판례 포섭']]
 let state={unit:'req',scene:{},facts:{},assign:{},pick:{},hidden:[],level:'s'};
 try{const s=JSON.parse(localStorage.getItem('cc2-state')||'null'); if(s&&s.unit) state=Object.assign(state,s);}catch(e){}
 state.pick=state.pick||{};state.hidden=state.hidden||[];
+const PANELS={scene:'사건',ex:'설명',roles:'배역',cast:'인물 보관함'};
+const DEF_LAYOUT={cols:2,order:['scene','ex','roles','cast'],off:[]};
+function fixLayout(){const l=state.layout||{};
+  const order=(Array.isArray(l.order)?l.order:[]).filter(k=>PANELS[k]);
+  for(const k of DEF_LAYOUT.order) if(!order.includes(k)) order.push(k);
+  state.layout={cols:[1,2,3].includes(l.cols)?l.cols:2,order,off:(Array.isArray(l.off)?l.off:[]).filter(k=>PANELS[k]&&k!=='scene')};}
+fixLayout();
 function save(){try{localStorage.setItem('cc2-state',JSON.stringify(state));}catch(e){} savePrefs();}
 let cast=[];
 
@@ -1940,7 +2015,7 @@ function renderCast(){
       save();renderAll();};
     li.append(av,nm,d);ul.appendChild(li);});
 }
-function renderAll(){syncAssign();renderUnits();renderScenes();renderFacts();renderGraph();renderEx();renderRoles();renderCast();renderResetBtn();}
+function renderAll(){syncAssign();renderUnits();renderScenes();renderFacts();renderGraph();renderEx();renderRoles();renderCast();renderResetBtn();if($('intro').open)renderIntro();}
 
 function shrink(file){return new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>{const im=new Image();im.onload=()=>{const S=256,c=document.createElement('canvas');c.width=S;c.height=S;const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,S,S);const k=Math.max(S/im.width,S/im.height),w=im.width*k,h=im.height*k;ctx.drawImage(im,(S-w)/2,(S-h)/2,w,h);res(c.toDataURL('image/jpeg',0.85));};im.onerror=rej;im.src=fr.result;};fr.onerror=rej;fr.readAsDataURL(file);});}
 $('newName').addEventListener('input',()=>$('addErr').textContent='');
@@ -1962,6 +2037,94 @@ $('rotate').onclick=()=>{
   save();renderAll();
 };
 $('resetCast').onclick=()=>{delete state.pick[curScene().id];save();renderAll();};
+
+/* ---------- 화면 배치 ---------- */
+function applyLayout(){
+  const l=state.layout,grid=document.querySelector('.grid');
+  grid.classList.remove('c1','c3');if(l.cols!==2)grid.classList.add('c'+l.cols);
+  document.querySelector('main').classList.toggle('wide',l.cols===3);
+  l.order.forEach((k,i)=>{const sec=grid.querySelector(`[data-panel="${k}"]`);sec.style.order=i;sec.hidden=l.off.includes(k);});
+}
+function renderLayout(){
+  const l=state.layout,seg=$('layoutCols');seg.innerHTML='';
+  [[1,'1단'],[2,'2단'],[3,'3단']].forEach(([n,t])=>{const b=document.createElement('button');b.textContent=t;
+    b.setAttribute('aria-pressed',String(l.cols===n));b.onclick=()=>{l.cols=n;changed();};seg.appendChild(b);});
+  const ol=$('layoutList');ol.innerHTML='';
+  l.order.forEach((k,i)=>{const li=document.createElement('li');
+    const cb=document.createElement('input');cb.type='checkbox';cb.checked=!l.off.includes(k);cb.disabled=k==='scene';
+    cb.setAttribute('aria-label',PANELS[k]+' 보이기');
+    cb.onchange=()=>{l.off=cb.checked?l.off.filter(x=>x!==k):l.off.concat(k);changed();};
+    const nm=document.createElement('span');nm.className='nm';nm.textContent=PANELS[k];
+    const mv=(d,t,lab)=>{const b=document.createElement('button');b.textContent=t;b.setAttribute('aria-label',PANELS[k]+' '+lab);
+      b.disabled=i+d<0||i+d>=l.order.length;b.onclick=()=>{const o=l.order;[o[i],o[i+d]]=[o[i+d],o[i]];changed();};return b;};
+    li.append(cb,nm,mv(-1,'↑','앞으로'),mv(1,'↓','뒤로'));ol.appendChild(li);});
+  function changed(){save();applyLayout();renderLayout();}
+}
+$('layoutBtn').onclick=()=>{const p=$('layout'),open=p.hidden;p.hidden=!open;$('layoutBtn').setAttribute('aria-expanded',String(open));if(open)renderLayout();};
+$('layoutReset').onclick=()=>{state.layout=JSON.parse(JSON.stringify(DEF_LAYOUT));save();applyLayout();renderLayout();};
+applyLayout();
+
+/* ---------- 개관 ---------- */
+const intro=$('intro');
+// 예시 인물: 지금 인물 목록에서 고른다(마키마캐피탈·덴지·레제·마키마가 있으면 그 사람, 없으면 태그·순서대로).
+function introCast(){
+  const byId=id=>cast.find(c=>c.id===id),neutral=cast.filter(c=>!tagOf(c)),used=new Set();
+  const pick=(ids,pool,fb)=>{let p=ids.map(byId).find(x=>x&&!used.has(x.id))||pool.find(x=>!used.has(x.id));
+    if(!p)return fb;used.add(p.id);return p.name;};
+  return {cr:pick(['seed-mk','seed-wr'],cast.filter(c=>tagOf(c)==='bank').concat(neutral),'채권자'),
+          d:pick(['seed-dj'],neutral,'채무자'),t:pick(['seed-rj'],neutral,'제3채무자'),f:pick(['seed-mm'],neutral,'친구')};
+}
+function renderIntro(){
+  const n=introCast(),w=(k,p)=>`<span class="who">${esc(n[k])}</span>`+josa(n[k],p);
+  $('introBody').innerHTML=`
+    <p>여기선 판례 속 사람 자리에 아는 사람을 앉혀서 외워. 남 얘기면 까먹는데 내 친구 얘기면 안 까먹거든.</p>
+    <h3>채권자대위권 (제404조)</h3>
+    <p class="say">${w('cr','이')} ${w('d')}한테 받을 돈이 있어. 근데 ${w('d','은')} ${w('t')}한테 받을 돈이 있는데 안 받고 있어. 그럼 ${w('cr')} 입장에서 빡이 쳐 안 쳐? 치지.
+    그래서 법이 "${w('cr','이')} ${w('d')} 대신 ${w('t')}한테 받아 와도 돼" 하는 게 채권자대위권이야.</p>
+    <p>근데 아무나 막 들이대면 안 되니까 네 개 체크해. <b>보필불대</b>.</p>
+    <ul>
+      <li><b>보</b> · ${w('cr','이')} ${w('d')}한테 진짜 받을 게 있어야 돼 (피보전채권)</li>
+      <li><b>필</b> · 굳이 대신 나설 이유가 있어야 돼. 돈 받을 거면 ${w('d','이')} 거지여야 돼 (보전의 필요성, 무자력)</li>
+      <li><b>불</b> · ${w('d','이')} 손 놓고 있어야 돼. 이미 소송하고 있으면 끼어들 필요 없지 (권리 불행사)</li>
+      <li><b>대</b> · 대신 해도 되는 권리여야 돼. 대신 이혼하거나 대신 청혼할 순 없잖아 (피대위권리)</li>
+    </ul>
+    <p>보·필·불 중 하나라도 없으면 애초에 소송할 자격이 없어서 <b>각하</b>, 대가 없으면 <b>기각</b>.</p>
+    <h3>채권자취소권 (제406조)</h3>
+    <p class="say">이번엔 ${w('d','이')} ${w('cr')}한테 갚을 돈이 있는데, 갚기 싫어서 하나 남은 집을 ${w('f')}한테 넘겨 버려. 그럼 ${w('cr','은')} 받을 데가 없어지잖아.
+    이게 사해행위고, ${w('cr','이')} "그거 취소하고 집 도로 가져와" 하는 게 채권자취소권이야.</p>
+    <p>요건은 <b>보사악</b>.</p>
+    <ul>
+      <li><b>보</b> · 집 넘기기 전에 이미 받을 돈이 있었어야 돼 (피보전채권)</li>
+      <li><b>사</b> · 그걸로 ${w('d','이')} 거지가 되거나 더 거지가 돼야 돼 (사해행위)</li>
+      <li><b>악</b> · ${w('d','은')} 채권자가 못 받게 된다는 걸 알았어야 돼. 넘겨받은 ${w('f','은')} 안 걸로 추정해 (악의)</li>
+    </ul>
+    <p>취소는 요건이 없으면 전부 <b>기각</b>이야. 대위랑 헷갈리지 마.</p>
+    <h3>화면은 이렇게 봐</h3>
+    <ol>
+      <li>위에서 <b>단원</b> 고르고, 옆으로 넘기면서 <b>판례</b> 골라.</li>
+      <li>관계도 동그라미가 사람이고, 밑에 채권자·채무자 같은 역할이 써 있어.</li>
+      <li>아래 <b>사실</b> 체크박스를 켰다 껐다 해 봐. 화살표랑 결론이 바로 바뀌어.</li>
+      <li><b>설명</b>은 쉬운 설명 → 강의 요약 → 판례 포섭 순서로 점점 빡세져.</li>
+      <li><b>배역</b>에서 사람을 바꾸거나 "자리 돌리기"로 내가 당하는 쪽에도 앉아 봐.</li>
+    </ol>
+    <div class="legend" style="margin:0"><span class="lg-claim">채권</span><span class="lg-real">물권적 청구권·담보</span><span class="lg-act">대위 행사</span><span class="lg-direct">직접 청구</span><span class="lg-dead">인정 안 됨</span></div>
+    <div class="tags"><span class="v-ok">인용·가능</span><span class="v-kak">각하</span><span class="v-gi">기각</span><span class="v-note">참고</span></div>
+    <p class="note">참고는 판례가 직접 말하진 않은 반대해석이나 통설이야.</p>`;
+  const box=$('introLayout');box.innerHTML='';
+  [[1,'1단','한 줄로 차례대로'],[2,'2단','사건 옆에 설명'],[3,'3단','사건·배역·설명 한눈에']].forEach(([c,t,d])=>{
+    const b=document.createElement('button');b.setAttribute('aria-pressed',String(state.layout.cols===c));
+    const pv=document.createElement('div');pv.className='pv';pv.style.gridTemplateColumns=`repeat(${c},1fr)`;
+    for(let k=0;k<c;k++)pv.appendChild(document.createElement('i'));
+    const tt=document.createElement('strong');tt.textContent=t;const dd=document.createElement('div');dd.className='note';dd.style.margin='0';dd.textContent=d;
+    b.append(pv,tt,dd);b.onclick=()=>{state.layout.cols=c;save();applyLayout();renderIntro();};box.appendChild(b);});
+}
+function openIntro(){renderIntro();if(intro.showModal)intro.showModal();else intro.setAttribute('open','');}
+function closeIntro(){try{localStorage.setItem('cc-intro-seen','1');}catch(e){} if(intro.close)intro.close();else intro.removeAttribute('open');}
+$('introBtn').onclick=openIntro;
+$('introClose').onclick=closeIntro;
+intro.addEventListener('cancel',()=>{try{localStorage.setItem('cc-intro-seen','1');}catch(e){}});
+intro.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{state.unit=b.dataset.go;save();renderAll();closeIntro();});
+try{if(!localStorage.getItem('cc-intro-seen'))openIntro();}catch(e){}
 
 /* ---------- 인물 저장: 로그인 전에는 이 기기(IndexedDB), 로그인하면 계정(Supabase) ---------- */
 const TAG_LABEL={villain:'가해자',bank:'은행',build:'건설업체'};
@@ -2006,7 +2169,7 @@ async function loadLocal(){
 
 async function loadCloud(){
   const pr=await sb.from('prefs').select('data').eq('user_id',user.id).maybeSingle();
-  if(pr.data&&pr.data.data&&pr.data.data.state){state=Object.assign(state,pr.data.data.state);state.pick=state.pick||{};state.hidden=state.hidden||[];}
+  if(pr.data&&pr.data.data&&pr.data.data.state){state=Object.assign(state,pr.data.data.state);state.pick=state.pick||{};state.hidden=state.hidden||[];fixLayout();applyLayout();}
   const {data,error}=await sb.from('people').select('id,name,tag,img_path').order('created_at');
   if(error){$('storeNote').textContent='계정의 인물을 불러오지 못했어요. 새로고침해 주세요.';return;}
   await loadPrivateSeeds();
@@ -2080,7 +2243,10 @@ function renderAcct(msg){
       const email=inp.value.trim();if(!/^\S+@\S+\.\S+$/.test(email)){renderAcct('이메일을 확인해 주세요.');return;}
       go.disabled=true;
       const {error}=await sb.auth.signInWithOtp({email,options:{emailRedirectTo:location.origin+location.pathname}});
-      renderAcct(error?'메일을 보내지 못했어요. 잠시 뒤 다시 해 주세요.':`${email}로 로그인 링크를 보냈어요. 메일함을 확인해 주세요.`);
+      const limited=error&&(error.status===429||/rate limit/i.test(error.message||''));
+      renderAcct(!error?`${email}로 로그인 링크를 보냈어요. 메일함을 확인해 주세요.`
+        :limited?'로그인 메일 발송 한도에 걸렸어요. 한 시간쯤 뒤에 다시 해 주세요.'
+        :'메일을 보내지 못했어요. 잠시 뒤 다시 해 주세요.');
     });
     box.append(txt('로그인하면 추가한 인물이 계정에 저장돼요.'),inp,go);
   }
