@@ -125,9 +125,14 @@ grant execute on function public.is_private_member()   to authenticated;
 grant execute on function public.is_private_unlocked() to authenticated;
 grant execute on function public.unlock_private(text)  to authenticated;
 
+-- 'login' 등급은 로그인 전에도 누구나 본다(이름은 예전 그대로 둔다). 'secret'은 허용 이메일 + 비밀번호.
 drop policy if exists "verified read" on public.cast_people;
-create policy "verified read" on public.cast_people for select to authenticated
-  using (public.is_verified_user() and (tier = 'login' or public.is_private_unlocked()));
+drop policy if exists "public read" on public.cast_people;
+create policy "public read" on public.cast_people for select to anon, authenticated
+  using (tier = 'login');
+drop policy if exists "secret read" on public.cast_people;
+create policy "secret read" on public.cast_people for select to authenticated
+  using (tier = 'secret' and public.is_private_unlocked());
 
 -- ---------- 계정 삭제 ----------
 -- 앱이 avatars 사진을 먼저 지운 뒤 부른다. people·prefs·private_unlocked·private_attempts는 on delete cascade로 함께 지워진다.

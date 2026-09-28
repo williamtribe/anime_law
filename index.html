@@ -1969,19 +1969,21 @@ async function addPerson(name,tag,img){
   const p={id:'p'+Date.now().toString(36),name,tag,img};await dbPut(p);return p;
 }
 async function delPerson(c){
-  if(!user){await dbDel(c.id);return;}
+  if(!user&&!c.priv){await dbDel(c.id);return;}
   if(!c.cloud){if(!state.hidden.includes(c.id))state.hidden.push(c.id);return;}   // 기본 인물은 숨김 목록으로
   if(c.img_path){const {error}=await sb.storage.from(BUCKET).remove([c.img_path]);if(error)throw error;}
   const {error}=await sb.from('people').delete().eq('id',c.id);if(error)throw error;
 }
 
 async function loadLocal(){
-  seeds=SEED;NEUTRAL=PUBLIC_NEUTRAL;
-  cast=SEED.map(p=>({...p}));
+  await loadPrivateSeeds();   // 로그인 전에도 서버의 공개 등급 기본 인물을 받는다. 못 받으면 SEED
+  const base=()=>seeds.filter(p=>!state.hidden.includes(p.id)).map(p=>({...p}));
+  cast=base();
   $('storeNote').textContent=CFG?'추가한 인물은 이 기기에만 저장돼요. 로그인하면 계정에 저장돼 다른 기기에서도 보여요.':'추가한 인물은 이 기기의 브라우저에만 저장돼요.';
   if(!db) db=await openDB();
   if(!db){$('storeNote').textContent='이 브라우저에서는 저장이 안 돼요. 추가한 인물은 창을 닫으면 사라져요.';renderAll();return;}
   const stored=await dbAll();
+  if(seeds!==SEED){cast=base().concat(stored.filter(p=>!p.id.startsWith('seed-')));renderAll();return;}
   let done=[];try{done=JSON.parse(localStorage.getItem('cc-seeded-ids')||'[]');}catch(e){}
   cast=stored.slice();
   for(const p of SEED){ if(done.includes(p.id)) continue; if(!cast.some(c=>c.id===p.id||c.name===p.name)){cast.push({...p});await dbPut({...p});} done.push(p.id); }
@@ -2004,14 +2006,16 @@ async function loadCloud(){
   renderAll();
 }
 
-// 로그인한 사람의 기본 인물(cast_people). 이메일 인증을 마치면 'login' 등급이, 허용 이메일이 비밀번호까지
-// 통과하면 'secret' 등급도 RLS로 내려온다(supabase/schema.sql). 하나도 없으면 공개 SEED를 쓴다.
+// 서버의 기본 인물(cast_people). 'login' 등급은 누구나(로그인 전에도), 'secret' 등급은 허용 이메일이
+// 비밀번호까지 통과해야 RLS로 내려온다(supabase/schema.sql). 하나도 못 받으면 가상 인물 SEED를 쓴다.
 let privState='none';   // none: 허용 이메일 아님 · locked: 비밀번호 전 · open: 비밀 인물까지 보임
 async function loadPrivateSeeds(){
-  seeds=SEED;NEUTRAL=PUBLIC_NEUTRAL;
+  seeds=SEED;NEUTRAL=PUBLIC_NEUTRAL;privState='none';
+  if(!sb) return;
+  const no={data:false};
   const [rows,mem,opened]=await Promise.all([
     sb.from('cast_people').select('id,name,tag,img,sort').order('sort'),
-    sb.rpc('is_private_member'),sb.rpc('is_private_unlocked')]);
+    user?sb.rpc('is_private_member'):no,user?sb.rpc('is_private_unlocked'):no]);
   privState=opened.data?'open':mem.data?'locked':'none';
   const data=rows.data;
   if(!data||!data.length) return;
