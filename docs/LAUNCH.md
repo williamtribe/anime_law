@@ -1,0 +1,59 @@
+# 런칭 절차
+
+앱은 정적 파일이고, 로그인과 인물 저장만 Supabase를 쓴다. 로그인하지 않으면 지금처럼 이 기기(IndexedDB)에만 저장된다.
+
+## 1. Supabase 만들기
+1. https://supabase.com 에서 새 프로젝트를 만든다. 리전은 `Northeast Asia (Seoul)`을 권장한다.
+2. **SQL Editor**에서 `supabase/schema.sql` 내용을 붙여 넣고 실행한다.
+   - `people`·`prefs` 테이블, 본인 행만 보는 RLS 정책, 비공개 `avatars` 버킷, `delete_my_account()` 함수가 만들어진다.
+3. **Authentication → Sign In / Providers → Email**이 켜져 있는지 확인한다(기본값).
+4. **Authentication → URL Configuration**
+   - Site URL: 배포 주소(예: `https://anime-law.pages.dev`)
+   - Redirect URLs: 같은 주소와 `http://localhost:8000` (로컬 시험용)
+5. **Authentication → Emails → SMTP Settings**: 기본 메일 발송은 시간당 몇 통으로 제한된다. 사용자가 늘면 Resend 같은 SMTP를 연결한다.
+6. **Project Settings → API Keys**에서 `Project URL`과 publishable 키(`sb_publishable_…`)를 복사한다. 현재 프로젝트는 `https://izoecepefqptejxhweuh.supabase.co`(서울 리전)이다.
+   - anon 키는 브라우저에 공개되는 키라 괜찮다. `service_role` 키는 절대 앱에 넣지 않는다.
+
+## 1-1. 로그인한 사람의 기본 인물(cast_people)
+예전 기본 인물 13명(지인 사진, 기업 로고, 캐릭터 이미지)은 공개 빌드에 넣지 않고 Supabase `cast_people` 테이블에 둔다. 사진은 160px JPEG data URL로 `img` 열에 들어간다.
+- `tier='login'`(11명): 이메일 인증을 마친 계정이면 누구나 기본 인물로 본다.
+- `tier='secret'`(조준한·김근형): `private_members`에 있는 이메일로 로그인한 뒤, 화면 위 "비공개 인물 비밀번호"를 통과해야 본다. 비밀번호는 `private_secret`에 bcrypt 해시로만 있고, 15분에 5번 틀리면 잠긴다.
+- 로그인하지 않으면 가상 인물(SEED)이 나온다.
+
+다시 넣거나 고칠 때(현재 프로젝트 `izoecepefqptejxhweuh`에는 이미 들어가 있다):
+1. `python3 tools/private_cast.py > cast.sql` (Pillow 필요). 파일은 git에 올리지 않는다.
+2. SQL Editor에 붙여 넣고 실행한다. 마지막에 `md5(img)`를 확인할 수 있다.
+
+허용 이메일과 비밀번호(저장소에 쓰지 않는다. SQL Editor에서 실행):
+```
+insert into public.private_members(email) values ('someone@example.com');      -- 추가(소문자)
+delete from public.private_members where email = 'someone@example.com';        -- 빼기(바로 못 봄)
+insert into public.private_secret(id, hash) values (1, extensions.crypt('새 비밀번호', extensions.gen_salt('bf', 10)))
+on conflict (id) do update set hash = excluded.hash;                             -- 비밀번호 바꾸기
+delete from public.private_unlocked;                                             -- 모두 다시 입력하게 하기
+```
+
+## 2. Cloudflare Pages 연결
+1. Cloudflare 대시보드 → **Workers & Pages → Create → Pages → Connect to Git** → `williamtribe/anime_law` 선택(비공개 저장소도 된다).
+2. 빌드 설정
+   - Production branch: `main`
+   - Build command: `bash tools/build.sh`
+   - Build output directory: `dist`
+3. **Environment variables**(Production)
+   - `SUPABASE_URL` = 1-6의 Project URL
+   - `SUPABASE_ANON_KEY` = 1-6의 anon 키
+4. 배포되면 `https://<프로젝트>.pages.dev` 주소가 생긴다. 이 주소를 1-4의 Site URL·Redirect URLs에 넣는다.
+5. 도메인을 쓰려면 **Custom domains**에서 연결한다(연결 후 1-4에도 추가).
+
+이후 `main`에 머지할 때마다 자동으로 다시 배포된다.
+
+## 3. 런칭 전 확인
+- [ ] `privacy.html`의 `[시행일]` `[Supabase 리전]` `[운영자 이름]` `[연락 이메일]`을 채운다.
+- [ ] 기본 인물 일러스트를 `SEED`의 `img`에 넣는다(256px 정사각형 JPEG base64). 없으면 이름 첫 글자로 보인다.
+- [ ] 두 기기에서 같은 이메일로 로그인해 인물이 함께 보이는지 확인한다.
+- [ ] 다른 계정으로 로그인해 내 인물이 안 보이는지 확인한다.
+- [ ] "계정 삭제" 후 Supabase의 `people`·`prefs`·Storage에서 내 데이터가 사라졌는지 확인한다.
+- [ ] 교재 쪽수·판결문 외에 강의·스터디 문장을 길게 옮긴 곳이 없는지 한 번 더 본다.
+
+## 로컬에서 로그인 시험
+`config.example.js`를 `config.js`로 복사해 값을 채우고 `./start.sh`로 연다. `config.js`는 git에 올라가지 않는다.
