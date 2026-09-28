@@ -131,6 +131,8 @@ main.wide{max-width:1480px}
 .st-top p{font-size:3.2cqw;color:var(--muted);margin:0}
 .st-text{word-break:keep-all;overflow-wrap:anywhere;font-size:4.3cqw;line-height:1.55;background:var(--card);border:1px solid var(--line);border-radius:3cqw;padding:3.4cqw 4cqw}
 .st-text .lab{display:inline-block;font-size:3.2cqw;font-weight:700;color:var(--paper);background:var(--ink);border-radius:99px;padding:0 2.2cqw;margin-right:1.5cqw;vertical-align:.3cqw}
+.st-text p.stp{margin:0}
+.st-text p.stp+p.stp{margin-top:.8em}
 .st-text.long{font-size:3.7cqw;line-height:1.5}
 .st-text.xlong{font-size:3.2cqw;line-height:1.45}
 .st-text .who{color:var(--who);font-weight:700}
@@ -2142,7 +2144,10 @@ function storyOn(){return !state.layout.off.includes('story');}
 function storyParas(sc,f){   // 모든 설명 단계의 문단: [{key,lv,lab,txt,quote}]
   const out=[];
   LEVELS.forEach(([lv,name])=>{const t=exText(sc,lv,f);if(!t)return;
-    t.split(/\n\s*\n/).map(x=>x.trim()).filter(Boolean).forEach((p,i)=>{const m=p.match(/^\[([^\]]+)\]\s*/);
+    const paras=t.split(/\n\s*\n/).map(x=>x.trim()).filter(Boolean);
+    // 문단이 둘 이상이면 단계 전체(문단 간격 그대로)도 고를 수 있게 맨 앞에 둔다
+    if(paras.length>1) out.push({key:lv+':전체',lv,name,lab:name,txt:paras.join('\n\n'),all:true});
+    paras.forEach((p,i)=>{const m=p.match(/^\[([^\]]+)\]\s*/);
       out.push({key:lv+':'+(m?m[1]:i+1),lv,name,lab:m?m[1]:name,txt:m?p.slice(m[0].length):p,quote:m&&m[1]==='판시'});});});
   return out;
 }
@@ -2151,14 +2156,18 @@ function storyPick(sc,f,ps){const w=state.story.what;
   if(w==='v'){const v=sc.judge(f);return {key:'v',lab:'결론',txt:v.head+(v.body?' '+v.body:'')};}
   const lv=w.split(':')[0];
   return ps.find(p=>p.key===w)||ps.find(p=>p.lv===lv)||ps[0]||null;}
-function storyHTML(t){   // 배역 이름을 강조해서 채운다
-  const marked=esc(t.txt).replace(/\n/g,'<br>').replace(TOK,(m,k,p)=>{const n=nameOf(k);return `<span class="who">${esc(n)}</span>`+josa(n,p);});
-  return `<span class="lab">${esc(t.lab)}</span>${marked}`;}
+function storyHTML(t){   // 배역 이름을 강조하고, 문단 사이(빈 줄)와 줄바꿈을 그대로 살린다
+  const line=x=>esc(x).replace(/\n/g,'<br>').replace(TOK,(m,k,p)=>{const n=nameOf(k);return `<span class="who">${esc(n)}</span>`+josa(n,p);});
+  const paras=t.txt.split(/\n\s*\n/).map(x=>x.trim()).filter(Boolean).map((p,i)=>{
+    const m=p.match(/^\[([^\]]+)\]\s*/);   // 전체 보기에서 [판시]·[포섭] 같은 문단 라벨
+    const lab=m?m[1]:(i===0?t.lab:'');
+    return `<p class="stp">${lab?`<span class="lab">${esc(lab)}</span>`:''}${line(m?p.slice(m[0].length):p)}</p>`;});
+  return paras.join('');}
 function renderStory(){
   const u=curUnit(),sc=curScene(),f=facts(sc),ps=storyParas(sc,f),t=storyPick(sc,f,ps);
   const sel=$('stWhat');sel.innerHTML='';
   ps.forEach(p=>{const o=document.createElement('option');o.value=p.key;
-    const head=fill(p.txt).slice(0,18);o.textContent=`${p.name} · ${p.lab===p.name?'':p.lab+' · '}${head}…`;sel.appendChild(o);});
+    const head=fill(p.txt).slice(0,18);o.textContent=p.all?`${p.name} · 전체 (문단 모두)`:`${p.name} · ${p.lab===p.name?'':p.lab+' · '}${head}…`;sel.appendChild(o);});
   [['v','결론만'],['none','글 없음']].forEach(([v,l])=>{const o=document.createElement('option');o.value=v;o.textContent=l;sel.appendChild(o);});
   sel.value=t?t.key:'none';
   $('stUnit').textContent=u.title;$('stTitle').textContent=sc.title;$('stCases').textContent=sc.cases;
