@@ -7,6 +7,7 @@ node tools/check_scenes.js
 rm -rf dist && mkdir -p dist/vendor
 cp index.html privacy.html dist/
 cp vendor/supabase-*.js dist/vendor/
+cp -r assets dist/
 if [ -n "${SUPABASE_URL:-}" ] && [ -n "${SUPABASE_ANON_KEY:-}" ]; then
   printf 'window.APP_CONFIG={supabaseUrl:%s,supabaseAnonKey:%s};\n' \
     "$(node -e 'process.stdout.write(JSON.stringify(process.argv[1]))' "$SUPABASE_URL")" \
