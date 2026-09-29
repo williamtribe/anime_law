@@ -144,6 +144,18 @@ main.wide{max-width:1480px}
 .st-verdict strong{font-size:4.6cqw!important}
 .st-verdict div{display:none}
 .st-foot{display:flex;justify-content:space-between;font-size:3cqw;color:var(--muted);margin-top:auto}
+/* 개념 영상(인스타 화면 안) */
+.cc{display:flex;flex-direction:column;gap:3cqw;flex:1 1 auto;min-height:0}
+.cc[hidden]{display:none}
+.cc-cap{font-size:4.9cqw!important;line-height:1.5;min-height:24cqw;flex:none}
+.st-frame [hidden]{display:none!important}   /* display 지정이 hidden을 덮지 않게 */
+#ccSvg .g{transition:opacity .6s ease,transform 1s cubic-bezier(.5,0,.2,1)}
+#ccSvg .off{opacity:0}
+#ccSvg .dim{opacity:.22}
+@keyframes ccshake{0%,100%{transform:translate(0,0)}25%{transform:translate(-6px,2px)}50%{transform:translate(6px,-2px)}75%{transform:translate(-3px,1px)}}
+#ccSvg .shake{animation:ccshake .3s linear infinite}
+@keyframes ccpop{0%{transform:scale(.6)}70%{transform:scale(1.08)}100%{transform:scale(1)}}
+#ccSvg .pop{animation:ccpop .5s ease-out;transform-box:fill-box;transform-origin:center}
 /* 설명 편집기 */
 .exedit{margin-top:12px;border-top:1px dashed var(--line);padding-top:10px}
 .exedit textarea{width:100%;min-height:220px;border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--card);font:14px/1.6 inherit;resize:vertical}
@@ -240,6 +252,7 @@ dialog.intro::backdrop{background:rgba(0,0,0,.45)}
     <section data-panel="story" aria-labelledby="h-story">
       <h2 id="h-story">인스타 화면</h2>
       <div class="st-ctrl">
+        <select id="stMode" aria-label="화면 종류"><option value="case">판례 화면</option><option value="dw">개념 영상 · 채권자대위란?</option></select>
         <select id="stWhat" aria-label="보여 줄 글"></select>
         <button class="btn" id="stPos">글: 그래프 위</button>
         <button class="btn" id="stPrev" aria-label="이전 사실">◀</button><button class="btn" id="stNext" aria-label="다음 사실">▶</button>
@@ -247,6 +260,7 @@ dialog.intro::backdrop{background:rgba(0,0,0,.45)}
       </div>
       <div class="st-wrap"><div class="st-frame" id="stFrame">
         <div class="st-top"><div class="st-unit" id="stUnit"></div><h2 id="stTitle"></h2><p id="stCases"></p></div>
+        <div class="cc" id="stConcept" hidden><div class="st-text cc-cap" id="ccCap" aria-live="polite"></div><svg class="st-graph" id="ccSvg" viewBox="0 0 420 430" role="img" aria-label="채권자대위 그림"></svg></div>
         <div class="st-text" id="stTextTop"></div>
         <svg class="st-graph" id="stGraph" viewBox="-8 -24 436 440" role="img" aria-label="당사자 관계도"></svg>
         <div class="st-text" id="stTextBottom"></div>
@@ -2164,6 +2178,11 @@ function storyHTML(t){   // 배역 이름을 강조하고, 문단 사이(빈 줄
     return `<p class="stp">${lab?`<span class="lab">${esc(lab)}</span>`:''}${line(m?p.slice(m[0].length):p)}</p>`;});
   return paras.join('');}
 function renderStory(){
+  const dw=state.story.mode==='dw';$('stMode').value=dw?'dw':'case';
+  ['stWhat','stPos'].forEach(id=>$(id).hidden=dw);
+  ['stTextTop','stTextBottom','stGraph','stVerdict'].forEach(id=>{if(dw)$(id).hidden=true;});
+  $('stGraph').toggleAttribute('hidden',dw);$('stConcept').hidden=!dw;   // svg는 .hidden 속성이 없어 속성으로 준다
+  if(dw){renderConcept();return;}
   const u=curUnit(),sc=curScene(),f=facts(sc),ps=storyParas(sc,f),t=storyPick(sc,f,ps);
   const sel=$('stWhat');sel.innerHTML='';
   ps.forEach(p=>{const o=document.createElement('option');o.value=p.key;
@@ -2184,7 +2203,7 @@ function renderStory(){
 // 사실 조합(체크박스·선택지의 모든 경우)을 차례로 넘긴다
 function storyCombos(sc){return sc.facts.reduce((r,ft)=>{const vs=ft.radio?ft.radio.map(o=>o.v):[false,true];
   return r.flatMap(c=>vs.map(v=>({...c,[ft.k]:v})));},[{}]);}
-function storyStep(d){const sc=curScene(),cs=storyCombos(sc),f=facts(sc);
+function storyStep(d){if(state.story.mode==='dw'){ccGo(d);return;}const sc=curScene(),cs=storyCombos(sc),f=facts(sc);
   const i=cs.findIndex(c=>Object.keys(c).every(k=>c[k]===f[k]));
   state.facts[sc.id]={...cs[((i<0?0:i)+d+cs.length)%cs.length]};syncAssign();save();renderAll();}
 function storyStop(){clearInterval(stTimer);stTimer=null;$('stPlay').textContent='자동 재생';}
@@ -2197,7 +2216,112 @@ $('stWhat').onchange=()=>{state.story.what=$('stWhat').value;save();renderStory(
 $('stPos').onclick=()=>{state.story.top=!state.story.top;save();renderStory();};
 $('stPrev').onclick=()=>storyStep(-1);
 $('stNext').onclick=()=>storyStep(1);
-$('stPlay').onclick=()=>{if(stTimer){storyStop();return;}$('stPlay').textContent='멈춤';stTimer=setInterval(()=>storyStep(1),3500);};
+$('stPlay').onclick=()=>{if(stTimer){storyStop();return;}$('stPlay').textContent='멈춤';
+  if(state.story.mode==='dw'){state.story.cc=1;renderConcept();   // 처음부터 끝까지 한 번 재생(녹화용)
+    stTimer=setInterval(()=>{if(state.story.cc>=CC_STEPS)storyStop();else ccGo(1);},3400);return;}
+  stTimer=setInterval(()=>storyStep(1),3500);};
+$('stMode').onchange=()=>{storyStop();state.story.mode=$('stMode').value;state.story.cc=1;save();renderStory();};
+
+/* ---------- 개념 영상: 채권자대위란? ---------- */
+// 땅(덴지) 위 건물(마키마)에 사는 레제. 2006다82700 장면(물권적 청구권도 피보전채권)을 10장면으로 푼다.
+const CC_STEPS=10;
+function ccPeople(){const by=id=>cast.find(c=>c.id===id),neu=cast.filter(c=>!tagOf(c)),used=new Set();
+  const pick=(id,i,fb)=>{let p=by(id);if(!p||used.has(p.id))p=neu.find(x=>!used.has(x.id));p=p||{id:'x'+i,name:fb,img:null};used.add(p.id);return p;};
+  return {d:pick('seed-dj',0,'덴지'),m:pick('seed-mm',1,'마키마'),r:pick('seed-rj',2,'레제')};}
+function ccCaption(n,step){
+  const w=(p,j)=>`<span class="who">${esc(p.name)}</span>`+josa(p.name,j||'');
+  const {d,m,r}=n;
+  return ['',
+    `${w(d)}의 땅 위에 ${w(m,'이')} 맘대로 건물을 지었고, 그 건물에 ${w(r,'이')} 살아.`,
+    `${w(d,'은')} 빡쳐. 다 꺼지라고 하고 싶어.`,
+    `${w(d,'은')} ${w(m)}한테 "건물 치워!"라고 할 수 있어. <b>건물철거청구권</b>, 이게 <b>피보전채권</b>이야.`,
+    `근데 ${w(r)}한테 바로 "나가"라고 하긴 좀 애매해. <span style="opacity:.7">(사실 직접 퇴거청구도 되지만 오늘은 넘어가자)</span>`,
+    `${w(m,'은')} ${w(r)}한테 "내 건물에서 나가"라고 할 수 있어. 이 권리가 <b>피대위권리</b>야.`,
+    `그래서 ${w(d,'이')} ${w(m,'을')} <b>GHOSTRIDING</b> 해서`,
+    `${w(m)} 대신 ${w(r)}한테 "나가!"라고 해.`,
+    `원래 ${w(m)}만 ${w(r)}한테 쓸 수 있는 <b>${esc(m.name)}의 권리</b>를`,
+    `${w(m)} 대신 행사하는 걸 <b>대위</b>라고 하고,`,
+    `이게 <b>채권자대위(제404조)</b>야. ${w(d)}=채권자, ${w(m)}=채무자, ${w(r)}=제3채무자.`][step];}
+function ccGo(d){state.story.cc=Math.min(CC_STEPS,Math.max(1,(state.story.cc||1)+d));save();renderConcept();}
+function renderConcept(){
+  const step=state.story.cc=Math.min(CC_STEPS,Math.max(1,state.story.cc||1)),n=ccPeople();
+  $('stUnit').textContent=`개념 영상 · ${step}/${CC_STEPS}`;$('stTitle').textContent='채권자대위란?';$('stCases').textContent='토지 소유자·건물 소유자·건물 거주자 (2006다82700)';
+  $('ccCap').innerHTML=ccCaption(n,step);
+  const svg=$('ccSvg');
+  if(svg.dataset.who!==[n.d.id,n.m.id,n.r.id].join()){svg.dataset.who=[n.d.id,n.m.id,n.r.id].join();ccBuild(svg,n);}
+  const on=(id,v)=>{const g=svg.querySelector('#'+id);g.classList.toggle('off',!v);return g;};
+  const dim=(id,v)=>svg.querySelector('#'+id).classList.toggle('dim',!!v);
+  on('cc-bubble',step===2);svg.querySelector('#cc-d-in').classList.toggle('shake',step===2);
+  on('cc-a3',step>=3&&step<=5);   // 고스트라이딩부터는 덴지가 옮겨 가니 치운다
+  on('cc-a4',step===4);
+  on('cc-a5',step>=5);dim('cc-a5',step>=7&&step!==8);
+  svg.querySelector('#cc-d').style.transform=step>=6?'translate(196px,-176px)':'none';   // 덴지가 마키마 뒤로
+  on('cc-ghost',step>=6&&step<=7);
+  on('cc-a7',step>=7);
+  on('cc-ring',step===8);
+  on('cc-dw',step>=9);
+  on('cc-roles',step===10);
+  const ids={2:'cc-bubble',3:'cc-a3',5:'cc-a5',7:'cc-a7',8:'cc-ring',9:'cc-dw',10:'cc-roles'};
+  svg.querySelectorAll('.pop').forEach(x=>x.classList.remove('pop'));
+  if(ids[step]){const g=svg.querySelector('#'+ids[step]+' .p');if(g){void g.getBBox();g.classList.add('pop');}}
+}
+function ccBuild(svg,n){
+  svg.innerHTML='';const defs=el('defs',{},svg);
+  const mk=(id,c)=>{const m=el('marker',{id,viewBox:'0 0 10 10',refX:'8',refY:'5',markerWidth:'7',markerHeight:'7',orient:'auto-start-reverse'},defs);
+    el('path',{d:'M1 1L8 5L1 9',fill:'none',stroke:c,'stroke-width':'1.8','stroke-linecap':'round','stroke-linejoin':'round'},m);};
+  mk('cc-ar-claim','var(--claim)');mk('cc-ar-real','var(--real)');mk('cc-ar-act','var(--act)');mk('cc-ar-dead','var(--dead)');
+  const g=(id,cls,p)=>el('g',{id,class:'g '+(cls||'')},p||svg);
+  const T=(p,x,y,t,a)=>{const e=el('text',Object.assign({x,y,'text-anchor':'middle','font-size':'15',fill:'var(--ink)','paint-order':'stroke',stroke:'var(--paper)','stroke-width':'5'},a||{}),p);e.textContent=t;return e;};
+  const face=(p,person,x,y,r,cid)=>{const cp=el('clipPath',{id:cid},defs);el('circle',{cx:x,cy:y,r},cp);
+    el('circle',{cx:x,cy:y,r:r+2.5,fill:'var(--card)',stroke:'var(--ink)','stroke-width':'1.6'},p);
+    if(person.img) el('image',{href:person.img,x:x-r,y:y-r,width:r*2,height:r*2,'clip-path':`url(#${cid})`,preserveAspectRatio:'xMidYMid slice'},p);
+    else{el('circle',{cx:x,cy:y,r,fill:'var(--line)'},p);T(p,x,y+9,person.name.slice(0,1),{'font-size':'26','font-weight':'700',stroke:'none'});}};
+  const arrow=(p,x1,y1,x2,y2,k,dash)=>el('line',{x1,y1,x2,y2,stroke:`var(--${k})`,'stroke-width':'3','stroke-dasharray':dash||'','marker-end':`url(#cc-ar-${k})`,'stroke-linecap':'round'},p);
+  // 땅과 건물
+  const base=g('cc-base');
+  el('rect',{x:0,y:360,width:420,height:70,fill:'#b98c55',opacity:'.55'},base);
+  T(base,70,400,'',{}).textContent=n.d.name+'의 땅';
+  el('polygon',{points:'196,186 275,132 354,186',fill:'#8f5a3a',opacity:'.85'},base);
+  el('rect',{x:206,y:186,width:138,height:174,fill:'var(--card)',stroke:'var(--ink)','stroke-width':'1.6'},base);
+  el('rect',{x:258,y:318,width:34,height:42,fill:'var(--line)',stroke:'var(--ink)','stroke-width':'1.2'},base);
+  T(base,275,214,n.m.name+' 건물',{'font-size':'13',fill:'var(--muted)'});
+  face(base,n.r,275,270,36,'cc-cp-r');T(base,275,346,'',{}).textContent='';
+  T(base,236,352,n.r.name,{'font-size':'14','font-weight':'700','text-anchor':'end'});
+  // 덴지(땅 주인): 왼쪽 땅 위, 6장면부터 마키마 뒤로 이동(먼저 그려서 마키마 뒤에 깔린다)
+  const dg=g('cc-d');const din=el('g',{id:'cc-d-in'},dg);face(din,n.d,90,300,44,'cc-cp-d');T(din,90,238,n.d.name,{'font-weight':'700'});
+  // 마키마(건물주): 지붕 위
+  const mg=g('cc-m');face(mg,n.m,338,88,38,'cc-cp-m');T(mg,338,38,n.m.name,{'font-weight':'700'});
+  // 2 말풍선
+  const b2=g('cc-bubble','off');const b2p=el('g',{class:'p'},b2);
+  el('rect',{x:18,y:150,width:150,height:44,rx:14,fill:'var(--real)'},b2p);el('path',{d:'M70 194 L84 212 L96 194 Z',fill:'var(--real)'},b2p);
+  T(b2p,93,179,'다 꺼져!!!',{fill:'#fff',stroke:'none','font-size':'19','font-weight':'800'});
+  // 3 덴지→마키마: 건물철거청구권(피보전채권)
+  const a3=g('cc-a3','off');const a3p=el('g',{class:'p'},a3);arrow(a3p,128,272,296,112,'claim');
+  T(a3p,176,168,'"건물 치워!"',{fill:'var(--claim)','font-weight':'700','font-size':'15'});
+  T(a3p,176,186,'건물철거청구권',{fill:'var(--claim)','font-size':'13'});T(a3p,176,202,'= 피보전채권',{fill:'var(--claim)','font-size':'13','font-weight':'700'});
+  // 4 덴지→레제: 애매
+  const a4=g('cc-a4','off');arrow(a4,136,296,232,280,'dead','6 5');T(a4,186,318,'"나가…?"',{fill:'var(--muted)','font-size':'14'});
+  // 5 마키마→레제: 피대위권리
+  const a5=g('cc-a5','off');const a5p=el('g',{class:'p'},a5);arrow(a5p,330,130,292,230,'real');
+  T(a5p,372,150,'"내 건물에서',{fill:'var(--real)','font-weight':'700','font-size':'13'});T(a5p,372,166,'나가"',{fill:'var(--real)','font-weight':'700','font-size':'13'});
+  T(a5p,372,184,'피대위권리',{fill:'var(--real)','font-size':'13','font-weight':'700'});
+  // 6 고스트라이딩 표시
+  const gh=g('cc-ghost','off');T(gh,248,20,'👻 GHOSTRIDING',{fill:'var(--act)','font-weight':'800','font-size':'16'});
+  // 7 덴지가 마키마 대신 레제에게
+  const a7=g('cc-a7','off');const a7p=el('g',{class:'p'},a7);arrow(a7p,258,120,260,228,'act','3 5');
+  T(a7p,198,160,'마키마 대신',{fill:'var(--act)','font-size':'13'}).textContent=n.m.name+' 대신';T(a7p,198,178,'"나가!"',{fill:'var(--act)','font-weight':'800','font-size':'16'});
+  // 8 마키마의 권리 강조
+  const ring=g('cc-ring','off');const rp=el('g',{class:'p'},ring);
+  el('circle',{cx:338,cy:88,r:50,fill:'none',stroke:'var(--real)','stroke-width':'3','stroke-dasharray':'6 5'},rp);
+  T(rp,366,208,n.m.name+'의 권리',{fill:'var(--real)','font-weight':'800','font-size':'14'});
+  // 9 대위
+  const dw=g('cc-dw','off');const dwp=el('g',{class:'p'},dw);
+  el('rect',{x:120,y:196,width:110,height:30,rx:15,fill:'var(--act)'},dwp);T(dwp,175,216,'대신 행사 = 대위',{fill:'#fff',stroke:'none','font-size':'13','font-weight':'800'});
+  // 10 역할
+  const ro=g('cc-roles','off');const rop=el('g',{class:'p'},ro);
+  const tag=(x,y,t,c)=>{el('rect',{x:x-38,y:y-15,width:76,height:24,rx:12,fill:c},rop);T(rop,x,y+2,t,{fill:'#fff',stroke:'none','font-size':'12.5','font-weight':'800'});};
+  tag(200,126,'채권자','var(--claim)');tag(376,142,'채무자','var(--real)');tag(275,324,'제3채무자','var(--dead)');
+}
 
 /* ---------- 설명 편집기 ---------- */
 // 코드의 원문 설명을 해시로 식별해 DB(ex_overrides)의 수정본으로 바꿔 보여 준다. content_editors 이메일만 고칠 수 있다.
