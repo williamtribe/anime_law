@@ -2254,10 +2254,10 @@ function renderConcept(){
   on('cc-bubble',step===2);svg.querySelector('#cc-d-in').classList.toggle('shake',step===2);
   on('cc-a3',step>=3&&step<=5);   // 고스트라이딩부터는 덴지가 옮겨 가니 치운다
   on('cc-a4',step===4);
-  on('cc-a5',step>=5);dim('cc-a5',step>=7&&step!==8);
-  svg.querySelector('#cc-d').style.transform=step>=6?'translate(196px,-176px)':'none';   // 덴지가 마키마 뒤로
+  on('cc-a5',step>=5&&step<=8&&step!==7);   // 장면마다 필요한 화살표만 남긴다
+  svg.querySelector('#cc-d').style.transform=step>=6?'translate(180px,-204px) scale(.8)':'none';   // 덴지가 마키마 뒤로(작게, 옆으로 비껴서)
   on('cc-ghost',step>=6&&step<=7);
-  on('cc-a7',step>=7);
+  on('cc-a7',step===7||step>=9);
   on('cc-ring',step===8);
   on('cc-dw',step>=9);
   on('cc-roles',step===10);
@@ -2284,13 +2284,13 @@ function ccBuild(svg,n){
   el('polygon',{points:'196,186 275,132 354,186',fill:'#8f5a3a',opacity:'.85'},base);
   el('rect',{x:206,y:186,width:138,height:174,fill:'var(--card)',stroke:'var(--ink)','stroke-width':'1.6'},base);
   el('rect',{x:258,y:318,width:34,height:42,fill:'var(--line)',stroke:'var(--ink)','stroke-width':'1.2'},base);
-  T(base,275,214,n.m.name+' 건물',{'font-size':'13',fill:'var(--muted)'});
+  T(base,340,400,n.m.name+' 건물',{'font-size':'14',fill:'var(--ink)'});   // 땅 오른쪽(화살표가 지나가는 지붕 밑을 비운다)
   face(base,n.r,275,270,36,'cc-cp-r');T(base,275,346,'',{}).textContent='';
   T(base,236,352,n.r.name,{'font-size':'14','font-weight':'700','text-anchor':'end'});
   // 덴지(땅 주인): 왼쪽 땅 위, 6장면부터 마키마 뒤로 이동(먼저 그려서 마키마 뒤에 깔린다)
-  const dg=g('cc-d');const din=el('g',{id:'cc-d-in'},dg);face(din,n.d,90,300,44,'cc-cp-d');T(din,90,238,n.d.name,{'font-weight':'700'});
+  const dg=g('cc-d');dg.style.transformOrigin='90px 300px';const din=el('g',{id:'cc-d-in'},dg);face(din,n.d,90,300,44,'cc-cp-d');T(din,90,238,n.d.name,{'font-weight':'700'});
   // 마키마(건물주): 지붕 위
-  const mg=g('cc-m');face(mg,n.m,338,88,38,'cc-cp-m');T(mg,338,38,n.m.name,{'font-weight':'700'});
+  const mg=g('cc-m');face(mg,n.m,338,88,38,'cc-cp-m');T(mg,338,30,n.m.name,{'font-weight':'700'});
   // 2 말풍선
   const b2=g('cc-bubble','off');const b2p=el('g',{class:'p'},b2);
   el('rect',{x:18,y:150,width:150,height:44,rx:14,fill:'var(--real)'},b2p);el('path',{d:'M70 194 L84 212 L96 194 Z',fill:'var(--real)'},b2p);
@@ -2306,21 +2306,21 @@ function ccBuild(svg,n){
   T(a5p,372,150,'"내 건물에서',{fill:'var(--real)','font-weight':'700','font-size':'13'});T(a5p,372,166,'나가"',{fill:'var(--real)','font-weight':'700','font-size':'13'});
   T(a5p,372,184,'피대위권리',{fill:'var(--real)','font-size':'13','font-weight':'700'});
   // 6 고스트라이딩 표시
-  const gh=g('cc-ghost','off');T(gh,248,20,'👻 GHOSTRIDING',{fill:'var(--act)','font-weight':'800','font-size':'16'});
+  const gh=g('cc-ghost','off');T(gh,200,22,'👻 GHOSTRIDING',{fill:'var(--act)','font-weight':'800','font-size':'16'});
   // 7 덴지가 마키마 대신 레제에게
-  const a7=g('cc-a7','off');const a7p=el('g',{class:'p'},a7);arrow(a7p,258,120,260,228,'act','3 5');
-  T(a7p,198,160,'마키마 대신',{fill:'var(--act)','font-size':'13'}).textContent=n.m.name+' 대신';T(a7p,198,178,'"나가!"',{fill:'var(--act)','font-weight':'800','font-size':'16'});
+  const a7=g('cc-a7','off');const a7p=el('g',{class:'p'},a7);arrow(a7p,262,134,268,228,'act','3 5');
+  T(a7p,150,146,'마키마 대신',{fill:'var(--act)','font-size':'13'}).textContent=n.m.name+' 대신';T(a7p,150,166,'"나가!"',{fill:'var(--act)','font-weight':'800','font-size':'16'});
   // 8 마키마의 권리 강조
   const ring=g('cc-ring','off');const rp=el('g',{class:'p'},ring);
-  el('circle',{cx:338,cy:88,r:50,fill:'none',stroke:'var(--real)','stroke-width':'3','stroke-dasharray':'6 5'},rp);
-  T(rp,366,208,n.m.name+'의 권리',{fill:'var(--real)','font-weight':'800','font-size':'14'});
+  el('circle',{cx:338,cy:88,r:46,fill:'none',stroke:'var(--real)','stroke-width':'3','stroke-dasharray':'6 5'},rp);
+  T(rp,372,206,n.m.name+'의 권리',{fill:'var(--real)','font-weight':'800','font-size':'14'});
   // 9 대위
   const dw=g('cc-dw','off');const dwp=el('g',{class:'p'},dw);
-  el('rect',{x:120,y:196,width:110,height:30,rx:15,fill:'var(--act)'},dwp);T(dwp,175,216,'대신 행사 = 대위',{fill:'#fff',stroke:'none','font-size':'13','font-weight':'800'});
+  el('rect',{x:95,y:184,width:110,height:30,rx:15,fill:'var(--act)'},dwp);T(dwp,150,204,'대신 행사 = 대위',{fill:'#fff',stroke:'none','font-size':'13','font-weight':'800'});
   // 10 역할
   const ro=g('cc-roles','off');const rop=el('g',{class:'p'},ro);
   const tag=(x,y,t,c)=>{el('rect',{x:x-38,y:y-15,width:76,height:24,rx:12,fill:c},rop);T(rop,x,y+2,t,{fill:'#fff',stroke:'none','font-size':'12.5','font-weight':'800'});};
-  tag(200,126,'채권자','var(--claim)');tag(376,142,'채무자','var(--real)');tag(275,324,'제3채무자','var(--dead)');
+  tag(190,96,'채권자','var(--claim)');tag(382,144,'채무자','var(--real)');tag(275,324,'제3채무자','var(--dead)');
 }
 
 /* ---------- 설명 편집기 ---------- */
