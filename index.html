@@ -2206,7 +2206,7 @@ function storyCombos(sc){return sc.facts.reduce((r,ft)=>{const vs=ft.radio?ft.ra
 function storyStep(d){if(state.story.mode==='dw'){ccGo(d);return;}const sc=curScene(),cs=storyCombos(sc),f=facts(sc);
   const i=cs.findIndex(c=>Object.keys(c).every(k=>c[k]===f[k]));
   state.facts[sc.id]={...cs[((i<0?0:i)+d+cs.length)%cs.length]};syncAssign();save();renderAll();}
-function storyStop(){clearInterval(stTimer);stTimer=null;$('stPlay').textContent='자동 재생';}
+function storyStop(){clearInterval(stTimer);clearTimeout(stTimer);stTimer=null;if(ccAudio){ccAudio.pause();ccAudio=null;}$('stPlay').textContent='자동 재생';}
 function setStory(on){const l=state.layout;l.off=on?l.off.filter(k=>k!=='story'):l.off.concat('story');
   if(!on){storyStop();$('storyBtn').textContent='인스타 화면 켜기';}
   save();applyLayout();if(!$('layout').hidden)renderLayout();
@@ -2217,14 +2217,22 @@ $('stPos').onclick=()=>{state.story.top=!state.story.top;save();renderStory();};
 $('stPrev').onclick=()=>storyStep(-1);
 $('stNext').onclick=()=>storyStep(1);
 $('stPlay').onclick=()=>{if(stTimer){storyStop();return;}$('stPlay').textContent='멈춤';
-  if(state.story.mode==='dw'){state.story.cc=1;renderConcept();   // 처음부터 끝까지 한 번 재생(녹화용)
-    stTimer=setInterval(()=>{if(state.story.cc>=CC_STEPS)storyStop();else ccGo(1);},3400);return;}
+  if(state.story.mode==='dw'){state.story.cc=1;renderConcept();ccPlayStep();return;}   // 처음부터 끝까지 한 번 재생(녹화용)
   stTimer=setInterval(()=>storyStep(1),3500);};
 $('stMode').onchange=()=>{storyStop();state.story.mode=$('stMode').value;state.story.cc=1;save();renderStory();};
 
 /* ---------- 개념 영상: 채권자대위란? ---------- */
 // 땅(덴지) 위 건물(마키마)에 사는 레제. 2006다82700 장면(물권적 청구권도 피보전채권)을 10장면으로 푼다.
 const CC_STEPS=10;
+// 녹음 파일 assets/cc/dw-<장면>.mp3(tools/tts_elevenlabs.py로 만든다)가 있으면 그 길이만큼, 없으면 3.4초씩 보여 준다.
+let ccAudio=null;
+function ccPlayStep(){
+  const next=()=>{if(!stTimer)return;if(state.story.cc>=CC_STEPS){storyStop();return;}ccGo(1);ccPlayStep();};
+  const a=ccAudio=new Audio(`assets/cc/dw-${state.story.cc}.mp3`);let done=false;
+  const after=ms=>{if(done||ccAudio!==a)return;done=true;stTimer=setTimeout(next,ms);};
+  a.onended=()=>after(350);a.onerror=()=>after(3400);
+  stTimer=setTimeout(()=>{},0);   // 재생 중 표시(멈춤 버튼이 stTimer로 판단한다)
+  a.play().catch(()=>after(3400));}
 function ccPeople(){const by=id=>cast.find(c=>c.id===id),neu=cast.filter(c=>!tagOf(c)),used=new Set();
   const pick=(id,i,fb)=>{let p=by(id);if(!p||used.has(p.id))p=neu.find(x=>!used.has(x.id));p=p||{id:'x'+i,name:fb,img:null};used.add(p.id);return p;};
   return {d:pick('seed-dj',0,'덴지'),m:pick('seed-mm',1,'마키마'),r:pick('seed-rj',2,'레제')};}
