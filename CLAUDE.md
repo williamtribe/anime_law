@@ -22,6 +22,7 @@
 - 화면 배치: `state.layout={cols:1|2|3,order:[scene,ex,roles,cast],off:[]}`. `<section data-panel>`에 CSS `order`와 `hidden`을 준다(`applyLayout`, 상단 "화면 배치" 버튼). 새 패널을 만들면 `PANELS`에도 넣는다.
 - 개관: `<dialog id="intro">`, 본문은 `renderIntro()`가 선배 과외 말투(반말)로 채운다. 예시 인물은 `introCast()`가 지금 인물 목록에서 고른다(마키마캐피탈·덴지·레제·마키마 우선). 끝에 1·2·3단 화면 배치를 고르는 칸이 있다. 첫 방문(`localStorage` `cc-intro-seen` 없음)에 자동으로 열린다. 단원이 늘면 개관 문구도 함께 고친다.
 - 인스타 화면: 배치 패널 `story`(기본은 꺼짐). 사건 패널의 "인스타 화면 켜기" 또는 "화면 배치"에서 켠다. 패널 안 `.st-wrap > .st-frame`이 9:16 칸이고 글자 크기는 `.st-wrap` 폭 기준 `cqw`다. 제목·글(모든 설명 단계의 문단 중 선택, 그래프 위·아래)·큰 관계도·한 줄 결론을 보여 준다. `drawGraph(svg,sc,f,z,id)`의 `z`로 크게 그린다(사람 셋 1.5배, 넷 1.2배). ◀▶·자동 재생은 사실 조합을 차례로 넘긴다(릴스 화면 녹화용). 설정은 `state.story.what`(`'s:1'`, `'p:포섭'`, `'v'`, `'none'`)·`top`.
+  - 개념 영상: 인스타 화면의 `#stMode`에서 "개념 영상 · 채권자대위란?"을 고르면(`state.story.mode='dw'`, 장면 번호 `state.story.cc`, 1–`CC_STEPS`) 판례 대신 10장면 애니메이션이 나온다. `ccBuild(svg,n)`이 그림을 한 번 그리고 `renderConcept()`가 장면별로 그룹(`cc-a3` 등)을 켜고 끈다. 글은 `ccCaption()`, 인물은 `ccPeople()`(덴지·마키마·레제, 없으면 가상 인물).
 - 설명 편집기: `content_editors` 이메일(DB에만, 저장소에 쓰지 않음)로 로그인하면 설명 패널에 "이 설명 고치기"가 나온다. 수정본은 `ex_overrides(scene_id, level, orig_hash, text)`에 저장되고, `exText()`가 코드 원문의 해시(`exHash`)로 찾아 바꿔 보여 준다(설명 패널·인스타 화면 모두). "Claude에게 부탁하기"는 판례·배역·사실·결론·규칙을 담은 요청문을 복사하고 claude.ai 새 채팅을 연다.
   - **코드의 설명 원문을 고치면 해시가 바뀌어 그 수정본은 더 쓰이지 않는다.** 코드에서 `ex`를 고치기 전에 `select * from ex_overrides where scene_id='…'`로 수정본이 있는지 보고, 있으면 그 내용을 코드에 반영한 뒤 행을 지운다.
 - `/* ---------- 상태` 주석 이후는 렌더 코드다. **이 주석을 지우지 말 것**(검사 스크립트가 여기서 자른다).
