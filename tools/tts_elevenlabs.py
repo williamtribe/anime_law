@@ -5,8 +5,20 @@
 
 assets/cc/dw-1.mp3 … dw-10.mp3가 생기고, 앱의 자동 재생이 각 파일 길이에 맞춰 다음 장면으로 넘어간다.
 글은 index.html의 ccCaption()과 같게 둔다(기본 인물 덴지·마키마·레제 이름으로 읽는다).
+ElevenLabs에서 48kHz PCM을 받아 ffmpeg로 48kHz 스테레오 mp3를 만든다. 44.1kHz로 두면 화면 녹화(48kHz)에서
+소리가 느려지고 지지직거린다. ffmpeg가 없으면 `pip install imageio-ffmpeg`.
 """
-import json, os, sys, urllib.request
+import json, os, shutil, subprocess, sys, urllib.request
+
+def ffmpeg():
+    exe = shutil.which('ffmpeg')
+    if exe:
+        return exe
+    try:
+        import imageio_ffmpeg
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except ImportError:
+        sys.exit('ffmpeg가 없어요. pip install imageio-ffmpeg 해 주세요.')
 
 VOICE = sys.argv[1] if len(sys.argv) > 1 else 'pNInz6obpgDQGcFmaJgB'   # Adam
 SCRIPT = [
@@ -32,10 +44,12 @@ for i, text in enumerate(SCRIPT, 1):
     if ONLY and i not in ONLY:
         continue
     req = urllib.request.Request(
-        f'https://api.elevenlabs.io/v1/text-to-speech/{VOICE}?output_format=mp3_44100_128',
+        f'https://api.elevenlabs.io/v1/text-to-speech/{VOICE}?output_format=pcm_48000',
         data=json.dumps({'text': text, 'model_id': 'eleven_multilingual_v2',
                          'voice_settings': {'stability': 0.45, 'similarity_boost': 0.8}}).encode(),
-        headers={'xi-api-key': key, 'Content-Type': 'application/json', 'Accept': 'audio/mpeg'})
-    with urllib.request.urlopen(req) as r, open(os.path.join(out, f'dw-{i}.mp3'), 'wb') as f:
-        f.write(r.read())
+        headers={'xi-api-key': key, 'Content-Type': 'application/json', 'Accept': 'audio/pcm'})
+    with urllib.request.urlopen(req) as r:
+        pcm = r.read()
+    subprocess.run([ffmpeg(), '-y', '-loglevel', 'error', '-f', 's16le', '-ar', '48000', '-ac', '1', '-i', '-',
+                    '-ac', '2', '-ar', '48000', '-b:a', '192k', os.path.join(out, f'dw-{i}.mp3')], input=pcm, check=True)
     print(f'dw-{i}.mp3', text)
