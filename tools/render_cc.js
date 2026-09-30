@@ -54,6 +54,8 @@ const {starts,total}=JSON.parse(fs.readFileSync(path.join(ROOT,'assets/cc/dw.jso
       if(go){state.story.cc=n;renderConcept();const g=document.getElementById('ccGhostImg');if(g)g.classList.toggle('on',n===6||n===7);}
       window.__seen=window.__seen||new WeakSet();
       for(const a of document.getAnimations()){   // 애니메이션을 멈추고 한 프레임씩 직접 넘긴다
+        // 스크립트로 멈춘 CSS 애니메이션은 클래스가 빠져도 크롬이 안 지운다(2장면 흔들림이 끝까지 남음). 더 안 걸려 있으면 지운다.
+        if(a.animationName&&!getComputedStyle(a.effect.target).animationName.split(', ').includes(a.animationName)){a.cancel();continue;}
         if(!window.__seen.has(a)){window.__seen.add(a);a.pause();a.currentTime=0;}
         else{a.pause();a.currentTime=(a.currentTime||0)+dt;}}
     },{n,go:n!==step,dt:1000/FPS});
