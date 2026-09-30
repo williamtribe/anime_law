@@ -4,6 +4,7 @@
     ELEVENLABS_API_KEY=... python3 tools/tts_elevenlabs.py [목소리 id]
 
 assets/cc/dw-1.mp3 … dw-10.mp3를 만들고, 이를 한 파일 dw-all.mp3로 이어 붙인 뒤 장면 시작 시각을 dw.json에 적는다.
+영상 인트로(tools/render_cc.js)용 질문 hook.mp3와 폭발음 boom.mp3는 `--hook`으로 만든다.
 앱의 자동 재생은 dw-all.mp3 하나만 틀고 재생 위치에 맞춰 장면을 넘긴다(아이폰은 탭 없이 새 오디오를 못 틀고,
 장면마다 오디오를 새로 켜면 화면 녹화 소리가 깨진다). 이어 붙이기만 다시 하려면 `--join`.
 글은 index.html의 ccCaption()과 같게 둔다(기본 인물 덴지·마키마·레제 이름으로 읽는다).
@@ -22,7 +23,7 @@ def ffmpeg():
     except ImportError:
         sys.exit('ffmpeg가 없어요. pip install imageio-ffmpeg 해 주세요.')
 
-VOICE = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] != '--join' else 'pNInz6obpgDQGcFmaJgB'   # Adam
+VOICE = sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].startswith('--') else 'pNInz6obpgDQGcFmaJgB'   # Adam
 SCRIPT = [
     '덴지의 땅 위에 마키마가 맘대로 건물을 지었고, 그 건물에 레제가 살아.',
     '덴지는 빡쳐. 다 꺼지라고 하고 싶어.',
@@ -38,6 +39,9 @@ SCRIPT = [
 
 # 화면에서 괄호로 쓴 말은 eleven_v3의 [whispers]로 속삭여서 그 장면 끝에 붙인다.
 WHISPER = {4: '사실 직접 퇴거청구도 되지만, 오늘은 넘어가자.'}
+
+HOOK = '덴지가 레제를 쫓아낼 수 있을까?'
+BOOM = 'Cinematic trailer explosion impact boom with deep bass hit and short whoosh, punchy intro sound effect'
 
 GAP = 0.35   # 장면 사이 쉼(초)
 RATE = 48000
@@ -74,6 +78,21 @@ def tts(text, model, settings=None):
         data=json.dumps(body).encode(), headers={'xi-api-key': key, 'Content-Type': 'application/json', 'Accept': 'audio/pcm'})
     with urllib.request.urlopen(req) as r:
         return r.read()
+
+def to_mp3(data, name, fmt):
+    src = ['-f', 's16le', '-ar', '48000', '-ac', '1'] if fmt == 'pcm' else ['-f', 'mp3']
+    subprocess.run([ffmpeg(), '-y', '-loglevel', 'error', *src, '-i', '-', '-ac', '2', '-ar', '48000', '-b:a', '192k',
+                    os.path.join(out, name)], input=data, check=True)
+
+if '--hook' in sys.argv:
+    to_mp3(tts('[excited] ' + HOOK, 'eleven_v3'), 'hook.mp3', 'pcm')
+    req = urllib.request.Request('https://api.elevenlabs.io/v1/sound-generation',
+        data=json.dumps({'text': BOOM, 'duration_seconds': 2.0, 'prompt_influence': 0.5}).encode(),
+        headers={'xi-api-key': key, 'Content-Type': 'application/json'})
+    with urllib.request.urlopen(req) as r:
+        to_mp3(r.read(), 'boom.mp3', 'mp3')
+    print('hook.mp3', HOOK, '/ boom.mp3')
+    sys.exit()
 
 ONLY = {int(x) for x in os.environ.get('CC_ONLY', '').split(',') if x}   # 예: CC_ONLY=3,5,6 이면 그 장면만 다시 만든다
 for i, text in enumerate(SCRIPT, 1):
