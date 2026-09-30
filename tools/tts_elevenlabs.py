@@ -12,10 +12,10 @@ VOICE = sys.argv[1] if len(sys.argv) > 1 else 'pNInz6obpgDQGcFmaJgB'   # Adam
 SCRIPT = [
     '덴지의 땅 위에 마키마가 맘대로 건물을 지었고, 그 건물에 레제가 살아.',
     '덴지는 빡쳐. 다 꺼지라고 하고 싶어.',
-    '덴지는 마키마한테 "건물 치워!"라고 할 수 있어. 건물철거청구권, 이게 피보전채권이야.',
+    '덴지는 마키마한테 "건물 치워!"라고 할 수 있어. 덴지가 마키마한테 받아낼 게 있는 거지. 이렇게 내가 지키려는 내 권리가 피보전채권이야.',
     '근데 레제한테 바로 "나가"라고 하긴 좀 애매해. 사실 직접 퇴거청구도 되지만, 오늘은 넘어가자.',
-    '마키마는 레제한테 "내 건물에서 나가"라고 할 수 있어. 이 권리가 피대위권리야.',
-    '그래서 덴지가 마키마를 고스트라이딩 해서,',
+    '마키마는 레제한테 "내 건물에서 나가"라고 할 수 있어. 이번엔 마키마가 레제한테 받아낼 게 있는 거야. 이렇게 내가 대신 써 줄 남의 권리가 피대위권리야.',
+    '그래서 덴지가 마키마인 척, 고스트라이딩 해서,',
     '마키마 대신 레제한테 "나가!"라고 해.',
     '원래 마키마만 레제한테 쓸 수 있는, 마키마의 권리를,',
     '마키마 대신 행사하는 걸 대위라고 하고,',
@@ -27,7 +27,10 @@ if not key:
     sys.exit('ELEVENLABS_API_KEY 환경 변수가 없어요.')
 out = os.path.join(os.path.dirname(__file__), '..', 'assets', 'cc')
 os.makedirs(out, exist_ok=True)
+ONLY = {int(x) for x in os.environ.get('CC_ONLY', '').split(',') if x}   # 예: CC_ONLY=3,5,6 이면 그 장면만 다시 만든다
 for i, text in enumerate(SCRIPT, 1):
+    if ONLY and i not in ONLY:
+        continue
     req = urllib.request.Request(
         f'https://api.elevenlabs.io/v1/text-to-speech/{VOICE}?output_format=mp3_44100_128',
         data=json.dumps({'text': text, 'model_id': 'eleven_multilingual_v2',
