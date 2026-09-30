@@ -3,7 +3,9 @@
 
     ELEVENLABS_API_KEY=... python3 tools/tts_elevenlabs.py [목소리 id]
 
-assets/cc/dw-1.mp3 … dw-10.mp3가 생기고, 앱의 자동 재생이 각 파일 길이에 맞춰 다음 장면으로 넘어간다.
+assets/cc/dw-1.mp3 … dw-10.mp3를 만들고, 이를 한 파일 dw-all.mp3로 이어 붙인 뒤 장면 시작 시각을 dw.json에 적는다.
+앱의 자동 재생은 dw-all.mp3 하나만 틀고 재생 위치에 맞춰 장면을 넘긴다(아이폰은 탭 없이 새 오디오를 못 틀고,
+장면마다 오디오를 새로 켜면 화면 녹화 소리가 깨진다). 이어 붙이기만 다시 하려면 `--join`.
 글은 index.html의 ccCaption()과 같게 둔다(기본 인물 덴지·마키마·레제 이름으로 읽는다).
 ElevenLabs에서 48kHz PCM을 받아 ffmpeg로 48kHz 스테레오 mp3를 만든다. 44.1kHz로 두면 화면 녹화(48kHz)에서
 소리가 느려지고 지지직거린다. ffmpeg가 없으면 `pip install imageio-ffmpeg`.
@@ -20,7 +22,7 @@ def ffmpeg():
     except ImportError:
         sys.exit('ffmpeg가 없어요. pip install imageio-ffmpeg 해 주세요.')
 
-VOICE = sys.argv[1] if len(sys.argv) > 1 else 'pNInz6obpgDQGcFmaJgB'   # Adam
+VOICE = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] != '--join' else 'pNInz6obpgDQGcFmaJgB'   # Adam
 SCRIPT = [
     '덴지의 땅 위에 마키마가 맘대로 건물을 지었고, 그 건물에 레제가 살아.',
     '덴지는 빡쳐. 다 꺼지라고 하고 싶어.',
@@ -34,10 +36,30 @@ SCRIPT = [
     '이게 채권자대위, 민법 제404조야. 덴지는 채권자, 마키마는 채무자, 레제는 제3채무자.',
 ]
 
+GAP = 0.35   # 장면 사이 쉼(초)
+RATE = 48000
+
+def join(out):
+    """dw-1…10.mp3를 PCM으로 풀어 쉼을 넣고 이어서 dw-all.mp3 하나로 만든다. 장면 시작 시각은 dw.json."""
+    pcm, starts = b'', []
+    for i in range(1, len(SCRIPT) + 1):
+        starts.append(round(len(pcm) / (RATE * 4), 3))
+        pcm += subprocess.run([ffmpeg(), '-loglevel', 'error', '-i', os.path.join(out, f'dw-{i}.mp3'),
+                               '-f', 's16le', '-ac', '2', '-ar', str(RATE), '-'], capture_output=True, check=True).stdout
+        pcm += b'\0' * (int(RATE * GAP) * 4)
+    subprocess.run([ffmpeg(), '-y', '-loglevel', 'error', '-f', 's16le', '-ar', str(RATE), '-ac', '2', '-i', '-',
+                    '-b:a', '192k', os.path.join(out, 'dw-all.mp3')], input=pcm, check=True)
+    with open(os.path.join(out, 'dw.json'), 'w') as f:
+        json.dump({'starts': starts, 'total': round(len(pcm) / (RATE * 4), 3)}, f)
+    print('dw-all.mp3', starts)
+
+out = os.path.join(os.path.dirname(__file__), '..', 'assets', 'cc')
+if '--join' in sys.argv:
+    join(out)
+    sys.exit()
 key = os.environ.get('ELEVENLABS_API_KEY')
 if not key:
     sys.exit('ELEVENLABS_API_KEY 환경 변수가 없어요.')
-out = os.path.join(os.path.dirname(__file__), '..', 'assets', 'cc')
 os.makedirs(out, exist_ok=True)
 ONLY = {int(x) for x in os.environ.get('CC_ONLY', '').split(',') if x}   # 예: CC_ONLY=3,5,6 이면 그 장면만 다시 만든다
 for i, text in enumerate(SCRIPT, 1):
@@ -53,3 +75,4 @@ for i, text in enumerate(SCRIPT, 1):
     subprocess.run([ffmpeg(), '-y', '-loglevel', 'error', '-f', 's16le', '-ar', '48000', '-ac', '1', '-i', '-',
                     '-ac', '2', '-ar', '48000', '-b:a', '192k', os.path.join(out, f'dw-{i}.mp3')], input=pcm, check=True)
     print(f'dw-{i}.mp3', text)
+join(out)

@@ -2217,22 +2217,28 @@ $('stPos').onclick=()=>{state.story.top=!state.story.top;save();renderStory();};
 $('stPrev').onclick=()=>storyStep(-1);
 $('stNext').onclick=()=>storyStep(1);
 $('stPlay').onclick=()=>{if(stTimer){storyStop();return;}$('stPlay').textContent='멈춤';
-  if(state.story.mode==='dw'){state.story.cc=1;renderConcept();ccPlayStep();return;}   // 처음부터 끝까지 한 번 재생(녹화용)
+  if(state.story.mode==='dw'){state.story.cc=1;renderConcept();ccPlay();return;}   // 처음부터 끝까지 한 번 재생(녹화용)
   stTimer=setInterval(()=>storyStep(1),3500);};
 $('stMode').onchange=()=>{storyStop();state.story.mode=$('stMode').value;state.story.cc=1;save();renderStory();};
 
 /* ---------- 개념 영상: 채권자대위란? ---------- */
 // 땅(덴지) 위 건물(마키마)에 사는 레제. 2006다82700 장면(물권적 청구권도 피보전채권)을 10장면으로 푼다.
 const CC_STEPS=10;
-// 녹음 파일 assets/cc/dw-<장면>.mp3(tools/tts_elevenlabs.py로 만든다)가 있으면 그 길이만큼, 없으면 3.4초씩 보여 준다.
-let ccAudio=null;
-function ccPlayStep(){
-  const next=()=>{if(!stTimer)return;if(state.story.cc>=CC_STEPS){storyStop();return;}ccGo(1);ccPlayStep();};
-  const a=ccAudio=new Audio(`assets/cc/dw-${state.story.cc}.mp3`);let done=false;
-  const after=ms=>{if(done||ccAudio!==a)return;done=true;stTimer=setTimeout(next,ms);};
-  a.onended=()=>after(350);a.onerror=()=>after(3400);
+// 녹음 assets/cc/dw-all.mp3(10장면을 이은 한 파일, tools/tts_elevenlabs.py가 만든다)를 틀고, dw.json의 장면 시작 시각에 맞춰 넘긴다.
+// 아이폰은 탭 안에서만 새 오디오를 틀 수 있고, 장면마다 오디오를 새로 켜면 화면 녹화 소리가 깨져서 한 파일을 한 번만 튼다.
+// 녹음이 없거나 못 틀면 3.4초씩 넘긴다.
+let ccAudio=null,ccCues=null;
+fetch('assets/cc/dw.json').then(r=>r.ok?r.json():null).then(j=>{ccCues=j&&j.starts||false;}).catch(()=>{ccCues=false;});
+function ccPlay(){
   stTimer=setTimeout(()=>{},0);   // 재생 중 표시(멈춤 버튼이 stTimer로 판단한다)
-  a.play().catch(()=>after(3400));}
+  const tick=()=>{stTimer=setTimeout(()=>{if(state.story.cc>=CC_STEPS){storyStop();return;}ccGo(1);tick();},3400);};
+  if(ccCues===false){tick();return;}
+  const a=ccAudio=new Audio('assets/cc/dw-all.mp3');let fell=false;
+  const fallback=()=>{if(fell||ccAudio!==a)return;fell=true;a.pause();ccAudio=null;tick();};
+  a.ontimeupdate=()=>{if(ccAudio!==a||!ccCues)return;let n=1;while(n<CC_STEPS&&a.currentTime>=ccCues[n])n++;
+    if(n!==state.story.cc){state.story.cc=n;save();renderConcept();}};
+  a.onended=()=>{if(ccAudio===a)storyStop();};
+  a.onerror=fallback;a.play().catch(fallback);}
 function ccPeople(){const by=id=>cast.find(c=>c.id===id),neu=cast.filter(c=>!tagOf(c)),used=new Set();
   const pick=(id,i,fb)=>{let p=by(id);if(!p||used.has(p.id))p=neu.find(x=>!used.has(x.id));p=p||{id:'x'+i,name:fb,img:null};used.add(p.id);return p;};
   return {d:pick('seed-dj',0,'덴지'),m:pick('seed-mm',1,'마키마'),r:pick('seed-rj',2,'레제')};}
