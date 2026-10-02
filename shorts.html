@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>판례 쇼츠 — 책임재산의 보전</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=IBM+Plex+Sans+KR:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* 세로 한 장씩 넘기는 피드. 판례 캐스팅(index.html)과 같은 색·글꼴을 쓴다. */
+:root{
+  --paper:#F7F8F6;--card:#FFFFFF;--ink:#1D2433;--muted:#5E6572;--line:#D9DCD6;
+  --claim:#0E6E66;--real:#B03A2E;--act:#3B4A8C;--direct:#8A5A12;--dead:#A3A7AE;
+  --ok-bg:#E4F1EE;--kak-bg:#F6E6E3;--gi-bg:#F7EEDC;--note-bg:#ECEEF2;
+  --serif:"Gowun Batang","Nanum Myeongjo",serif;
+  --sans:"IBM Plex Sans KR",system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  --bar:52px;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --paper:#13161C;--card:#1B1F27;--ink:#E8EAEE;--muted:#9AA1AC;--line:#2C313A;
+  --claim:#4FB7AA;--real:#E07A6C;--act:#93A2E6;--direct:#D9A55A;--dead:#5A606A;
+  --ok-bg:#16302C;--kak-bg:#3A1F1C;--gi-bg:#3A301A;--note-bg:#252A33;color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --paper:#13161C;--card:#1B1F27;--ink:#E8EAEE;--muted:#9AA1AC;--line:#2C313A;
+  --claim:#4FB7AA;--real:#E07A6C;--act:#93A2E6;--direct:#D9A55A;--dead:#5A606A;
+  --ok-bg:#16302C;--kak-bg:#3A1F1C;--gi-bg:#3A301A;--note-bg:#252A33;color-scheme:dark;}
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.65 var(--sans);overflow:hidden}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--act);outline-offset:2px}
+
+.top{position:fixed;left:0;right:0;top:0;z-index:5;padding:env(safe-area-inset-top,0px) 12px 0;background:var(--paper);border-bottom:1px solid var(--line)}
+.top-in{max-width:560px;margin:0 auto;height:var(--bar);display:flex;align-items:center;gap:8px}
+.back{color:var(--muted);text-decoration:none;font-size:14px;white-space:nowrap;padding:6px 4px}
+.decks{display:flex;gap:4px;overflow-x:auto;flex:1;min-width:0;scrollbar-width:none}
+.decks::-webkit-scrollbar{display:none}
+.chip{flex:none;border:1px solid var(--line);background:transparent;border-radius:999px;padding:4px 9px;font-size:14px;cursor:pointer}
+.chip[aria-pressed="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.count{font:500 13px/1 var(--sans);color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.prog{position:absolute;left:0;bottom:-1px;height:2px;background:var(--act);transition:width .2s}
+
+.feed{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + var(--bar) + 1px);bottom:0;overflow-y:auto;scroll-snap-type:y mandatory;overscroll-behavior:contain}
+.slide{height:100%;scroll-snap-align:start;scroll-snap-stop:always;display:flex;justify-content:center;padding:14px 16px calc(14px + env(safe-area-inset-bottom,0px))}
+.card{width:100%;max-width:520px;height:100%;display:flex;flex-direction:column;gap:12px;overflow-y:auto;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.eyebrow{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+.deck{font-weight:600;letter-spacing:.04em;padding:1px 8px;border-radius:999px;border:1px solid currentColor}
+.deck[data-d="대위"]{color:var(--claim)} .deck[data-d="취소"]{color:var(--real)} .deck[data-d="비교"]{color:var(--direct)}
+.known-tag{margin-left:auto;font-size:12px;color:var(--claim)}
+.big{font:700 clamp(34px,11vw,52px)/1.15 var(--serif);letter-spacing:-.01em;text-wrap:balance;margin:6px 0 0}
+.q{font:700 clamp(20px,5.4vw,24px)/1.45 var(--serif);text-wrap:balance;margin:0}
+.fig{width:100%;max-width:380px;height:auto;align-self:center;flex:none}
+.fig text{font:500 12px/1 var(--sans);fill:var(--ink);paint-order:stroke;stroke:var(--paper);stroke-width:4px;stroke-linejoin:round}
+.fig .nd{font:700 15px/1 var(--sans)}
+.fig .role{font-size:11px;fill:var(--muted)}
+.body{flex:1 0 auto;display:flex;flex-direction:column;justify-content:center;gap:12px;padding-bottom:8vh}
+.card[aria-expanded="true"] .body{flex:0 0 auto;padding-bottom:0}
+.hint{text-align:center;color:var(--muted);font-size:14px;padding:10px;border:1px dashed var(--line);border-radius:12px}
+.ans{display:flex;flex-direction:column;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.ans p{margin:0}
+.ans b{color:var(--real);font-weight:600}
+.src{font-size:12.5px;color:var(--muted)}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.acts button{border:1px solid var(--line);background:var(--paper);border-radius:10px;padding:9px 6px;cursor:pointer;font-size:15px}
+.acts .yes[aria-pressed="true"]{background:var(--ok-bg);border-color:var(--claim);color:var(--claim)}
+.acts .no[aria-pressed="true"]{background:var(--kak-bg);border-color:var(--real);color:var(--real)}
+.end{height:100%;scroll-snap-align:start;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;text-align:center}
+.end h2{font:700 26px/1.3 var(--serif);margin:0}
+.end p{margin:0;color:var(--muted);max-width:32ch}
+.end-btns{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.end-btns button{border:1px solid var(--ink);background:transparent;border-radius:999px;padding:7px 16px;cursor:pointer}
+.swipe{font-size:13px;color:var(--muted);text-align:center}
+@media (prefers-reduced-motion:reduce){.feed{scroll-behavior:auto}.prog{transition:none}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="top-in">
+    <a class="back" href="index.html">← 캐스팅</a>
+    <div class="decks" id="decks" role="group" aria-label="묶음"></div>
+    <span class="count" id="count" aria-live="polite"></span>
+  </div>
+  <div class="prog" id="prog"></div>
+</header>
+<div class="feed" id="feed" tabindex="-1"></div>
+
+<script>
+/* 카드 데이터. 자료: 26 Basic 노트필기2(채권자대위 28–37쪽), 노트필기3(채권자취소 65–83쪽, 대위·취소 비교 84–87쪽).
+   src의 'Basic P.xx'는 노트 상단의 교재 쪽 표시다.
+   g: 관계도. 노드 A~D(좌상·우상·우하·좌하), e:[from,to,라벨,종류] 종류 c 채권 · r 사해행위·물권 · x 대위·취소 행사(굵은 곡선) · d 안 됨 */
+const CARDS = [
+/* ---------- 채권자대위 ---------- */
+{id:'d-base',d:'대위',t:'책임재산',q:'책임재산을 지키는 제도 두 가지는?',
+ a:'**채권자대위권**과 **채권자취소권**이에요. 책임재산은 (금전)채권자들의 공동담보예요. 일반채권자는 메뚜기처럼 불안하고, 저당권자는 우선변제권이 있어 사마귀처럼 당당해요.',
+ src:'노트필기 28쪽 · Basic P.60'},
+{id:'d-bpbd',d:'대위',t:'요건',big:'보·필·불·대',q:'채권자대위권(404조)의 요건 네 가지는?',
+ a:'**피보전채권 · 보전의 필요성 · 채무자의 권리 불행사 · 피대위권리**예요.',
+ g:{A:'채권자(원고)',B:'채무자',C:'제3채무자(피고)',e:[['A','B','ⓐ 피보전채권','c'],['B','C','ⓑ 피대위권리','c'],['A','C','대위','x']]},
+ src:'노트필기 28쪽 · Basic P.60'},
+{id:'d-kakgi',d:'대위',t:'요건',big:'각하 vs 기각',q:'보·필·불이 빠지면? 대가 빠지면?',
+ a:'보·필·불은 원고적격(소송요건) 문제라 본안 전에 **각하**해요. 대(피대위권리)는 본안 요건이라 **기각**해요.',
+ src:'노트필기 28·33쪽 · Basic P.60·61'},
+{id:'d-ilsin',d:'대위',t:'피대위권리',q:'"나의 사랑"을 피보전채권으로 남의 이혼청구권을 대위할 수 있을까요?',
+ a:'안 돼요. **일신전속적 권리**는 피대위권리가 될 수 없어요.',
+ src:'노트필기 28쪽 · Basic P.60'},
+{id:'d-mhg',d:'대위',t:'보전의 필요성',big:'밀·현·간',q:'보전의 필요성을 판단하는 세 기준은?',
+ a:'피보전채권과 피대위권리가 **밀**접하게 관련되고, 대위하지 않으면 만족을 못 받을 **현**실적 위험이 있으며, 채무자의 재산관리에 부당한 **간**섭이 되지 않을 것.',
+ src:'노트필기 29쪽 · Basic P.62'},
+{id:'d-seq',d:'대위',t:'보전의 필요성',q:'X토지가 C→B→A로 순차 매매됐어요. A가 C에게 직접 "나한테 이전등기해"라고 할 수 있나요?',
+ a:'못 해요. A의 채무자는 B뿐이라 B에게만 이전등기를 청구할 수 있어요. 그래서 B를 대위해 **"C는 B에게 이전등기하라"**고 청구해요. 피보전채권과 피대위권리 모두 X토지 매매를 원인으로 한 소유권이전등기청구권이에요.',
+ g:{A:'최종매수인',B:'중간매수인',C:'최초매도인',e:[['A','B','ⓐ 소이등','c'],['B','C','ⓑ 소이등','c'],['A','C','C는 B에게 소이등','x']]},
+ src:'노트필기 29쪽 · Basic P.62'},
+{id:'d-insolv',d:'대위',t:'보전의 필요성',q:'피보전채권이 금전채권이면 무엇이 더 필요한가요?',
+ a:'채무자의 **무자력**이 필요해요. 비금전채권이면 원칙적으로 무자력이 필요 없어요.',
+ src:'노트필기 29쪽 · Basic P.62'},
+{id:'d-forge',d:'대위',t:'피보전채권',q:'제2매수인 C가 배임에 적극 가담해(103조 위반) 등기를 받았어요. 제1매수인 B가 C 명의 등기를 지우려면?',
+ a:'무효인 C 등기의 말소는 소유자인 매도인 A만 청구할 수 있어요. 그래서 B는 A에 대한 **소유권이전등기청구권**을 피보전채권으로, A의 C에 대한 **소유권에 기한 말소등기청구권**을 대위해요.',
+ g:{A:'매도인(소유자)',B:'제1매수인',C:'제2매수인',e:[['B','A','소이등','c'],['A','C','말소등기청구','r'],['B','C','대위','x']]},
+ src:'노트필기 30쪽 · Basic P.62'},
+{id:'d-dep',d:'대위',t:'무자력의 예외',q:'임차인이 보증금반환채권을 양도했어요. 양수인이 임대인을 대위해 임차인에게 집을 비우라고 할 때, 임대인이 무자력이어야 하나요?',
+ a:'**무자력은 필요 없어요**. 보증금 반환과 목적물 인도는 동시이행 관계라 둘이 밀접하게 관련돼 있어요. 88다카4253.',
+ g:{A:'양수인',B:'임대인',C:'임차인(양도인)',e:[['A','B','보증금반환채권(양수)','c'],['B','C','인도청구권','c'],['A','C','대위','x']]},
+ src:'노트필기 30쪽 · Basic P.64'},
+{id:'d-chain',d:'대위',t:'피대위권리',q:'채권자대위권을 다시 대위할 수 있나요?',
+ a:'있어요. A→B→C→D로 이어지면, B가 C를 대위할 권리를 A가 대위하는 **순차대위**가 돼요.',
+ src:'노트필기 31쪽 · Basic P.68'},
+{id:'d-demol',d:'대위',t:'피보전채권',q:'토지 소유자 A가 건물 철거(214조)를 구해요. 건물주 B는 C에게 세를 줬고 C는 차임을 연체했어요. A가 대위할 수 있는 건?',
+ a:'B의 **해지권**을 대위해 임대차를 끝내고 C에게 건물 인도를 구할 수 있어요. 물권적 청구권을 보전하려는 대위를 예외적으로 인정했어요. 2006다82700.',
+ g:{A:'토지소유자',B:'건물주',C:'임차인',e:[['A','B','건물 철거(214조)','r'],['B','C','해지권·건물인도','c'],['A','C','대위','x']]},
+ src:'노트필기 31쪽 · Basic P.69'},
+{id:'d-presc',d:'대위',t:'피대위권리',q:'A와 C 모두 B의 채권자인데, C 채권은 시효가 완성됐어요. 배당에서 A가 할 수 있는 일은?',
+ a:'A는 직접 이익을 받는 자가 아니라 **직접 원용은 못 해요**. 대신 B를 대위해 C 채권의 **소멸시효를 원용**할 수 있어요. 배당이익이 생기니까요.',
+ src:'노트필기 31쪽 · Basic P.69'},
+{id:'d-coown',d:'대위',t:'보전의 필요성',q:'A·B·C가 甲에게서 토지를 1/3씩 함께 샀는데 乙이 위조등기를 했어요. A 혼자 대위할 수 있는 범위는?',
+ a:'A의 피보전채권은 **1/3 지분**에 대한 소유권이전등기청구권이에요. 그래서 甲의 말소청구권도 1/3 범위에서만 대위할 수 있고, 그 이상은 보전의 필요성이 없어요. 2010다43597.',
+ src:'노트필기 33쪽 · Basic P.66'},
+{id:'d-acq',d:'대위',t:'피보전채권',q:'점유취득시효(20년)와 등기부취득시효(10년)를 완성한 사람은 각각 어떤 지위인가요?',
+ a:'점유취득시효 완성자는 **채권자**(소유권이전등기청구권)예요. 등기부취득시효 완성자는 바로 **소유자**예요. 2013다25217 관련.',
+ src:'노트필기 34쪽'},
+{id:'d-tenpu',d:'대위',t:'행사의 효과',q:'A가 "C는 A에게 1억을 지급하라"는 대위판결을 받았어요. B의 다른 채권자 D가 그 채권을 압류·전부할 수 있나요?',
+ a:'가압류·압류·추심은 원칙적으로 돼요. 하지만 B가 대위 사실을 통지받거나 안 뒤 C에게 송달된 **전부명령은 무효**예요(민사집행법 229조 5항 유추). 압류는 유효해요. 2015다236547.',
+ g:{A:'대위채권자',B:'채무자',C:'제3채무자',D:'B의 채권자',e:[['A','B','ⓐ 1억','c'],['B','C','ⓑ 1억','c'],['A','C','C는 A에게 1억','x'],['D','C','전부명령 ✕','d']]},
+ src:'노트필기 32쪽 · Basic P.72'},
+{id:'d-405',d:'대위',t:'통지',q:'대위 사실을 통지받은(알게 된) 채무자가 피대위권리를 처분하면?',
+ a:'제3채무자는 그 처분으로 대위채권자에게 **대항할 수 없어요**(405조 2항). 대위소송은 인용돼요.',
+ src:'노트필기 32쪽 · Basic P.72'},
+{id:'d-rescind',d:'대위',t:'통지',big:'합의해제 ≠ 법정해제',q:'통지 뒤 계약이 해제됐어요. 어느 쪽이 "처분"인가요?',
+ a:'**합의해제**는 처분이라 대항 못 해요. 채무불이행으로 인한 **법정해제**는 처분이 아니라 대항할 수 있어요(2011다87235 전합). 다만 형식만 법정해제이고 실질이 합의해제면 처분으로 봐요.',
+ src:'노트필기 32쪽 · Basic P.72'},
+{id:'d-ratify',d:'대위',t:'통지',q:'무권대리인이 B 이름으로 C와 매매했어요. 대위 통지 뒤 B가 그 매매를 추인하면?',
+ a:'추인도 405조 2항의 **처분**이에요. C는 추인을 들어 대위채권자에게 대항할 수 없어요. 73다1086.',
+ src:'노트필기 34쪽 · Basic P.72'},
+{id:'d-prov',d:'대위',t:'보전처분',q:'가압류와 가처분은 각각 어떤 채권자가 쓰나요?',
+ a:'**가압류**는 금전채권자, **가처분**은 비금전채권자(소유권이전등기청구권·말소등기청구권 등)가 써요. 둘 다 신청해서 법원 결정을 받아야 하고, 부동산은 등기, 채권은 제3채무자 송달로 효력이 생겨요.',
+ src:'노트필기 35쪽'},
+{id:'d-provres',d:'대위',t:'통지',q:'A가 B를 대위해 처분금지가처분을 받은 뒤 B와 C가 매매계약을 합의해제했어요.',
+ a:'가처분 뒤의 합의해제는 405조 2항의 **처분**이에요. C는 합의해제로 A에게 대항할 수 없어요. 95다54167.',
+ src:'노트필기 35쪽'},
+{id:'d-3rd',d:'대위',t:'제3채무자의 지위',q:'제3채무자는 대위채권자의 피보전채권을 다툴 수 있나요?',
+ a:'채무자에 대한 항변은 모두 할 수 있지만, 피보전채권에 대한 항변은 원칙적으로 못 해요. 다만 피보전채권이 소멸·무효라고 주장하면 법원이 원고적격 문제로 **직권 심리**해서, 인정되면 **각하**해요.',
+ g:{A:'채권자',B:'채무자',C:'제3채무자',e:[['A','B','ⓐ 항변 ✕','d'],['B','C','ⓑ 항변 O','c'],['A','C','대위','x']]},
+ src:'노트필기 35쪽 · Basic P.75'},
+{id:'d-3rdpresc',d:'대위',t:'제3채무자의 지위',q:'제3채무자가 피보전채권의 소멸시효를 원용할 수 있나요?',
+ a:'못 해요. 제3채무자는 **원용권자가 아니에요**. 그러나 채무자가 시효완성을 주장한 사실이 소송에 나타나면 피보전채권이 없으니 **각하**해요.',
+ src:'노트필기 35–36쪽 · Basic P.75'},
+{id:'d-dongi',d:'대위',t:'제3채무자의 지위',q:'甲→乙→丙 순차매매. 丙이 乙을 대위하자 甲이 "丙이 乙에게 잔금을 안 줬다"며 동시이행항변을 해요.',
+ a:'안 돼요. **피보전채권(丙-乙)에 대한 동시이행항변**은 제3채무자 甲이 할 수 없어요. 甲은 자기와 乙 사이의 항변만 할 수 있어요.',
+ src:'노트필기 36쪽 · Daily Test Day 02'},
+{id:'d-own',d:'대위',t:'제3채무자의 지위',q:'보증금반환채권의 질권자가 임대인을 대위해 임차인에게 인도를 구하면서, 질권설정계약의 "갱신에는 질권자 동의 필요" 조항을 내세워요.',
+ a:'못 해요. 대위채권자는 채무자가 주장할 수 있는 사유만 쓸 수 있고, **자기와 제3채무자 사이의 독자적 사정**은 주장할 수 없어요. 2020다223781.',
+ src:'노트필기 37쪽 · Basic P.77'},
+{id:'d-tip1',d:'대위',t:'기록형 팁',q:'등기소송 기록형에서 잊으면 안 되는 청구는?',
+ a:'최종 구제수단인 **피보전채권에 관한 소송**(A→B 이전등기 청구)까지 함께 청구해야 해요.',
+ src:'노트필기 36쪽'},
+{id:'d-tip2',d:'대위',t:'기록형 팁',q:'설문에 채무자가 권리를 행사했다는 말이 없으면 권리 불행사 요건은?',
+ a:'**특별한 사정이 없으면 충족**된 것으로 봐요.',
+ src:'노트필기 37쪽'},
+{id:'d-deliver',d:'대위',t:'피보전채권',q:'미등기 매수인 B의 토지를 D가 불법점유해요. B가 D에게 직접 214조 청구를 할 수 있나요?',
+ a:'B는 아직 소유자가 아니라 직접은 못 해요. 매매에 기한 **토지 인도청구권**을 피보전채권으로, 소유자 A를 대위해 D에게 인도를 구해요(순차대위가 아니에요).',
+ src:'노트필기 86쪽 · Basic P.63'},
+{id:'d-permit',d:'대위',t:'피보전채권',q:'토지거래허가 전 매매(유동적 무효)의 매수인이 대위할 때 피보전채권은?',
+ a:'유동적 무효라 소유권이전등기청구권은 없어요. **허가신청절차 협력의무 이행청구권**을 피보전채권으로 대위해요. 94다4806.',
+ src:'노트필기 86쪽 · Basic P.62'},
+{id:'d-partition',d:'대위',t:'피대위권리',q:'형성권, 소멸시효 원용권, 공유물분할청구권은 대위할 수 있나요?',
+ a:'형성권과 소멸시효 원용권은 **대위할 수 있어요**. 공유물분할청구권도 목적은 되지만, 금전채권자가 대위하면 원칙적으로 **보전의 필요성이 없어요**(2018다879 전합).',
+ src:'노트필기 86쪽'},
+
+/* ---------- 채권자취소 ---------- */
+{id:'t-cast',d:'취소',t:'구조',q:'채권자취소의 등장인물 넷과 원고가 구하는 두 가지는?',
+ a:'취소채권자 A, 채무자 B, 수익자 C, 전득자 D. 원고는 ① **사해행위 취소**와 ② **원상회복**을 구해요. 원물반환(등기말소)이면 채권자 평등으로 강제집행하고, 가액배상이면 사실상 우선변제가 돼요.',
+ g:{A:'취소채권자',B:'채무자',C:'수익자(악의)',D:'전득자(악의)',e:[['A','B','피보전채권','c'],['B','C','사해행위','r'],['C','D','전득','r'],['A','C','취소·원상회복','x']]},
+ src:'노트필기 65쪽'},
+{id:'t-bsa',d:'취소',t:'요건',big:'보·사·악',q:'채권자취소권의 요건(빠지면 기각)은?',
+ a:'**피보전채권 · 사해행위 · 악의**예요. 피보전채권이 없으면 대위는 각하지만 취소는 **기각**이에요.',
+ src:'노트필기 65쪽'},
+{id:'t-kak',d:'취소',t:'요건',q:'채권자취소의 각하 사유 네 가지는?',
+ a:'① **제척기간**(안 날부터 1년, 법률행위가 있은 날부터 5년) ② **피고적격**(수익자·전득자만, 채무자는 아니에요) ③ **취소대상**(채무자와 수익자 사이의 사해행위) ④ **원상회복 완료**.',
+ src:'노트필기 65쪽'},
+{id:'t-rel',d:'취소',t:'효과',big:'상대적 효력',q:'취소·원상회복 뒤 그 부동산은 누구 것인가요?',
+ a:'원고(A와 B의 다른 채권자)와 피고(C·D) 사이에서만 B의 것이에요. B와 C·D 사이에서는 여전히 D의 것이에요. 수익자·전득자가 아닌 제3자에게 소송이 번지지 않게 하려는 거예요.',
+ src:'노트필기 65쪽'},
+{id:'t-pb',d:'취소',t:'피보전채권',q:'취소의 피보전채권이 갖춰야 할 두 가지는?',
+ a:'① 사해행위 **이전에** 성립·존재할 것 ② **금전채권**(종류물채권)일 것.',
+ src:'노트필기 66쪽'},
+{id:'t-double',d:'취소',t:'피보전채권',q:'이중매매에서 제2매수인 C가 악의로 등기를 받았어요. 제1매수인이 사해행위 취소를 할 수 있나요?',
+ a:'못 해요. 소유권이전등기청구권 같은 **특정물채권**은 피보전채권이 안 돼요. 이행불능 손해배상채권으로 바꿔도, 그 채권은 C가 등기한 때(=사해행위 때) 생겨서 사해행위 **이전에** 성립한 게 아니에요. 98다56690.',
+ g:{A:'매도인(무자력)',B:'제1매수인',C:'제2매수인(악의)',e:[['B','A','소이등','c'],['A','C','매매(사해?)','r'],['B','C','취소·말소 ✕','d']]},
+ src:'노트필기 66쪽 · Basic P.82'},
+{id:'t-ggs',d:'취소',t:'피보전채권',big:'기·개·실',q:'사해행위 뒤에 생긴 채권도 피보전채권이 되는 예외의 세 요건은?',
+ a:'사해행위 당시 채권 성립의 **기**초 법률관계가 있고, 가까운 장래에 성립할 고도의 **개**연성이 있으며, 그 개연성이 **실**제로 현실화된 경우예요. 97다34334.',
+ src:'노트필기 66쪽 · Basic P.79'},
+{id:'t-ggs2',d:'취소',t:'피보전채권',q:'6/20 연대보증 신청서 제출 → 6/23 채무자의 사해행위 → 6/25 연대보증계약. 이 계약으로 생긴 채권은 피보전채권이 되나요?',
+ a:'돼요. 사해행위 당시 이미 신청서가 제출돼 기초 법률관계와 개연성이 있었고, 실제로 계약이 체결됐어요(**기·개·실 O**). 2002다42957.',
+ src:'노트필기 66쪽 · Basic P.79'},
+{id:'t-assign',d:'취소',t:'피보전채권',q:'사해행위 뒤 피보전채권을 넘겨받은 양수인도 취소할 수 있나요? 제척기간은 누구 기준인가요?',
+ a:'양수인도 **취소할 수 있어요**(2004다5822, 양수인에게 유리). 다만 제척기간의 "안 날"은 **양도인** 기준이에요(2016다272311, 양수인에게 불리).',
+ src:'노트필기 67쪽 · Basic P.81'},
+{id:'t-sahae',d:'취소',t:'사해행위',big:'무자력 초래 or 심화',q:'사해행위란?',
+ a:'채무자의 처분으로 **무자력이 생기거나 더 심해지는 것**이에요. 통정허위표시로 무효인 행위도 취소할 수 있어요. 97다50985.',
+ src:'노트필기 67쪽 · Basic P.82'},
+{id:'t-gadeung',d:'취소',t:'사해행위',q:'매매예약으로 가등기를 하고 나중에 본등기를 했어요. 사해행위 요건과 제척기간은 언제 기준인가요?',
+ a:'가등기 원인(매매예약)과 본등기 원인(매매)이 **같으면 매매예약**, **다르면 매매**가 기준이에요. 2019다266409.',
+ src:'노트필기 68쪽 · Basic P.83'},
+{id:'t-when',d:'취소',t:'기준 시점',q:'사해행위인지와 원상회복(가액)은 각각 언제를 기준으로 판단하나요?',
+ a:'사해행위 성부는 **사해행위 당시**, 원상회복은 **사실심 변론종결시**예요.',
+ src:'노트필기 69·74쪽 · Basic P.87·107'},
+{id:'t-prior',d:'취소',t:'피보전채권',q:'A 채권 1억. B의 부동산(가액 1.3억)에 A가 저당권을 가졌고, 최우선변제 임금채권이 4천이에요. 취소의 피보전채권은?',
+ a:'**1천만 원**이에요. 1억 − (1.3억 − 4천) = 1천. 담보로 우선변제받을 수 있는 부분은 피보전채권에서 빠져요. 2016다263355.',
+ src:'노트필기 70쪽 · Basic P.88'},
+{id:'t-mort',d:'취소',t:'사해행위',q:'시가 1억 부동산에 피담보채권 9천 저당권이 있어요. 이 부동산을 넘기면 사해행위인가요?',
+ a:'공동담보가액은 1억 − 9천 = **1천**이라 그 범위에서 사해행위예요. 피담보채권이 시가 이상이면 남는 게 없는 "예쁜 쓰레기"라 사해행위가 아니에요. 2000다42618.',
+ src:'노트필기 69쪽 · Basic P.89'},
+{id:'t-gaap',d:'취소',t:'사해행위',q:'가압류된 부동산을 넘겼을 때, 공동담보가액에서 가압류채권액도 빼나요?',
+ a:'**안 빼요**. 가압류는 담보물권이 아니라 가압류채권자에게 우선변제권이 없어요.',
+ src:'노트필기 69쪽 · Basic P.89'},
+{id:'t-joint',d:'취소',t:'사해행위',q:'채무자 소유 두 부동산(각 1억)에 1억 공동저당. 하나를 넘기면 얼마를 빼나요?',
+ a:'368조처럼 **가액 비례로 안분**해요. 각 5천씩 빼니, 넘긴 부동산의 공동담보가액은 **5천**이에요. 2003다39989.',
+ src:'노트필기 69쪽 · Basic P.89'},
+{id:'t-joint2',d:'취소',t:'사해행위',q:'공동저당 목적물 중 하나가 물상보증인 소유면, 채무자 부동산에서 얼마를 빼나요?',
+ a:'피담보채권액 **전액**을 채무자 부동산에서 빼요. 물상보증인은 변제자대위(481·482조)로 채무자 부동산에 들어올 수 있으니까요. 2012다5643 전합.',
+ src:'노트필기 71쪽'},
+{id:'t-secure',d:'취소',t:'사해행위',q:'채무자가 일부 채권자에게만 저당권을 설정해 주면? 취소되면 배당은?',
+ a:'원칙적으로 **사해행위**예요. 취소된 저당권은 취소채권자에게만 무효(개별·상대적)예요. 그래서 1단계로 모두 평등하게 나눈 뒤, 2단계로 저당권자가 다른 채권자들보다 앞서요. 저당권자는 취소채권자에겐 메뚜기, 다른 채권자에겐 사마귀예요. 2007다77446.',
+ src:'노트필기 71쪽 · Basic P.92'},
+{id:'t-know',d:'취소',t:'제척기간',q:'제척기간의 "안 날"은 무엇을 안 날인가요?',
+ a:'채무자가 사해행위를 했다는 사실과 **사해의사**가 있었다는 사실을 안 날이에요. 수익자·전득자의 악의까지 알 필요는 없어요.',
+ src:'노트필기 72쪽 · Basic P.102'},
+{id:'t-tenant',d:'취소',t:'제척기간',q:'수익자 상대로는 이겼어요. 전득자 상대 소송 때는 제척기간이 지났다면?',
+ a:'**각하**예요. 전득자에 대한 취소도 따로 제척기간 안에 해야 해요. 기산점은 수익자 때와 같아요(전득행위까지 알아야 하는 건 아니에요).',
+ g:{A:'취소채권자',B:'채무자',C:'수익자',D:'전득자',e:[['A','B','피보전채권','c'],['B','C','사해행위','r'],['C','D','전득','r'],['A','C','승소확정','x'],['A','D','제척기간 도과','d']]},
+ src:'노트필기 72쪽 · Basic P.102'},
+{id:'t-subro',d:'취소',t:'제척기간',q:'채권자대위권으로 채무자의 채권자취소권을 대위할 때 "안 날"은 누구 기준인가요?',
+ a:'**채무자 B** 기준이에요. 대위의 목적인 취소권을 가진 사람이 B니까요. 2000다73049.',
+ src:'노트필기 72쪽 · Basic P.105'},
+{id:'t-good',d:'취소',t:'원상회복',q:'악의의 수익자 C가 부동산을 받고 선의의 D에게 저당권을 설정해 줬어요. 원상회복은?',
+ a:'원물반환이 불가능하거나 현저히 곤란하니 **가액배상**이 원칙이에요. 채권자가 위험·불이익을 감수하면 원물반환도 돼요. 선의 D에 대한 취소는 기각이에요. 2000다57139.',
+ src:'노트필기 73쪽 · Basic P.106'},
+{id:'t-return',d:'취소',t:'원상회복',q:'원물반환의 두 방법은?',
+ a:'① C 명의 등기 **말소**: 저당권자 D의 승낙이 필요해요. ② 진정명의회복을 위한 **소유권이전등기**(채무자 명의로): D 승낙 없이 할 수 있어요.',
+ src:'노트필기 73쪽 · Basic P.106'},
+{id:'t-range',d:'취소',t:'취소 범위',q:'가액배상이면 피보전채권액을 넘어 취소할 수 있나요?',
+ a:'**못 해요**. 순서는 사해행위 성부 → 취소 가능 → 가액반환 → 가액 계산 → 취소 범위예요.',
+ src:'노트필기 74쪽 · Basic P.107'},
+{id:'t-min',d:'취소',t:'가액배상',big:'셋 중 가장 적은 것',q:'가액배상 한도는?',
+ a:'ⓐ **피보전채권액** ⓑ 목적물의 **공동담보가액** ⓒ 수익자·전득자의 **취득이익** 중 가장 적은 금액이에요.',
+ src:'노트필기 74쪽 · Basic P.108'},
+{id:'t-claimassign',d:'취소',t:'원상회복',q:'채권양도가 사해행위로 취소됐어요. 취소채권자가 제3채무자에게 "나한테 지급해"라고 할 수 있나요?',
+ a:'**못 해요(기각)**. 원상회복은 수익자가 제3채무자에게 **취소 사실을 통지**하게 하는 방법으로 해요.',
+ src:'노트필기 75쪽 · Basic P.109'},
+{id:'t-buki',d:'취소',t:'원상회복',q:'수익자 C가 가등기, 전득자 D가 그 가등기 이전 부기등기를 받았어요. 가등기 말소소송의 피고는?',
+ a:'**전득자 D**예요. C는 말소소송의 피고적격이 없어요. 다만 C가 악의면 D가 선의라도 C에게 **가액배상**을 구할 수 있어요. 2012다952 전합.',
+ src:'노트필기 75쪽 · Basic P.111'},
+{id:'t-extinct',d:'취소',t:'원상회복',q:'저당권 있는 부동산을 넘긴 뒤 저당권이 말소됐어요. 원상회복은?',
+ a:'**일부취소 + 가액배상**이에요. 원물을 돌려받으면 원래 공동담보가 아니던 저당권 몫까지 채권자가 얻게 되니까요. 96다23207.',
+ src:'노트필기 76쪽 · Basic P.114'},
+{id:'t-price',d:'취소',t:'가액배상',q:'가액배상의 부동산 시가는 언제 기준인가요?',
+ a:'**사실심 변론종결시** 시가에서 피담보채권액을 빼요. 97다6711.',
+ src:'노트필기 76쪽 · Basic P.115'},
+{id:'t-twice',d:'취소',t:'원상회복',q:'B가 C에게 저당권 설정(1차 사해행위), 그 뒤 D에게 매매(2차). 1차가 별소에서 취소 확정됐다면 D에 대한 원상회복은?',
+ a:'그래도 **일부취소·가액배상**이에요. 취소의 효력은 상대적이라 별소 결과가 영향을 주지 않아요. 2018다214319.',
+ src:'노트필기 77쪽 · Basic P.116'},
+{id:'t-after',d:'취소',t:'가액배상',q:'변론종결시 시가 1억. 사해행위 전 저당 K 3천·L 2천, 사해행위 뒤 D 저당 1천. 가액배상 범위는?',
+ a:'**5천만 원**이에요. 1억 − (3천 + 2천). 사해행위 **뒤에** 설정된 D의 1천은 빼지 않아요.',
+ src:'노트필기 78쪽 · Basic P.117'},
+{id:'t-gaap2',d:'취소',t:'원상회복',q:'가압류가 사해행위 뒤 말소됐어요. 원물반환이 되나요?',
+ a:'**돼요**. 가압류는 우선변제권이 없어서 말소돼도 가치가 늘어난 게 아니에요. 가액배상할 때도 가압류액은 빼지 않아요. 2002다37474 관련.',
+ src:'노트필기 78쪽 · Basic P.117'},
+{id:'t-root',d:'취소',t:'근저당권',q:'근저당권 설정계약을 사해행위로 취소하면 원상회복은?',
+ a:'원칙은 근저당권 등기 **말소**. 경매로 이미 말소됐다면, 수익자가 배당금을 받았으면 **가액배상**, 아직 안 받았으면 **배당금지급채권을 채무자에게 양도하고 통지**하게 해요.',
+ src:'노트필기 79쪽 · Basic P.112'},
+{id:'t-daesang',d:'취소',t:'근저당권',q:'근저당 말소 판결이 확정된 뒤 경매로 근저당이 말소됐어요. 가액배상을 다시 구할 수 있나요?',
+ a:'**안 돼요**. 이때는 **대상청구권**으로 배당금을 구해요. 2010다91431.',
+ src:'노트필기 79쪽 · Basic P.112'},
+{id:'t-big6',d:'취소',t:'근저당권',big:'근저당 6유형',q:'근저당권과 채권자취소, 여섯 유형을 떠올려 보세요.',
+ a:'**성부**: ① 우선변제권 확보 ② 목적물에 저당권(공동저당) ③ 순차적 사해행위. **원상회복**: ④ 이전 뒤 저당권 말소(가액배상·공제) ⑤ 사해행위 뒤 저당권 설정(원물반환, 공제 X) ⑥ 근저당권 설정을 사해행위로 취소.',
+ src:'노트필기 80쪽 · Basic P.87–114'},
+{id:'t-lease',d:'취소',t:'사해행위',q:'우선변제권 있는 주택·상가 임차인의 보증금은 공동담보가액 계산에서?',
+ a:'**저당권자처럼** 봐서 빼요(대항력 + 확정일자). 2018다215756.',
+ src:'노트필기 81쪽 · Basic P.115'},
+{id:'t-divorce',d:'취소',t:'사해행위',q:'이혼 재산분할과 상속재산 분할협의, 사해행위가 되나요?',
+ a:'이혼 재산분할은 원칙적으로 **아니에요**(상당한 정도를 넘는 부분만). 상속재산 분할협의는 사해행위가 **될 수 있어요**. 2000다63516.',
+ src:'노트필기 81쪽 · Basic P.95'},
+{id:'t-effect',d:'취소',t:'효과',q:'취소로 책임재산에 돌아온 부동산을 채무자 B가 다시 팔면?',
+ a:'**무권리자의 처분**이에요. 취소는 상대적 효력이라 B가 소유권을 되찾는 게 아니에요. 채권자들은 강제집행을 위해 그 등기 말소를 직접 청구할 수 있어요.',
+ src:'노트필기 81쪽 · Basic P.118'},
+{id:'t-setoff',d:'취소',t:'효과',q:'가액배상 의무를 진 수익자가 채무자에 대한 자기 채권으로 상계·공제할 수 있나요?',
+ a:'**못 해요**. 99다63183, 2017마499.',
+ src:'노트필기 82쪽'},
+{id:'t-multi',d:'취소',t:'가액배상',q:'X 공동담보가액 1.2억. 취소채권자 A 4천·B 8천·C 1억이 모두 이겼어요. 수익자가 A에게 4천을 준 뒤 C가 9천을 집행하려 해요.',
+ a:'C는 **8천**까지만 집행할 수 있어요. 1.2억 − 4천 = 8천이 남은 한도라, 수익자는 1천에 대해 청구이의를 할 수 있어요. 2018다202774.',
+ src:'노트필기 83쪽 · Basic P.121'},
+
+/* ---------- 대위 vs 취소 ---------- */
+{id:'c-pure',d:'비교',t:'책임재산',q:'"순수한 책임재산 보전 제도"라고 할 수 있는 건?',
+ a:'채권자취소는 **O**, 채권자대위는 **△**예요. 비금전채권을 위한 대위는 내 특정한 권리를 실현하려는 거라 책임재산 보전이 아니에요.',
+ src:'노트필기 84쪽'},
+{id:'c-insolv',d:'비교',t:'무자력',q:'무자력은 언제 있어야 하나요?',
+ a:'취소: **사해행위 당시** 무자력이고 사실심 변론종결시까지 이어져야 해요. 대위(금전채권자): **지금**. 소장을 쓸 땐 작성일, 판결할 땐 사실심 변론종결시예요.',
+ src:'노트필기 84쪽'},
+{id:'c-10th',d:'비교',t:'무자력',q:'[10회 기록형] 사해행위 당시 피보전채권은 있었는데 그때 무자력이라는 정보가 없어요. 어떻게 하나요?',
+ a:'**지금** 채무자가 무자력이라는 사실로 **채권자대위권**을 행사해요.',
+ src:'노트필기 84쪽'},
+{id:'c-suit',d:'비교',t:'행사방법',q:'재판 밖에서도 행사할 수 있나요?',
+ a:'취소: **오로지 소송**으로만, 소송담당이 아니에요. 대위: 재판 밖에서도 되고, 소송이면 **법정소송담당**이라 원고적격 문제가 돼요.',
+ src:'노트필기 85쪽'},
+{id:'c-whom',d:'비교',t:'행사방법',q:'원물반환(등기말소)은 누구에게 하라고 청구하나요?',
+ a:'대위: **채무자에게**가 원칙이지만 사안별로 따져요. 취소: **반드시 채무자에게**예요.',
+ src:'노트필기 85쪽'},
+{id:'c-money',d:'비교',t:'행사방법',q:'금전 지급·가액배상은 채권자가 직접 받을 수 있나요?',
+ a:'둘 다 **직접 받을 수 있어요**. 취소의 가액배상은 채권자가 직접 받아야 해요.',
+ src:'노트필기 85쪽'},
+{id:'c-res',d:'비교',t:'기판력',q:'기판력은 어떻게 다른가요?',
+ a:'대위: 채무자가 대위소송을 알았다면 채무자의 후소는 **기판력에 저촉**돼요. 취소: 수익자가 채무자를 상대로 받은 "이전등기하라" 확정판결이 있어도, 채권자의 취소·말소청구는 **기판력에 저촉되지 않아요**.',
+ src:'노트필기 85쪽'},
+{id:'c-time',d:'비교',t:'피보전채권',q:'피보전채권이 피대위권리·사해행위보다 먼저 성립해야 하나요?',
+ a:'취소: 원칙적으로 사해행위 **전에** 성립해야 해요. 대위: **그럴 필요 없어요**.',
+ src:'노트필기 86쪽'},
+{id:'c-kg',d:'비교',t:'결론',big:'각하 vs 기각',q:'피보전채권이 없으면, 대위와 취소의 결론은?',
+ a:'대위는 **각하**(원고적격), 취소는 **기각**이에요(교재 각주 57).',
+ src:'노트필기 28·65쪽'}
+];
+
+/* ---------- 렌더 ---------- */
+const DECKS=['전체','대위','취소','비교','복습'];
+const KEY='shorts-v1';
+let store={known:{},deck:'전체'};
+try{const s=JSON.parse(localStorage.getItem(KEY)||'null'); if(s&&s.known) store=Object.assign(store,s);}catch(e){}
+if(!DECKS.includes(store.deck)) store.deck='전체';
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(store))}catch(e){}};
+
+const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const md=s=>esc(s).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>');
+
+const P={A:[48,46],B:[292,46],C:[292,170],D:[48,170]};
+const COL={c:'var(--claim)',r:'var(--real)',x:'var(--act)',d:'var(--dead)'};
+function fig(g){
+  const ids=Object.keys(P).filter(k=>g[k]);
+  let s='<svg class="fig" viewBox="0 0 340 222" role="img" aria-label="관계도">';
+  s+='<defs>'+Object.entries(COL).map(([k,c])=>`<marker id="m-${k}" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${c}"/></marker>`).join('')+'</defs>';
+  for(const [a,b,lab,k] of g.e){
+    const [x1,y1]=P[a],[x2,y2]=P[b];
+    const dx=x2-x1,dy=y2-y1,L=Math.hypot(dx,dy),ux=dx/L,uy=dy/L,r=20;
+    const sx=x1+ux*r,sy=y1+uy*r,ex=x2-ux*(r+3),ey=y2-uy*(r+3);
+    let lx,ly;
+    if(k==='x'){
+      // 노트처럼 굵은 곡선: 직선 아래쪽으로 휘게
+      const nx=-uy,ny=ux, sgn=(ny>0?1:-1), bend=34;
+      const cx=(sx+ex)/2+nx*bend*sgn, cy=(sy+ey)/2+ny*bend*sgn;
+      s+=`<path d="M${sx} ${sy}Q${cx} ${cy} ${ex} ${ey}" fill="none" stroke="${COL.x}" stroke-width="5" stroke-linecap="round" marker-end="url(#m-x)"/>`;
+      lx=(sx+2*cx+ex)/4+nx*sgn*16; ly=(sy+2*cy+ey)/4+ny*sgn*16+4;
+    }else{
+      s+=`<line x1="${sx}" y1="${sy}" x2="${ex}" y2="${ey}" stroke="${COL[k]}" stroke-width="1.8" ${k==='d'?'stroke-dasharray="5 4"':''} marker-end="url(#m-${k})"/>`;
+      lx=(sx+ex)/2; ly=(sy+ey)/2-7;
+      if(Math.abs(dx)<1){ly+=7; lx+= x1>170?-8:8;}
+    }
+    const anchor=(k!=='x'&&Math.abs(dx)<1)?(x1>170?'end':'start'):'middle';
+    s+=`<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${anchor}" fill="${COL[k]}" style="fill:${COL[k]}">${esc(lab)}</text>`;
+  }
+  for(const id of ids){
+    const [x,y]=P[id], top=y<100;
+    s+=`<circle cx="${x}" cy="${y}" r="17" fill="var(--card)" stroke="var(--ink)" stroke-width="1.5"/><text class="nd" x="${x}" y="${y+5}" text-anchor="middle">${id}</text>`;
+    s+=`<text class="role" x="${x}" y="${top?y-24:y+34}" text-anchor="middle">${esc(g[id])}</text>`;
+  }
+  return s+'</svg>';
+}
+
+const feed=document.getElementById('feed'), countEl=document.getElementById('count'), prog=document.getElementById('prog');
+let list=[];
+
+function pool(){
+  const d=store.deck;
+  if(d==='전체') return CARDS;
+  if(d==='복습') return CARDS.filter(c=>!store.known[c.id]);
+  return CARDS.filter(c=>c.d===d);
+}
+
+function slide(c,i){
+  const el=document.createElement('section');
+  el.className='slide'; el.dataset.i=i; el.setAttribute('aria-label',`${i+1}번째 카드`);
+  el.innerHTML=`<article class="card" tabindex="0" aria-expanded="false">
+    <div class="eyebrow"><span class="deck" data-d="${c.d}">${c.d}</span><span>${esc(c.t)}</span>${store.known[c.id]?'<span class="known-tag">알아요</span>':''}</div>
+    <div class="body">
+    ${c.big?`<p class="big">${esc(c.big)}</p>`:''}
+    <h2 class="q">${esc(c.q)}</h2>
+    ${c.g?fig(c.g):''}
+    </div>
+    <div class="hint">눌러서 정답 보기</div>
+    <div class="ans" hidden>
+      <p>${md(c.a)}</p>
+      <p class="src">${esc(c.src)}</p>
+      <div class="acts">
+        <button type="button" class="no" aria-pressed="${store.known[c.id]===false}">다시 볼게요</button>
+        <button type="button" class="yes" aria-pressed="${store.known[c.id]===true}">알아요</button>
+      </div>
+    </div>
+  </article>`;
+  const card=el.querySelector('.card'), ans=el.querySelector('.ans'), hint=el.querySelector('.hint');
+  const reveal=()=>{ans.hidden=false;hint.hidden=true;card.setAttribute('aria-expanded','true');};
+  card.addEventListener('click',e=>{ if(!e.target.closest('button')) reveal(); });
+  card.addEventListener('keydown',e=>{ if(e.key==='Enter'||e.key===' '){e.preventDefault();reveal();} });
+  const mark=(v)=>{
+    if(v) store.known[c.id]=true; else delete store.known[c.id];
+    save();
+    el.querySelector('.yes').setAttribute('aria-pressed',String(!!v));
+    el.querySelector('.no').setAttribute('aria-pressed',String(!v));
+    const tag=el.querySelector('.known-tag');
+    if(v&&!tag) el.querySelector('.eyebrow').insertAdjacentHTML('beforeend','<span class="known-tag">알아요</span>');
+    if(!v&&tag) tag.remove();
+    const next=el.nextElementSibling; if(next) next.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+  };
+  el.querySelector('.yes').addEventListener('click',()=>mark(true));
+  el.querySelector('.no').addEventListener('click',()=>mark(false));
+  return el;
+}
+
+function endSlide(){
+  const el=document.createElement('section');
+  el.className='end';
+  const n=list.filter(c=>store.known[c.id]).length;
+  el.innerHTML=`<h2>${list.length?'끝까지 봤어요':'볼 카드가 없어요'}</h2>
+    <p>${list.length?`이 묶음 ${list.length}장 중 ${n}장을 안다고 표시했어요.`:'모든 카드를 안다고 표시했어요. 다른 묶음을 골라 보세요.'}</p>
+    <div class="end-btns"><button type="button" data-a="shuffle">섞어서 다시</button><button type="button" data-a="top">처음으로</button><button type="button" data-a="reset">표시 지우기</button></div>`;
+  el.addEventListener('click',e=>{
+    const a=e.target.closest('button')?.dataset.a; if(!a) return;
+    if(a==='shuffle') build(true);
+    if(a==='top') feed.scrollTo({top:0});
+    if(a==='reset'){store.known={};save();build(false);}
+  });
+  return el;
+}
+
+function build(shuffle){
+  list=pool().slice();
+  if(shuffle) for(let i=list.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[list[i],list[j]]=[list[j],list[i]];}
+  feed.innerHTML='';
+  list.forEach((c,i)=>feed.appendChild(slide(c,i)));
+  feed.appendChild(endSlide());
+  feed.scrollTo({top:0});
+  setCur(0);
+  observe();
+}
+
+function setCur(i){
+  countEl.textContent=list.length?`${Math.min(i+1,list.length)} / ${list.length}`:'0';
+  prog.style.width=list.length?`${Math.min(i+1,list.length)/list.length*100}%`:'0';
+}
+
+let io;
+function observe(){
+  io&&io.disconnect();
+  io=new IntersectionObserver(es=>{for(const e of es) if(e.isIntersecting&&e.target.dataset.i) setCur(+e.target.dataset.i);},{root:feed,threshold:.6});
+  feed.querySelectorAll('.slide').forEach(s=>io.observe(s));
+}
+
+const decksEl=document.getElementById('decks');
+DECKS.forEach(d=>{
+  const b=document.createElement('button');
+  b.type='button';b.className='chip';b.textContent=d;b.setAttribute('aria-pressed',String(store.deck===d));
+  b.addEventListener('click',()=>{store.deck=d;save();decksEl.querySelectorAll('.chip').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));build(false);});
+  decksEl.appendChild(b);
+});
+
+document.addEventListener('keydown',e=>{
+  if(e.target.closest&&e.target.closest('button')) return;
+  const h=feed.clientHeight;
+  if(e.key==='ArrowDown'||e.key==='j'||e.key==='PageDown'){e.preventDefault();feed.scrollBy({top:h});}
+  if(e.key==='ArrowUp'||e.key==='k'||e.key==='PageUp'){e.preventDefault();feed.scrollBy({top:-h});}
+});
+
+build(false);
+</script>
+</body>
+</html>
