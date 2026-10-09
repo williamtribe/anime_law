@@ -9,7 +9,7 @@
 // --hook: 처음에 폭발 효과(번쩍·충격파·불꽃·큰 글자 흔들림)와 함께 질문을 띄우고, assets/cc/boom.mp3(폭발음)와 hook.mp3(Adam)를 튼다.
 //   글의 |는 줄바꿈이다. hook.mp3가 없거나 --no-hook이면 인트로 없이 --lead초를 쉰다. 두 녹음은 tools/tts_elevenlabs.py --hook로 만든다.
 // 릴스는 위(약 280px)·아래(약 220px)와 오른쪽 아래 아이콘이 화면을 가려서, 기본으로 틀 안쪽 여백을 넓혀 내용을 가운데로 모은다
-//   (글자 크기는 그대로, 그림만 작아진다). --no-safe면 예전처럼 꽉 채운다.
+//   (좌우는 거의 그대로, 제목·자막을 조금 줄여 그림 크기를 지킨다). --no-safe면 예전처럼 꽉 채운다. --stills 1,3,5면 그 장면 사진만 찍는다.
 // --ghost 사진은 6·7장면(GHOSTRIDING)에 띄운다. 저작권 있는 사진은 이 영상에만 쓰고 저장소·사이트에 넣지 않는다.
 // ffmpeg가 없으면 `pip install imageio-ffmpeg`.
 const fs=require('fs'),path=require('path'),os=require('os'),{execSync,execFileSync}=require('child_process');
@@ -44,8 +44,9 @@ const T0=HOOK?HOOK_DUR+0.2:LEAD;   // 본편 녹음이 시작하는 시각
     const st=document.createElement('style');
     st.textContent=`.st-wrap{position:fixed!important;left:0;top:0;width:360px!important;max-width:none!important;z-index:99999;margin:0!important}
       .st-frame{border:0!important;border-radius:0!important;position:relative}
-      ${safe?'.st-frame{padding:26cqw 11cqw 21cqw!important}':''}
-      #ccGhostImg{position:absolute;left:${safe?'9%':'4%'};bottom:${safe?'17%':'7%'};width:34%;border-radius:2cqw;box-shadow:0 2cqw 6cqw rgba(0,0,0,.45);transform:rotate(-7deg);opacity:0;transition:opacity .4s}
+      ${safe?`.st-frame{padding:24cqw 6cqw 20cqw!important;gap:2.4cqw!important}.st-top h2{font-size:6.2cqw!important}.st-top p{font-size:3cqw!important}
+        .cc{gap:2cqw!important}.cc-cap{font-size:4.1cqw!important;min-height:0!important;padding:2.6cqw 3.4cqw!important}`:''}
+      #ccGhostImg{position:absolute;left:${safe?'5%':'4%'};bottom:${safe?'17%':'7%'};width:34%;border-radius:2cqw;box-shadow:0 2cqw 6cqw rgba(0,0,0,.45);transform:rotate(-7deg);opacity:0;transition:opacity .4s}
       #ccGhostImg.on{opacity:1;animation:ghostpop .6s ease-out}
       @keyframes ghostpop{0%{transform:rotate(-7deg) scale(.4)}70%{transform:rotate(-7deg) scale(1.1)}100%{transform:rotate(-7deg) scale(1)}}`;
     document.head.appendChild(st);
@@ -86,6 +87,11 @@ const T0=HOOK?HOOK_DUR+0.2:LEAD;   // 본편 녹음이 시작하는 시각
   await p.evaluate(()=>document.fonts.ready);
   await p.waitForTimeout(500);
   const box=await p.locator('.st-frame').boundingBox();
+  if(process.argv.includes('--stills')){   // 장면 사진만 찍어서 배치를 빨리 확인한다
+    for(const n of arg('--stills','1').split(',').map(Number)){
+      await p.evaluate(n=>{state.story.cc=n;renderConcept();const g=document.getElementById('ccGhostImg');if(g)g.classList.toggle('on',n===6||n===7);},n);
+      await p.waitForTimeout(1500);await p.screenshot({path:OUT.replace(/\.mp4$/,'')+`-${n}.png`,clip:box});}
+    await b.close();return;}
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cc-frames-'));
   const N=Math.ceil((Number(arg('--seconds',0))||T0+total+HOLD)*FPS);   // --seconds 4: 앞 4초만(미리 보기)
   let step=0;
