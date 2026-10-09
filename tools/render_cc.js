@@ -8,6 +8,8 @@
 // 처음 --lead초(기본 1초)는 소리 없이 1장면을 보여 줘서 첫 낱말이 안 잘리게 한다. 아래 사이트 주소 자리는 --site 글(기본 coming soon)로 바꾼다.
 // --hook: 처음에 폭발 효과(번쩍·충격파·불꽃·큰 글자 흔들림)와 함께 질문을 띄우고, assets/cc/boom.mp3(폭발음)와 hook.mp3(Adam)를 튼다.
 //   글의 |는 줄바꿈이다. hook.mp3가 없거나 --no-hook이면 인트로 없이 --lead초를 쉰다. 두 녹음은 tools/tts_elevenlabs.py --hook로 만든다.
+// 릴스는 위(약 280px)·아래(약 220px)와 오른쪽 아래 아이콘이 화면을 가려서, 기본으로 틀 안쪽 여백을 넓혀 내용을 가운데로 모은다
+//   (글자 크기는 그대로, 그림만 작아진다). --no-safe면 예전처럼 꽉 채운다.
 // --ghost 사진은 6·7장면(GHOSTRIDING)에 띄운다. 저작권 있는 사진은 이 영상에만 쓰고 저장소·사이트에 넣지 않는다.
 // ffmpeg가 없으면 `pip install imageio-ffmpeg`.
 const fs=require('fs'),path=require('path'),os=require('os'),{execSync,execFileSync}=require('child_process');
@@ -17,6 +19,7 @@ const ROOT=path.join(__dirname,'..'),OUT=path.resolve(arg('--out','cc.mp4')),GHO
 // 프록시를 쓰면 Playwright가 localhost까지 프록시로 보내서, localhost 대신 이 컴퓨터의 IP로 접속하고 그 IP는 프록시에서 뺀다.
 const PROXY=process.env.HTTPS_PROXY,LAN=(Object.values(os.networkInterfaces()).flat().find(i=>i&&i.family==='IPv4'&&!i.internal)||{}).address;
 const URL=arg('--url','http://localhost:8765/index.html').replace(/\/\/(localhost|127\.0\.0\.1)(?=[:/])/,m=>PROXY&&LAN?'//'+LAN:m);
+const SAFE=!process.argv.includes('--no-safe');
 const FPS=30,HOLD=1.0,LEAD=Number(arg('--lead','1')),SITE=arg('--site','coming soon');   // 끝나고 1초 더 보여 준다
 const ffmpeg=(()=>{try{return execSync('command -v ffmpeg').toString().trim();}catch(e){return execSync(`python3 -c "import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())"`).toString().trim();}})();
 const {starts,total}=JSON.parse(fs.readFileSync(path.join(ROOT,'assets/cc/dw.json'),'utf8'));
@@ -37,17 +40,18 @@ const T0=HOOK?HOOK_DUR+0.2:LEAD;   // 본편 녹음이 시작하는 시각
     .catch(()=>console.warn('덴지·마키마·레제를 못 불러와서 가상 인물로 찍어요(config.js 확인).'));
   await p.evaluate(()=>{setStory(true);state.story.mode='dw';$('stMode').value='dw';state.story.cc=1;renderStory();});
   const ghost=GHOST?'data:image/'+(GHOST.endsWith('.png')?'png':GHOST.endsWith('.webp')?'webp':'jpeg')+';base64,'+fs.readFileSync(GHOST).toString('base64'):null;
-  await p.evaluate(({ghost,site})=>{
+  await p.evaluate(({ghost,site,safe})=>{
     const st=document.createElement('style');
     st.textContent=`.st-wrap{position:fixed!important;left:0;top:0;width:360px!important;max-width:none!important;z-index:99999;margin:0!important}
       .st-frame{border:0!important;border-radius:0!important;position:relative}
-      #ccGhostImg{position:absolute;left:4%;bottom:7%;width:34%;border-radius:2cqw;box-shadow:0 2cqw 6cqw rgba(0,0,0,.45);transform:rotate(-7deg);opacity:0;transition:opacity .4s}
+      ${safe?'.st-frame{padding:26cqw 11cqw 21cqw!important}':''}
+      #ccGhostImg{position:absolute;left:${safe?'9%':'4%'};bottom:${safe?'17%':'7%'};width:34%;border-radius:2cqw;box-shadow:0 2cqw 6cqw rgba(0,0,0,.45);transform:rotate(-7deg);opacity:0;transition:opacity .4s}
       #ccGhostImg.on{opacity:1;animation:ghostpop .6s ease-out}
       @keyframes ghostpop{0%{transform:rotate(-7deg) scale(.4)}70%{transform:rotate(-7deg) scale(1.1)}100%{transform:rotate(-7deg) scale(1)}}`;
     document.head.appendChild(st);
     if(ghost){const i=document.createElement('img');i.id='ccGhostImg';i.src=ghost;document.querySelector('.st-frame').appendChild(i);}
     document.querySelector('.st-foot span:last-child').textContent=site;
-  },{ghost,site:SITE});
+  },{ghost,site:SITE,safe:SAFE});
   if(HOOK)await p.evaluate(text=>{
     const st=document.createElement('style');
     st.textContent=`#ccHook{position:absolute;inset:0;z-index:50;overflow:hidden;background:#120303;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7cqw;transition:opacity .3s}
