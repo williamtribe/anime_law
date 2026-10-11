@@ -53,7 +53,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
   const context = typeof body.context === 'string' ? body.context.slice(0, MAX_CTX).trim() : '';
 
   let c;
-  try { c = await cachedCase(no, env, { waitUntil }); }
+  try { c = await cachedCase(no, env, { waitUntil, origin: new URL(request.url).origin }); }
   catch (e) { return json({ error: e.message || '법제처에서 판결문을 가져오지 못했어요.' }, 502); }
   if (!c) return json({ error: '법제처에서 이 판결문을 찾지 못했어요.' }, 404);
 
