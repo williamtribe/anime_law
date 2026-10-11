@@ -12,23 +12,30 @@ const clean = s => String(s || '')
 // 20180628 → 2018. 6. 28.
 const ymd = s => { const m = /^(\d{4})(\d{2})(\d{2})$/.exec(String(s || '').replace(/\D/g, '')); return m ? `${m[1]}. ${+m[2]}. ${+m[3]}.` : clean(s); };
 
-async function drf(path, params) {
-  const r = await fetch(`${DRF}/${path}?${new URLSearchParams(params)}`, { headers: { Accept: 'application/json' } });
+async function drf(path, params, origin) {
+  // 법제처는 신청 때 등록한 도메인·IP로 사용자를 확인한다. 우리 사이트 주소를 Referer로 알려 준다.
+  const headers = { Accept: 'application/json' };
+  if (origin) headers.Referer = origin + '/';
+  const r = await fetch(`${DRF}/${path}?${new URLSearchParams(params)}`, { headers });
   if (!r.ok) throw new Error(`법제처 응답 ${r.status}`);
   const t = await r.text();
-  try { return JSON.parse(t); } catch (e) { throw new Error('법제처가 JSON이 아닌 응답을 보냈어요. OC 값이나 등록된 도메인·IP를 확인해 주세요.'); }
+  let j;
+  try { j = JSON.parse(t); } catch (e) { throw new Error('법제처가 JSON이 아닌 응답을 보냈어요. OC 값이나 등록된 도메인·IP를 확인해 주세요.'); }
+  // 검증 실패는 200으로 {result, msg}만 온다. "못 찾음"과 구별해서 알린다.
+  if (j && j.result && !j.PrecSearch && !j.PrecService) throw new Error(`법제처: ${j.result} ${j.msg || ''}`.trim());
+  return j;
 }
 
 // 찾지 못하면 null. 하급심·미공개 판결은 법제처에 없을 수 있다.
-export async function fetchCase(no, oc) {
-  const s = await drf('lawSearch.do', { OC: oc, target: 'prec', type: 'JSON', nb: no, display: '20' });
+export async function fetchCase(no, oc, origin) {
+  const s = await drf('lawSearch.do', { OC: oc, target: 'prec', type: 'JSON', nb: no, display: '20' }, origin);
   let list = s && s.PrecSearch && s.PrecSearch.prec;
   if (!list) return null;
   if (!Array.isArray(list)) list = [list];
   const same = list.filter(p => String(p['사건번호'] || '').split(/[,\s]+/).includes(no));
   const hit = same.find(p => p['법원명'] === '대법원') || same[0];
   if (!hit) return null;
-  const d = await drf('lawService.do', { OC: oc, target: 'prec', type: 'JSON', ID: hit['판례일련번호'] });
+  const d = await drf('lawService.do', { OC: oc, target: 'prec', type: 'JSON', ID: hit['판례일련번호'] }, origin);
   const p = d && d.PrecService;
   if (!p) return null;
   return {
@@ -45,7 +52,7 @@ export async function cachedCase(no, env, ctx) {
   const key = new Request(`https://case-cache.invalid/v1/${encodeURIComponent(no)}`);
   const cache = typeof caches !== 'undefined' && caches.default;
   if (cache) { const c = await cache.match(key); if (c) return c.json(); }
-  const data = await fetchCase(no, env.LAW_OC);
+  const data = await fetchCase(no, env.LAW_OC, ctx.origin);
   if (data && cache) {
     const res = new Response(JSON.stringify(data), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=86400' } });
     ctx.waitUntil(cache.put(key, res));
