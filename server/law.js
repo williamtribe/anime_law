@@ -1,0 +1,58 @@
+// 법제처 국가법령정보 공동활용(Open API)에서 판결문을 가져온다.
+// 사건번호로 검색(lawSearch.do, nb=)해 판례일련번호를 얻고, 본문(lawService.do)을 받는다.
+const DRF = 'https://www.law.go.kr/DRF';
+// 앱에서 쓰는 사건번호 꼴: 2016다1045 · 89다카35421 · 2012마712 · 2022스613
+export const CASE_NO = /^\d{2,4}(다카|다|마|스|므|두|누|도|그|라|카)\d{1,7}$/;
+
+const clean = s => String(s || '')
+  .replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '')
+  .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+  .replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+
+// 20180628 → 2018. 6. 28.
+const ymd = s => { const m = /^(\d{4})(\d{2})(\d{2})$/.exec(String(s || '').replace(/\D/g, '')); return m ? `${m[1]}. ${+m[2]}. ${+m[3]}.` : clean(s); };
+
+async function drf(path, params) {
+  const r = await fetch(`${DRF}/${path}?${new URLSearchParams(params)}`, { headers: { Accept: 'application/json' } });
+  if (!r.ok) throw new Error(`법제처 응답 ${r.status}`);
+  const t = await r.text();
+  try { return JSON.parse(t); } catch (e) { throw new Error('법제처가 JSON이 아닌 응답을 보냈어요. OC 값이나 등록된 도메인·IP를 확인해 주세요.'); }
+}
+
+// 찾지 못하면 null. 하급심·미공개 판결은 법제처에 없을 수 있다.
+export async function fetchCase(no, oc) {
+  const s = await drf('lawSearch.do', { OC: oc, target: 'prec', type: 'JSON', nb: no, display: '20' });
+  let list = s && s.PrecSearch && s.PrecSearch.prec;
+  if (!list) return null;
+  if (!Array.isArray(list)) list = [list];
+  const same = list.filter(p => String(p['사건번호'] || '').split(/[,\s]+/).includes(no));
+  const hit = same.find(p => p['법원명'] === '대법원') || same[0];
+  if (!hit) return null;
+  const d = await drf('lawService.do', { OC: oc, target: 'prec', type: 'JSON', ID: hit['판례일련번호'] });
+  const p = d && d.PrecService;
+  if (!p) return null;
+  return {
+    no, id: String(hit['판례일련번호']),
+    name: clean(p['사건명']), court: clean(p['법원명']), date: ymd(p['선고일자']),
+    kind: clean(p['판결유형']), holding: clean(p['판시사항']), summary: clean(p['판결요지']),
+    refs: clean(p['참조조문']), text: clean(p['판례내용']),
+    url: `https://www.law.go.kr/precInfoP.do?precSeq=${encodeURIComponent(hit['판례일련번호'])}`
+  };
+}
+
+// 같은 판결문을 하루 동안 엣지 캐시에 둔다(법제처 호출을 줄인다).
+export async function cachedCase(no, env, ctx) {
+  const key = new Request(`https://case-cache.invalid/v1/${encodeURIComponent(no)}`);
+  const cache = typeof caches !== 'undefined' && caches.default;
+  if (cache) { const c = await cache.match(key); if (c) return c.json(); }
+  const data = await fetchCase(no, env.LAW_OC);
+  if (data && cache) {
+    const res = new Response(JSON.stringify(data), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=86400' } });
+    ctx.waitUntil(cache.put(key, res));
+  }
+  return data;
+}
+
+export const json = (obj, status = 200, extra = {}) => new Response(JSON.stringify(obj), {
+  status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...extra }
+});

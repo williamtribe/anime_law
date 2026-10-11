@@ -72,6 +72,19 @@ svg.graph{width:100%;max-width:560px;display:block;margin:0 auto}
 .ex p{margin:0 0 10px;word-break:keep-all;overflow-wrap:anywhere}
 .ex .who{color:var(--who);font-weight:600}
 .ex .lab{font-weight:600}
+.casebox{font-size:15px;line-height:1.6}
+.casebox h3{font-family:"Gowun Batang",serif;font-size:17px;margin:0 0 2px}
+.casebox .sub{color:var(--who);font-size:13px;margin:0 0 8px}
+.casebox details{border-top:1px solid var(--line);padding:8px 0}
+.casebox summary{cursor:pointer;font-weight:600}
+.casebox details p{margin:8px 0 0;white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere}
+.casebox .full{max-height:340px;overflow:auto}
+.chat{display:grid;gap:8px;margin:10px 0}
+.chat .q,.chat .a{border-radius:10px;padding:9px 12px;white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere;font-size:15px;line-height:1.6}
+.chat .q{background:var(--note-bg);justify-self:end;max-width:88%}
+.chat .a{border:1px solid var(--line)}
+.caseform{display:flex;gap:8px;margin-top:8px}
+.caseform input{flex:1;min-width:0}
 .ex .quote{border-left:3px solid var(--line);padding-left:10px;color:var(--ink)}
 .fix{font-size:13px;color:var(--muted);border-top:1px dashed var(--line);padding-top:8px;margin-top:6px}
 .roles{display:grid;gap:8px}
@@ -223,6 +236,19 @@ dialog.intro::backdrop{background:rgba(0,0,0,.45)}
       <div class="levels" id="levels" role="group" aria-label="설명 단계"></div>
       <div class="ex" id="ex"></div>
       <div class="exedit" id="exEdit" hidden></div>
+    </section>
+
+    <section data-panel="case" aria-labelledby="h-case">
+      <h2 id="h-case">판례 원문·질문</h2>
+      <div class="levels" id="caseNos" role="group" aria-label="판례 번호"></div>
+      <div class="casebox" id="caseBox"></div>
+      <div class="chat" id="caseChat" aria-live="polite"></div>
+      <div class="levels" id="caseQuick" role="group" aria-label="자주 묻는 질문"></div>
+      <form class="caseform" id="caseForm" hidden>
+        <input type="text" id="caseQ" maxlength="500" placeholder="이 판례에 대해 물어보세요" aria-label="판례에 대한 질문">
+        <button class="btn solid" id="caseSend">묻기</button>
+      </form>
+      <p class="note" id="caseNote"></p>
     </section>
 
     <section data-panel="roles" aria-labelledby="h-roles">
@@ -4317,8 +4343,8 @@ const LEVELS=[['s','쉬운 설명'],['j','강의 요약'],['p','판례 포섭']]
 let state={unit:'req',scene:{},facts:{},assign:{},pick:{},hidden:[],level:'s'};
 try{const s=JSON.parse(localStorage.getItem('cc2-state')||'null'); if(s&&s.unit) state=Object.assign(state,s);}catch(e){}
 state.pick=state.pick||{};state.hidden=state.hidden||[];
-const PANELS={scene:'사건',ex:'설명',roles:'배역',cast:'인물 보관함',story:'인스타 화면'};
-const DEF_LAYOUT={cols:2,order:['scene','ex','roles','cast','story'],off:['story']};
+const PANELS={scene:'사건',ex:'설명',case:'판례 원문·질문',roles:'배역',cast:'인물 보관함',story:'인스타 화면'};
+const DEF_LAYOUT={cols:2,order:['scene','ex','case','roles','cast','story'],off:['story']};
 function fixLayout(){const l=state.layout||{};
   const order=(Array.isArray(l.order)?l.order:[]).filter(k=>PANELS[k]);
   const off=(Array.isArray(l.off)?l.off:DEF_LAYOUT.off).filter(k=>PANELS[k]&&k!=='scene');
@@ -4507,7 +4533,7 @@ function renderCast(){
       save();renderAll();};
     li.append(av,nm,d);ul.appendChild(li);});
 }
-function renderAll(){syncAssign();renderUnits();renderScenes();renderFacts();renderGraph();renderEx();renderRoles();renderCast();renderResetBtn();if($('intro').open)renderIntro();}
+function renderAll(){syncAssign();renderUnits();renderScenes();renderFacts();renderGraph();renderEx();renderCase();renderRoles();renderCast();renderResetBtn();if($('intro').open)renderIntro();}
 
 function shrink(file){return new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>{const im=new Image();im.onload=()=>{const S=256,c=document.createElement('canvas');c.width=S;c.height=S;const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,S,S);const k=Math.max(S/im.width,S/im.height),w=im.width*k,h=im.height*k;ctx.drawImage(im,(S-w)/2,(S-h)/2,w,h);res(c.toDataURL('image/jpeg',0.85));};im.onerror=rej;im.src=fr.result;};fr.onerror=rej;fr.readAsDataURL(file);});}
 $('newName').addEventListener('input',()=>$('addErr').textContent='');
@@ -4898,6 +4924,95 @@ $('introClose').onclick=closeIntro;
 intro.addEventListener('cancel',()=>{try{localStorage.setItem('cc-intro-seen','1');}catch(e){}});
 intro.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{state.unit=b.dataset.go;save();renderAll();closeIntro();});
 try{if(!localStorage.getItem('cc-intro-seen'))openIntro();}catch(e){}
+
+/* ---------- 판례 원문·질문: 법제처 판결문(/api/case)과 Claude 답변(/api/ask) ---------- */
+// 서버 함수는 Cloudflare Pages에서만 돈다(functions/). start.sh로 연 화면에서는 안내만 보인다.
+const CASE_RE=/\d{2,4}(?:다카|다|마|스|므|두|누|도|그|라|카)\d{1,7}/g;
+const CASE_QUICK=['사실관계를 정리해 줘','원고는 무엇을 청구했어?','원심과 대법원은 어떻게 판단했어?'];
+const caseUI={scene:null,no:null,drawn:null,data:{},chat:{},busy:false};
+function caseNosOf(sc){return [...new Set(sc.cases.match(CASE_RE)||[])];}
+function caseContext(){
+  const u=curUnit(),sc=curScene(),r=val(sc.roles,facts(sc));
+  return `장면: ${u.title} > ${sc.title}\n배역: ${Object.keys(r).map(k=>`${k}=${r[k]}`).join(', ')}`;
+}
+function renderCase(){
+  const sc=curScene(),nos=caseNosOf(sc);
+  if(caseUI.scene!==sc.id){caseUI.scene=sc.id;caseUI.no=null;}
+  const box=$('caseNos');box.innerHTML='';
+  nos.forEach(no=>{const b=document.createElement('button');b.className='lv';b.textContent=no;
+    b.setAttribute('aria-pressed',String(no===caseUI.no));b.onclick=()=>pickCase(no);box.appendChild(b);});
+  // 사실을 켜고 끌 때마다 다시 그리면 펼쳐 둔 전문이 접히니, 장면·판례·로그인 상태가 바뀔 때만 그린다.
+  const key=[sc.id,caseUI.no,user&&user.id].join('|');
+  if(caseUI.drawn!==key){caseUI.drawn=key;renderCaseBody();}
+}
+function renderCaseBody(){
+  const sc=curScene(),nos=caseNosOf(sc),no=caseUI.no,d=no&&caseUI.data[no],box=$('caseBox');
+  box.innerHTML='';$('caseChat').innerHTML='';$('caseQuick').innerHTML='';$('caseForm').hidden=true;
+  const note=t=>{$('caseNote').textContent=t;};
+  if(!nos.length){note('이 장면에는 조문만 있고 판례 번호가 없어요.');return;}
+  if(!no){note('판례 번호를 누르면 법제처에서 판결문을 가져와요.');return;}
+  if(!d){note('판결문을 가져오는 중이에요…');return;}
+  if(d.error){note(d.error);return;}
+  const h=document.createElement('h3');h.textContent=`${d.court} ${d.date} ${d.no} ${d.kind}`.trim();
+  const sub=document.createElement('p');sub.className='sub';sub.textContent=d.name+' · ';
+  const a=document.createElement('a');a.href=d.url;a.target='_blank';a.rel='noopener';a.textContent='법제처에서 보기';sub.appendChild(a);
+  box.append(h,sub);
+  [['판결요지',d.summary,true,''],['판시사항',d.holding,false,''],['전문',d.text,false,'full']].forEach(([t,txt,open,cls])=>{
+    if(!txt) return;
+    const dt=document.createElement('details');dt.open=open;const s=document.createElement('summary');s.textContent=t;
+    const p=document.createElement('p');p.textContent=txt;if(cls)p.className=cls;dt.append(s,p);box.appendChild(dt);});
+  const chat=caseUI.chat[no]||[];
+  chat.forEach(m=>{const e=document.createElement('div');e.className=m.role==='user'?'q':'a';e.textContent=m.content;$('caseChat').appendChild(e);});
+  if(CFG&&!user){note('로그인하면 이 판결문에 대해 질문할 수 있어요. 답은 Claude가 판결문을 읽고 만들어요.');return;}
+  CASE_QUICK.forEach(q=>{const b=document.createElement('button');b.className='lv';b.textContent=q;b.disabled=caseUI.busy;b.onclick=()=>askCase(q);$('caseQuick').appendChild(b);});
+  $('caseForm').hidden=false;$('caseSend').disabled=caseUI.busy;
+  note('답은 Claude가 위 판결문을 읽고 만들어요. 틀릴 수 있으니 중요한 내용은 전문에서 확인하세요.');
+}
+async function pickCase(no){
+  caseUI.no=no;caseUI.drawn=null;renderCase();
+  if(caseUI.data[no]&&!caseUI.data[no].error) return;
+  delete caseUI.data[no];renderCaseBody();
+  let d;
+  try{
+    const r=await fetch('/api/case?no='+encodeURIComponent(no));
+    const isJson=(r.headers.get('content-type')||'').includes('json');
+    d=isJson?await r.json():{error:'이 주소에서는 판례 서버(/api)가 꺼져 있어요. 배포된 사이트에서 써 보세요.'};
+    if(!r.ok&&!d.error) d={error:'판결문을 가져오지 못했어요.'};
+  }catch(e){d={error:'판결문을 가져오지 못했어요. 연결을 확인해 주세요.'};}
+  caseUI.data[no]=d;
+  if(caseUI.no===no) renderCaseBody();
+}
+async function askCase(q){
+  const no=caseUI.no;q=(q||'').trim();
+  if(!no||!q||caseUI.busy) return;
+  const chat=caseUI.chat[no]||(caseUI.chat[no]=[]);
+  const history=chat.filter(m=>m.content).map(m=>({role:m.role,content:m.content}));
+  const ans={role:'assistant',content:''};
+  chat.push({role:'user',content:q},ans);
+  caseUI.busy=true;renderCaseBody();
+  const bubble=()=>caseUI.no===no?$('caseChat').lastElementChild:null;
+  const show=t=>{ans.content=t;const b=bubble();if(b)b.textContent=t||'…';};
+  show('');
+  try{
+    const headers={'Content-Type':'application/json'};
+    if(sb){const {data:{session}}=await sb.auth.getSession();if(session)headers.Authorization='Bearer '+session.access_token;}
+    const r=await fetch('/api/ask',{method:'POST',headers,body:JSON.stringify({no,question:q,history,context:caseContext()})});
+    if(!r.ok||!r.body){
+      let msg='답을 받지 못했어요.';
+      try{const j=await r.json();if(j.error)msg=j.error;}catch(e){if(r.status===404||r.status===501)msg='이 주소에서는 판례 서버(/api)가 꺼져 있어요.';}
+      show('[오류] '+msg);
+    }else{
+      const rd=r.body.getReader(),dec=new TextDecoder();let t='';
+      for(;;){const {done,value}=await rd.read();if(done)break;t+=dec.decode(value,{stream:true});show(t);}
+      if(!t) show('[오류] 답이 비어 있어요. 다시 물어봐 주세요.');
+    }
+  }catch(e){show((ans.content?ans.content+'\n\n':'')+'[오류] 연결이 끊겼어요.');}
+  const failed=ans.content.startsWith('[오류]');
+  if(failed) chat.splice(chat.indexOf(ans)-1,2);          // 실패한 문답은 대화에 남기지 않는다
+  caseUI.busy=false;
+  if(caseUI.no===no){renderCaseBody();if(failed)$('caseNote').textContent=ans.content.slice(4).trim();}
+}
+$('caseForm').addEventListener('submit',e=>{e.preventDefault();const q=$('caseQ').value;$('caseQ').value='';askCase(q);});
 
 /* ---------- 인물 저장: 로그인 전에는 이 기기(IndexedDB), 로그인하면 계정(Supabase) ---------- */
 const TAG_LABEL={villain:'가해자',bank:'은행',build:'건설업체'};
