@@ -2,3 +2,6 @@
 sources/
 config.js
 dist/
+node_modules/
+.wrangler/
+.dev.vars

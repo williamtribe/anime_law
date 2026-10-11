@@ -42,10 +42,20 @@ delete from public.private_unlocked;                                            
 3. **Environment variables**(Production)
    - `SUPABASE_URL` = 1-6의 Project URL
    - `SUPABASE_ANON_KEY` = 1-6의 anon 키
+   - `LAW_OC` = 법제처 국가법령정보 공동활용(open.law.go.kr)에서 신청한 OC 값(가입한 이메일의 @ 앞부분). **Secret**으로 넣는다.
+   - `ANTHROPIC_API_KEY` = Claude API 키(console.anthropic.com). **Secret**으로 넣는다. 저장소·`config.js`에는 절대 쓰지 않는다.
 4. 배포되면 `https://<프로젝트>.pages.dev` 주소가 생긴다. 이 주소를 1-4의 Site URL·Redirect URLs에 넣는다.
 5. 도메인을 쓰려면 **Custom domains**에서 연결한다(연결 후 1-4에도 추가).
 
 이후 `main`에 머지할 때마다 자동으로 다시 배포된다.
+
+### 판례 원문·질문 기능(`/api`)
+- 저장소의 `functions/`가 Cloudflare Pages Functions로 함께 배포된다. `package.json`이 있어 빌드 때 의존성(`@anthropic-ai/sdk`)이 자동으로 설치된다.
+- `GET /api/case?no=2016다1045`: 법제처에서 판결문을 가져온다(하루 캐시). `LAW_OC`가 필요하다.
+- `POST /api/ask`: 판결문을 근거로 Claude가 답한다. `ANTHROPIC_API_KEY`와 `LAW_OC`가 필요하고, `SUPABASE_URL`이 설정돼 있으면 **로그인한 사용자만** 쓸 수 있다.
+- 법제처 Open API는 신청할 때 적은 도메인·IP에서만 응답하는 경우가 있다. `/api/case`가 "JSON이 아닌 응답" 오류를 내면 open.law.go.kr의 신청 정보에 배포 도메인을 추가한다.
+- 사용량 한도는 따로 두지 않았다. 비용이 걱정되면 Anthropic Console에서 이 키의 월 한도를 정해 둔다.
+- 로컬 시험: `.dev.vars`에 `LAW_OC=…`, `ANTHROPIC_API_KEY=…`를 적고 `npm install && npm run dev`(`http://localhost:8788`). `./start.sh`로 연 화면에서는 `/api`가 없어 안내 문구만 보인다.
 
 ## 3. 런칭 전 확인
 - [ ] `privacy.html`의 `[시행일]` `[Supabase 리전]` `[운영자 이름]` `[연락 이메일]`을 채운다.

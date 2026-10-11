@@ -1,0 +1,15 @@
+{
+  "name": "anime-law",
+  "private": true,
+  "description": "판례 캐스팅 — Cloudflare Pages Functions(/api)용 의존성",
+  "scripts": {
+    "check": "node tools/check_scenes.js",
+    "dev": "bash tools/build.sh && wrangler pages dev dist --compatibility-date=2026-09-01"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.133.0"
+  },
+  "devDependencies": {
+    "wrangler": "^4.149.0"
+  }
+}
