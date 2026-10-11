@@ -48,6 +48,7 @@ delete from public.private_unlocked;                                            
 5. 도메인을 쓰려면 **Custom domains**에서 연결한다(연결 후 1-4에도 추가).
 
 이후 `main`에 머지할 때마다 자동으로 다시 배포된다.
+환경 변수는 **다음 배포부터** 적용된다. 값을 넣거나 바꾼 뒤에는 Cloudflare 대시보드 → Pages → `anime-law` → **Deployments** → 맨 위 배포의 `⋯` → **Retry deployment**를 누르거나, `main`에 아무 커밋이나 머지하면 된다.
 
 ### 판례 원문·질문 기능(`/api`)
 - 저장소의 `functions/`가 Cloudflare Pages Functions로 함께 배포된다. `package.json`이 있어 빌드 때 의존성(`@anthropic-ai/sdk`)이 자동으로 설치된다.
