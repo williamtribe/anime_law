@@ -15,7 +15,7 @@ const ymd = s => { const m = /^(\d{4})(\d{2})(\d{2})$/.exec(String(s || '').repl
 async function drf(path, params, origin) {
   // 법제처는 신청 때 등록한 도메인·IP로 사용자를 확인한다. 우리 사이트 주소를 Referer로 알려 준다.
   const headers = { Accept: 'application/json' };
-  if (origin) headers.Referer = origin + '/';
+  if (origin) { headers.Referer = origin + '/'; headers.Origin = origin; }
   const r = await fetch(`${DRF}/${path}?${new URLSearchParams(params)}`, { headers });
   if (!r.ok) throw new Error(`법제처 응답 ${r.status}`);
   const t = await r.text();
