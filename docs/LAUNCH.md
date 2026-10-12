@@ -42,7 +42,7 @@ delete from public.private_unlocked;                                            
 3. **Environment variables**(Production)
    - `SUPABASE_URL` = 1-6의 Project URL
    - `SUPABASE_ANON_KEY` = 1-6의 anon 키
-   - `LAW_OC` = 법제처 국가법령정보 공동활용(open.law.go.kr)에서 신청한 OC 값(가입한 이메일의 @ 앞부분). **Secret**으로 넣는다.
+   - `LAW_OC` = 법제처 국가법령정보 공동활용(open.law.go.kr)에서 신청한 OC 값(가입한 이메일의 @ 앞부분). 값이 틀리면 법제처가 "사용자 정보 검증에 실패"로 답한다(IP·도메인 문제와 같은 문구라 헷갈리기 쉽다). **Secret**으로 넣는다.
    - `ANTHROPIC_API_KEY` = Claude API 키(console.anthropic.com). **Secret**으로 넣는다. 저장소·`config.js`에는 절대 쓰지 않는다.
 4. 배포되면 `https://<프로젝트>.pages.dev` 주소가 생긴다. 이 주소를 1-4의 Site URL·Redirect URLs에 넣는다.
 5. 도메인을 쓰려면 **Custom domains**에서 연결한다(연결 후 1-4에도 추가).
