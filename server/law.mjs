@@ -47,8 +47,26 @@ export async function fetchCase(no, oc, origin) {
   };
 }
 
+// 저장소에 미리 받아 둔 판결문 파일 이름: 2016다1045 → 2016da1045.json (tools/fetch_cases.mjs가 만든다)
+const ROMAN = { '다카': 'daka', '다': 'da', '마': 'ma', '스': 'seu', '므': 'meu', '두': 'du', '누': 'nu', '도': 'do', '그': 'geu', '라': 'ra', '카': 'ka' };
+export const caseFile = no => no.replace(/[가-힣]+/, m => ROMAN[m] || 'x') + '.json';
+
+// 미리 받아 둔 파일이 있으면 그것을 쓰고, 없을 때만 법제처를 부른다.
+// 법제처는 등록된 IP·도메인만 받는데 Cloudflare는 나가는 IP가 고정돼 있지 않아 실시간 호출이 거부될 수 있다.
+async function storedCase(no, env, origin) {
+  if (!env.ASSETS || !origin) return null;
+  try {
+    const r = await env.ASSETS.fetch(new Request(`${origin}/assets/cases/${caseFile(no)}`));
+    if (!r.ok || !(r.headers.get('content-type') || '').includes('json')) return null;
+    return await r.json();
+  } catch (e) { return null; }
+}
+
 // 같은 판결문을 하루 동안 엣지 캐시에 둔다(법제처 호출을 줄인다).
 export async function cachedCase(no, env, ctx) {
+  const stored = await storedCase(no, env, ctx.origin);
+  if (stored) return stored;
+  if (!env.LAW_OC) throw new Error('이 판결문은 아직 받아 두지 않았고, 서버에 법제처 OC(LAW_OC)도 없어요.');
   const key = new Request(`https://case-cache.invalid/v1/${encodeURIComponent(no)}`);
   const cache = typeof caches !== 'undefined' && caches.default;
   if (cache) { const c = await cache.match(key); if (c) return c.json(); }

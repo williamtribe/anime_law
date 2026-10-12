@@ -1,7 +1,7 @@
 // POST /api/ask {no, question, history?, context?} → 판결문을 근거로 한 Claude의 답(글자 스트림)
 import Anthropic from '@anthropic-ai/sdk';
-import { CASE_NO, cachedCase, json } from '../../server/law.js';
-import { requireUser } from '../../server/auth.js';
+import { CASE_NO, cachedCase, json } from '../../server/law.mjs';
+import { requireUser } from '../../server/auth.mjs';
 
 const MODEL = 'claude-opus-5-5';
 const MAX_Q = 500, MAX_TURNS = 6, MAX_CTX = 800;
@@ -40,7 +40,7 @@ function cleanHistory(h) {
 }
 
 export async function onRequestPost({ request, env, waitUntil }) {
-  if (!env.ANTHROPIC_API_KEY || !env.LAW_OC) return json({ error: '서버에 ANTHROPIC_API_KEY 또는 LAW_OC가 설정되지 않았어요.' }, 503);
+  if (!env.ANTHROPIC_API_KEY) return json({ error: '서버에 ANTHROPIC_API_KEY가 설정되지 않았어요.' }, 503);
   const auth = await requireUser(request, env);
   if (!auth.ok) return json({ error: '로그인한 뒤에 질문할 수 있어요.' }, 401);
 
