@@ -81,8 +81,9 @@ export async function onRequestPost({ request, env }) {
   if (b.op === 'del') {
     if (!DOC_ID.test(String(b.id || ''))) return json({ error: '자료 id 형식이 아니에요.' }, 400);
     const old = await kv.getWithMetadata('doc:' + b.id, 'json');
-    const parts = old.metadata && old.metadata.pdf || 0;
-    await Promise.all([kv.delete('doc:' + b.id), ...Array.from({ length: parts }, (_, n) => kv.delete(partKey(b.id, n)))]);
+    // 올리다 만 자료는 조각 수가 기록되지 않았으니, 남아 있는 조각을 찾아서 지운다.
+    const parts = (await kv.list({ prefix: `pdf:${b.id}:` })).keys.map(k => k.name);
+    await Promise.all([kv.delete('doc:' + b.id), ...parts.map(k => kv.delete(k))]);
     return json({ ok: true });
   }
 
