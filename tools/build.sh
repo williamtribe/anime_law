@@ -22,5 +22,20 @@ cat > dist/_headers <<'H'
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   X-Frame-Options: DENY
+  X-Robots-Tag: noai, noimageai
 H
+# AI 수집기는 robots.txt로 거절하고, 무시하는 봇은 functions/_middleware.js가 403으로 막는다.
+{
+  for b in GPTBot ChatGPT-User OAI-SearchBot ClaudeBot Claude-User Claude-SearchBot Claude-Web anthropic-ai \
+    CCBot PerplexityBot Perplexity-User Bytespider Amazonbot meta-externalagent meta-externalfetcher FacebookBot \
+    cohere-ai cohere-training-data-crawler Diffbot ImagesiftBot omgili omgilibot YouBot DuckAssistBot \
+    MistralAI-User Timpibot AI2Bot PetalBot Google-Extended Applebot-Extended Google-CloudVertexBot GoogleOther; do
+    echo "User-agent: $b"
+  done
+  printf 'Disallow: /\n\nUser-agent: *\nDisallow: /api/\n'
+} > dist/robots.txt
+# 미들웨어는 페이지와 /api에만 돌린다(그림·소리 같은 정적 파일은 Functions 호출 수를 쓰지 않게).
+cat > dist/_routes.json <<'R'
+{"version":1,"include":["/*"],"exclude":["/assets/*","/vendor/*","/config.js","/robots.txt"]}
+R
 echo "dist/ 준비 완료"
