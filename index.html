@@ -186,6 +186,14 @@ dialog.intro::backdrop{background:rgba(0,0,0,.45)}
 .ragform{display:grid;gap:10px;margin-top:6px}
 .ragform label{display:grid;gap:4px;font-size:14px}
 .ragform label[hidden]{display:none}
+.bk-nav{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0}
+.bk-nav .btn{height:36px;font-size:14px}
+.bk-nav input{width:84px;height:36px;border:1px solid var(--line);border-radius:8px;background:var(--paper);padding:0 8px;font:inherit}
+.bk-nav span{color:var(--muted);font-size:13px}
+#bkCanvas{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:8px;background:#fff}
+#bkCanvas[hidden]{display:none}
+.bk-text{white-space:pre-wrap;font-size:14px;line-height:1.7;border:1px solid var(--line);border-radius:8px;padding:12px;margin:0;max-height:70vh;overflow:auto}
+#bkArea{width:100%;min-height:60vh;border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--card);color:var(--ink);font:14px/1.7 inherit;resize:vertical;margin-top:10px}
 .ragform input,.ragform select{font:inherit;min-width:0}
 .raglist h3{margin-top:12px}
 .raglist .row{display:flex;gap:8px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding:6px 0;font-size:14px}
@@ -287,6 +295,25 @@ dialog.intro::backdrop{background:rgba(0,0,0,.45)}
         <p class="note" id="storeNote">추가한 인물은 이 기기의 브라우저에만 저장돼요.</p>
       </details>
     </section>
+    <section data-panel="book" aria-labelledby="h-book" hidden>
+      <h2 id="h-book">자료 읽기</h2>
+      <select id="bkDoc" aria-label="읽을 자료"></select>
+      <div id="bkPages" hidden>
+        <div class="bk-nav">
+          <button class="btn" id="bkPrev" type="button" aria-label="앞 쪽">◀</button>
+          <label><input type="number" id="bkPage" aria-label="쪽 번호"> 쪽 <span id="bkOf"></span></label>
+          <button class="btn" id="bkNext" type="button" aria-label="다음 쪽">▶</button>
+        </div>
+        <div class="levels" id="bkCases" role="group" aria-label="이 쪽에 나오는 판례"></div>
+        <canvas id="bkCanvas" hidden></canvas>
+        <p class="bk-text" id="bkPlain" hidden></p>
+      </div>
+      <div id="bkEdit" hidden>
+        <textarea id="bkArea" spellcheck="false" aria-label="자료 본문"></textarea>
+        <div class="bk-nav"><button class="btn solid" id="bkSave" type="button">저장하고 다시 엮기</button></div>
+      </div>
+      <p class="note" id="bkNote" aria-live="polite"></p>
+    </section>
     <section data-panel="story" aria-labelledby="h-story">
       <h2 id="h-story">인스타 화면</h2>
       <div class="st-ctrl">
@@ -322,7 +349,7 @@ dialog.intro::backdrop{background:rgba(0,0,0,.45)}
       <label>종류 <select id="ragKind"></select></label>
       <label>제목 <input type="text" id="ragName" maxlength="60" placeholder="예: 9월 30일 채권양도" required></label>
       <label id="ragPageRow" hidden>PDF 첫 장의 교재 쪽 번호 <input type="number" id="ragPage" min="1" max="2000" value="1"></label>
-      <label>파일(.md · .txt · 글자가 있는 .pdf) <input type="file" id="ragFile" accept=".md,.txt,.pdf,text/plain,text/markdown,application/pdf" required></label>
+      <label>파일(.md · .txt · 글자가 있는 .pdf, PDF는 120MB까지) <input type="file" id="ragFile" accept=".md,.txt,.pdf,text/plain,text/markdown,application/pdf" required></label>
       <button class="btn solid" id="ragAdd">올리기</button>
     </form>
     <p class="note" id="ragNote" aria-live="polite"></p>
@@ -4424,8 +4451,9 @@ const LEVELS=[['s','쉬운 설명'],['j','강의 요약'],['p','판례 포섭']]
 let state={unit:'req',scene:{},facts:{},assign:{},pick:{},hidden:[],level:'s'};
 try{const s=JSON.parse(localStorage.getItem('cc2-state')||'null'); if(s&&s.unit) state=Object.assign(state,s);}catch(e){}
 state.pick=state.pick||{};state.hidden=state.hidden||[];
-const PANELS={scene:'사건',ex:'설명',case:'판례 원문·질문',roles:'배역',cast:'인물 보관함',story:'인스타 화면'};
-const DEF_LAYOUT={cols:2,order:['scene','ex','case','roles','cast','story'],off:['story']};
+const PANELS={scene:'사건',ex:'설명',case:'판례 원문·질문',roles:'배역',cast:'인물 보관함',story:'인스타 화면',book:'자료 읽기'};
+const DEF_LAYOUT={cols:2,order:['scene','ex','case','roles','cast','story','book'],off:['story','book']};
+let isDev=false;   // 개발용 계정(/api/sources가 알려 준다). '자료 읽기' 패널은 이 계정에만 보인다.
 function fixLayout(){const l=state.layout||{};
   const order=(Array.isArray(l.order)?l.order:[]).filter(k=>PANELS[k]);
   const off=(Array.isArray(l.off)?l.off:DEF_LAYOUT.off).filter(k=>PANELS[k]&&k!=='scene');
@@ -4642,14 +4670,14 @@ function applyLayout(){
   const l=state.layout,grid=document.querySelector('.grid');
   grid.classList.remove('c1','c3');if(l.cols!==2)grid.classList.add('c'+l.cols);
   document.querySelector('main').classList.toggle('wide',l.cols===3);
-  l.order.forEach((k,i)=>{const sec=grid.querySelector(`[data-panel="${k}"]`);sec.style.order=i;sec.hidden=l.off.includes(k);});
+  l.order.forEach((k,i)=>{const sec=grid.querySelector(`[data-panel="${k}"]`);sec.style.order=i;sec.hidden=l.off.includes(k)||(k==='book'&&!isDev);});
 }
 function renderLayout(){
   const l=state.layout,seg=$('layoutCols');seg.innerHTML='';
   [[1,'1단'],[2,'2단'],[3,'3단']].forEach(([n,t])=>{const b=document.createElement('button');b.textContent=t;
     b.setAttribute('aria-pressed',String(l.cols===n));b.onclick=()=>{l.cols=n;changed();};seg.appendChild(b);});
   const ol=$('layoutList');ol.innerHTML='';
-  l.order.forEach((k,i)=>{const li=document.createElement('li');
+  l.order.forEach((k,i)=>{if(k==='book'&&!isDev)return;const li=document.createElement('li');
     const cb=document.createElement('input');cb.type='checkbox';cb.checked=!l.off.includes(k);cb.disabled=k==='scene';
     cb.setAttribute('aria-label',PANELS[k]+' 보이기');
     cb.onchange=()=>{l.off=cb.checked?l.off.filter(x=>x!==k):l.off.concat(k);changed();};
@@ -4658,7 +4686,8 @@ function renderLayout(){
       b.disabled=i+d<0||i+d>=l.order.length;b.onclick=()=>{const o=l.order;[o[i],o[i+d]]=[o[i+d],o[i]];changed();};return b;};
     li.append(cb,nm,mv(-1,'↑','앞으로'),mv(1,'↓','뒤로'));ol.appendChild(li);});
   function changed(){save();applyLayout();renderLayout();
-    if(storyOn())renderStory();else{storyStop();$('storyBtn').textContent='인스타 화면 켜기';}}
+    if(storyOn())renderStory();else{storyStop();$('storyBtn').textContent='인스타 화면 켜기';}
+    renderBook();}
 }
 $('layoutBtn').onclick=()=>{const p=$('layout'),open=p.hidden;p.hidden=!open;$('layoutBtn').setAttribute('aria-expanded',String(open));if(open)renderLayout();};
 $('layoutReset').onclick=()=>{state.layout=JSON.parse(JSON.stringify(DEF_LAYOUT));save();applyLayout();renderLayout();};
@@ -5111,6 +5140,7 @@ async function ragCheck(){
   ragUI.admin=false;
   if(!CFG||user){try{const j=await ragApi();ragUI.admin=!!j.admin;ragUI.docs=j.docs||[];ragUI.meta=j.meta||null;}catch(e){}}
   $('ragBtn').hidden=!ragUI.admin;
+  isDev=ragUI.admin;applyLayout();if(!$('layout').hidden)renderLayout();renderBook();
 }
 function ragStale(){
   const m=ragUI.meta,ids=ragUI.docs.map(d=>d.id).sort().join(',');
@@ -5126,9 +5156,11 @@ function renderRag(){
       const row=document.createElement('div');row.className='row';
       const t=document.createElement('span');t.textContent=d.title+' ';
       const sm=document.createElement('small');sm.textContent=`${(d.chars||0).toLocaleString()}자${d.pages?` · ${d.pages}쪽`:''} · ${(d.added||'').slice(0,10)}`;t.appendChild(sm);
+      const o=document.createElement('button');o.className='lv';o.type='button';o.textContent=d.pages?'읽기':'읽기·고치기';
+      o.onclick=()=>{$('ragClose').click();openBook(d.id);};
       const b=document.createElement('button');b.className='lv';b.type='button';b.textContent='지우기';b.disabled=ragUI.busy;
       b.onclick=()=>{if(b.dataset.sure)ragDel(d.id);else{b.dataset.sure='1';b.textContent='한 번 더 누르면 지워요';}};
-      row.append(t,b);box.appendChild(row);});
+      row.append(t,o,b);box.appendChild(row);});
   });
   if(!$('ragKind').options.length) RAG_KINDS.forEach(([k,label])=>$('ragKind').add(new Option(label,k)));
   $('ragPageRow').hidden=$('ragKind').value!=='book';
@@ -5141,13 +5173,25 @@ function renderRag(){
 async function ragRun(fn){
   if(ragUI.busy) return;
   ragUI.busy=true;ragUI.msg='';renderRag();
-  try{await fn(t=>{ragUI.msg=t;$('ragNote').textContent=t;});ragUI.msg='';}
+  try{await fn(t=>{ragUI.msg=t;$('ragNote').textContent=t;$('bkNote').textContent=t;});ragUI.msg='';}
   catch(e){ragUI.msg='[오류] '+(e.message||'하지 못했어요.');}
-  ragUI.busy=false;renderRag();
+  ragUI.busy=false;renderRag();renderBook();
+}
+async function ragPdfOpen(buf){
+  if(!window.pdfjsLib){await loadScript(PDFJS+'build/pdf.min.js');window.pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS+'build/pdf.worker.min.js';}
+  return window.pdfjsLib.getDocument({data:new Uint8Array(buf),cMapUrl:PDFJS+'cmaps/',cMapPacked:true}).promise;
+}
+// PDF 원본은 10MB씩 잘라 올린다(KV 값 하나가 25MB까지라서). 받을 때도 조각을 이어 붙인다.
+const PDF_PART=10*1024*1024,PDF_MAX=120*1024*1024;
+async function ragBin(qs,body){
+  const headers=body?{'Content-Type':'application/octet-stream'}:{};
+  if(sb){const {data:{session}}=await sb.auth.getSession();if(session)headers.Authorization='Bearer '+session.access_token;}
+  const r=await fetch('/api/sources'+qs,body?{method:'POST',headers,body}:{headers});
+  if(!r.ok){let m='PDF를 주고받지 못했어요.';try{m=(await r.json()).error||m;}catch(e){} throw new Error(m);}
+  return body?r.json():r.arrayBuffer();
 }
 async function ragPdf(file,first,say){
-  if(!window.pdfjsLib){await loadScript(PDFJS+'build/pdf.min.js');window.pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS+'build/pdf.worker.min.js';}
-  const pdf=await window.pdfjsLib.getDocument({data:await file.arrayBuffer(),cMapUrl:PDFJS+'cmaps/',cMapPacked:true}).promise,pages=[];
+  const pdf=await ragPdfOpen(await file.arrayBuffer()),pages=[];
   for(let i=1;i<=pdf.numPages;i++){
     say(`PDF에서 글자를 읽는 중이에요… ${i}/${pdf.numPages}`);
     const c=await (await pdf.getPage(i)).getTextContent();
@@ -5170,6 +5214,7 @@ async function ragBuildAll(say){
 function ragAdd(){
   const kind=$('ragKind').value,title=$('ragName').value.trim(),file=$('ragFile').files[0];
   if(!title||!file) return;
+  if(file.size>PDF_MAX){ragUI.msg='[오류] 파일이 120MB를 넘어요. 나눠서 올려 주세요.';renderRag();return;}
   ragRun(async say=>{
     const doc={op:'add',kind,title};
     if(/\.pdf$/i.test(file.name)||file.type==='application/pdf') doc.pages=await ragPdf(file,kind==='book'?(+$('ragPage').value||1):1,say);
@@ -5178,6 +5223,12 @@ function ragAdd(){
     say('올리는 중이에요…');
     const j=await ragApi(doc);
     ragUI.docs.push(j.doc);ragUI.full[j.doc.id]={id:j.doc.id,kind,title,text:doc.text,pages:doc.pages};
+    if(doc.pages){   // 쪽이 있는 자료는 원본 PDF도 올려 '자료 읽기'에서 그대로 본다
+      const n=Math.ceil(file.size/PDF_PART);
+      for(let i=0;i<n;i++){say(`PDF 원본을 올리는 중이에요… ${i+1}/${n}`);await ragBin(`?pdf=${j.doc.id}&part=${i}`,file.slice(i*PDF_PART,(i+1)*PDF_PART));}
+      await ragApi({op:'pdf',id:j.doc.id,parts:n,size:file.size});
+      j.doc.pdf=n;ragUI.full[j.doc.id].pdf={parts:n,size:file.size};
+    }
     $('ragForm').reset();
     await ragBuildAll(say);
   });
@@ -5195,6 +5246,88 @@ $('ragClose').onclick=()=>{const d=$('rag');if(d.close)d.close();else d.removeAt
 $('ragKind').onchange=renderRag;
 $('ragForm').addEventListener('submit',e=>{e.preventDefault();ragAdd();});
 $('ragBuild').onclick=()=>ragRun(ragBuildAll);
+
+/* ---------- 자료 읽기(개발용 계정만): 올린 PDF를 넘겨 보고, 글 자료는 고친다 ---------- */
+const bk={doc:null,i:0,pdf:{},tok:0};
+function bookOn(){return isDev&&!state.layout.off.includes('book');}
+function openBook(id){
+  bk.doc=id;bk.i=0;
+  const l=state.layout;l.off=l.off.filter(k=>k!=='book');save();applyLayout();if(!$('layout').hidden)renderLayout();
+  renderBook();document.querySelector('[data-panel="book"]').scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+function sceneOfCase(no){for(const u of UNITS) for(const sc of u.scenes) if(caseNosOf(sc).includes(no)) return [u,sc];return null;}
+async function renderBook(){
+  if(!bookOn()) return;
+  const sel=$('bkDoc'),docs=ragUI.docs;
+  if(!docs.some(d=>d.id===bk.doc)){bk.doc=docs.length?docs[0].id:null;bk.i=0;}
+  sel.innerHTML='';docs.forEach(d=>sel.add(new Option(`${Object.fromEntries(RAG_KINDS)[d.kind]} · ${d.title}`,d.id,false,d.id===bk.doc)));
+  $('bkPages').hidden=$('bkEdit').hidden=true;
+  if(!bk.doc){$('bkNote').textContent='아직 올린 자료가 없어요. 위쪽 "질문 자료 관리"에서 올려 주세요.';return;}
+  const id=bk.doc,tok=++bk.tok;
+  if(!ragUI.full[id]){$('bkNote').textContent='자료를 받는 중이에요…';
+    try{ragUI.full[id]=await ragApi(null,'?id='+encodeURIComponent(id));}catch(e){$('bkNote').textContent='[오류] '+e.message;return;}}
+  if(tok!==bk.tok) return;
+  const d=ragUI.full[id];
+  $('bkNote').textContent=ragUI.msg||'';
+  if(!d.pages){   // 글 자료: 고쳐서 저장하면 장면 묶음도 다시 만든다
+    $('bkEdit').hidden=false;
+    if($('bkArea').dataset.id!==id){$('bkArea').dataset.id=id;$('bkArea').value=d.text||'';}
+    $('bkSave').disabled=ragUI.busy;
+    if(!ragUI.msg)$('bkNote').textContent=`${(d.text||'').length.toLocaleString()}자. 고친 뒤 저장하면 질문에 붙는 묶음도 다시 만들어요.`;
+    return;
+  }
+  $('bkPages').hidden=false;
+  bk.i=Math.max(0,Math.min(d.pages.length-1,bk.i));
+  const pg=d.pages[bk.i];
+  $('bkPage').value=pg.page;$('bkOf').textContent=`(${d.pages[0].page}–${d.pages[d.pages.length-1].page}쪽)`;
+  $('bkPrev').disabled=bk.i===0;$('bkNext').disabled=bk.i===d.pages.length-1;
+  // 이 쪽에 나오는 판례 번호 중 장면이 있는 것은 누르면 그 장면과 판결문이 열린다.
+  const box=$('bkCases');box.innerHTML='';
+  const nos=[...new Set(pg.text.replace(/\s/g,'').match(CASE_RE)||[])];let none=0;
+  nos.forEach(no=>{const hit=sceneOfCase(no);if(!hit){none++;return;}
+    const b=document.createElement('button');b.className='lv';b.type='button';b.textContent=`${no} 설명 보기`;
+    b.onclick=()=>{state.unit=hit[0].id;state.scene[hit[0].id]=hit[1].id;save();renderAll();
+      if(!state.layout.off.includes('case'))pickCase(no);
+      document.querySelector('[data-panel="scene"]').scrollIntoView({behavior:'smooth',block:'nearest'});};
+    box.appendChild(b);});
+  if(none){const sp=document.createElement('span');sp.className='note';sp.textContent=`장면이 아직 없는 판례 ${none}건`;box.appendChild(sp);}
+  const cv=$('bkCanvas'),plain=$('bkPlain');
+  if(!d.pdf){cv.hidden=true;plain.hidden=false;plain.textContent=pg.text;
+    if(!ragUI.msg)$('bkNote').textContent='이 자료는 원본 PDF 없이 글자만 올라가 있어요.';return;}
+  plain.hidden=true;cv.hidden=false;
+  try{
+    if(!bk.pdf[id]){
+      const bufs=[];
+      for(let i=0;i<d.pdf.parts;i++){$('bkNote').textContent=`PDF를 받는 중이에요… ${i+1}/${d.pdf.parts}`;bufs.push(new Uint8Array(await ragBin(`?pdf=${id}&part=${i}`)));}
+      const all=new Uint8Array(bufs.reduce((n,b)=>n+b.length,0));let at=0;for(const b of bufs){all.set(b,at);at+=b.length;}
+      bk.pdf[id]=await ragPdfOpen(all.buffer);
+    }
+    if(tok!==bk.tok) return;
+    const page=await bk.pdf[id].getPage(bk.i+1),w=cv.parentElement.clientWidth||600;
+    const vp=page.getViewport({scale:w*Math.min(window.devicePixelRatio||1,2)/page.getViewport({scale:1}).width});
+    const off=document.createElement('canvas');off.width=vp.width;off.height=vp.height;
+    await page.render({canvasContext:off.getContext('2d'),viewport:vp}).promise;
+    if(tok!==bk.tok) return;
+    cv.width=off.width;cv.height=off.height;cv.getContext('2d').drawImage(off,0,0);
+    $('bkNote').textContent=ragUI.msg||'';
+  }catch(e){$('bkNote').textContent='[오류] PDF를 보여 주지 못했어요. '+(e.message||'');}
+}
+function bookSave(){
+  const id=$('bkArea').dataset.id,text=$('bkArea').value;
+  if(!id||!text.trim()) return;
+  ragRun(async say=>{
+    say('저장하는 중이에요…');
+    const j=await ragApi({op:'edit',id,text});
+    ragUI.full[id].text=text;ragUI.docs=ragUI.docs.map(d=>d.id===id?j.doc:d);
+    await ragBuildAll(say);
+  });
+}
+$('bkDoc').onchange=()=>{bk.doc=$('bkDoc').value;bk.i=0;renderBook();};
+$('bkPrev').onclick=()=>{bk.i--;renderBook();};
+$('bkNext').onclick=()=>{bk.i++;renderBook();};
+$('bkPage').onchange=()=>{const d=ragUI.full[bk.doc],n=+$('bkPage').value;if(!d||!d.pages)return;
+  const i=d.pages.findIndex(p=>p.page===n);if(i>=0)bk.i=i;renderBook();};
+$('bkSave').onclick=bookSave;
 
 /* ---------- 인물 저장: 로그인 전에는 이 기기(IndexedDB), 로그인하면 계정(Supabase) ---------- */
 const TAG_LABEL={villain:'가해자',bank:'은행',build:'건설업체'};

@@ -22,6 +22,14 @@ function pdfPages(pdf, first) {
   }));
 }
 
+// 교재는 '자료 읽기'에서 원본을 넘겨 볼 수 있게 PDF도 10MB 조각(sources/ask/pdf/<id>.<n>)으로 잘라 둔다(화면에서 올릴 때와 같은 방식).
+const PART = 10 * 1024 * 1024, PARTS = [];
+function book(id, title, pdf, first) {
+  const buf = fs.readFileSync(pdf), parts = Math.ceil(buf.length / PART);
+  for (let n = 0; n < parts; n++) PARTS.push({ key: `pdf:${id}:${n}`, file: `${id}.${n}`, buf: buf.subarray(n * PART, (n + 1) * PART) });
+  return { id, kind: 'book', title, pages: pdfPages(pdf, first), pdf: { parts, size: buf.length } };
+}
+
 // 제목은 화면에 보이니 실명을 쓰지 않는다.
 const DOCS = [
   { id: 'study-0921', kind: 'study', title: '9월 21일 채권자취소', text: read(path.join(ROOT, 'sources/9.21.md')) },
@@ -30,8 +38,8 @@ const DOCS = [
   { id: 'study-0926', kind: 'study', title: '9월 26일 대위 복습·채권자취소', text: read(path.join(ROOT, 'sources/9.26.md')) },
   { id: 'lecture-dw', kind: 'lecture', title: '채권자대위', text: read(path.join(ROOT, 'sources/정연석 변리사 민법의 정석 채권자대위.txt')) },
   { id: 'lecture-fr', kind: 'lecture', title: '채권자취소', text: read(path.join(UP, '정연석 채권자취소.md')) },
-  { id: 'book-dw', kind: 'book', title: '채권자대위 56–71쪽', pages: pdfPages(path.join(ROOT, 'sources/변리사-채권자대위.pdf'), 56) },
-  { id: 'book-fr', kind: 'book', title: '채권자취소 71–109쪽', pages: pdfPages(path.join(UP, '변리사 민법의 정석-채권자취소권.pdf'), 71) },
+  book('book-dw', '채권자대위 56–71쪽', path.join(ROOT, 'sources/변리사-채권자대위.pdf'), 56),
+  book('book-fr', '채권자취소 71–109쪽', path.join(UP, '변리사 민법의 정석-채권자취소권.pdf'), 71),
 ];
 
 const html = read(path.join(ROOT, 'index.html')), ctx = {};
@@ -41,13 +49,18 @@ const b = ctx.ragBundles(DOCS), ids = Object.keys(b.scenes), now = new Date().to
 
 const bulk = DOCS.map(({ id, ...doc }) => {
   const chars = doc.pages ? doc.pages.reduce((n, p) => n + p.text.length, 0) : doc.text.length;
-  return { key: 'doc:' + id, value: JSON.stringify(doc), metadata: { kind: doc.kind, title: doc.title, chars, added: now, ...(doc.pages ? { pages: doc.pages.length } : {}) } };
+  return { key: 'doc:' + id, value: JSON.stringify(doc), metadata: { kind: doc.kind, title: doc.title, chars, added: now, ...(doc.pages ? { pages: doc.pages.length } : {}), ...(doc.pdf ? { pdf: doc.pdf.parts } : {}) } };
 });
 for (const id of ids) bulk.push({ key: 'scene:' + id, value: b.scenes[id] });
 bulk.push({ key: 'meta', value: JSON.stringify({ built: now, hash: b.hash, docs: DOCS.map(d => d.id), scenes: ids.length }) });
 
 fs.rmSync(OUT, { recursive: true, force: true }); fs.mkdirSync(OUT, { recursive: true });
 fs.writeFileSync(path.join(OUT, '_bulk.json'), JSON.stringify(bulk));
+fs.mkdirSync(path.join(OUT, 'pdf'));
+for (const p of PARTS) fs.writeFileSync(path.join(OUT, 'pdf', p.file), p.buf);
+// PDF 조각은 값이 커서 하나씩 올린다.
+fs.writeFileSync(path.join(OUT, 'put_pdf.sh'), '#!/usr/bin/env bash\n# 사용: bash sources/ask/put_pdf.sh <namespace-id>\nset -euo pipefail\ncd "$(dirname "$0")"\n'
+  + PARTS.map(p => `npx wrangler kv key put '${p.key}' --path 'pdf/${p.file}' --namespace-id "$1" --remote`).join('\n') + '\n');
 for (const id of process.argv.slice(2)) console.log(`\n===== ${id} (${(b.scenes[id] || '').length}자) =====\n${b.scenes[id]}`);
 const total = ids.reduce((n, id) => n + b.scenes[id].length, 0);
-console.log(`sources/ask/_bulk.json: 자료 ${DOCS.length}건, 장면 ${ids.length}개(장면당 평균 ${Math.round(total / ids.length).toLocaleString()}자)`);
+console.log(`sources/ask/_bulk.json: 자료 ${DOCS.length}건, 장면 ${ids.length}개(장면당 평균 ${Math.round(total / ids.length).toLocaleString()}자), PDF 조각 ${PARTS.length}개`);
