@@ -5,6 +5,7 @@
 import { CASE_NO, json } from '../../server/law.mjs';
 import { requireUser } from '../../server/auth.mjs';
 import { chatKey, uidOf } from '../../server/history.mjs';
+import { kvError } from '../../server/sources.mjs';
 
 async function mine(request, env) {
   if (!env.ASK_SOURCES) return null;
@@ -34,7 +35,10 @@ export async function onRequestGet({ request, env }) {
   return json({ items });
 }
 
-export async function onRequestDelete({ request, env }) {
+export async function onRequestDelete(ctx) {
+  try { return await del(ctx); } catch (e) { const k = kvError(e); return json({ error: k.error }, k.status); }
+}
+async function del({ request, env }) {
   const uid = await mine(request, env);
   if (!uid) return json({ error: '로그인한 뒤에 지울 수 있어요.' }, 401);
   const kv = env.ASK_SOURCES, no = new URL(request.url).searchParams.get('no');

@@ -3,12 +3,12 @@
 // GET ?id=       → 자료 한 건의 본문
 // POST {op:'add', kind, title, text | pages:[{page,text}]} → {doc}
 // POST {op:'del', id}
-// POST {op:'edit', id, text}                → 글 자료 본문 고치기
+// POST {op:'edit', id, title?, text?}       → 제목 바꾸기, 글 자료 본문 고치기
 // POST ?pdf=<id>&part=<n> (본문: PDF 조각)   → 원본 PDF 조각 저장, POST {op:'pdf', id, parts, size}로 마무리
 // GET  ?pdf=<id>&part=<n>                   → 원본 PDF 조각
 // POST {op:'scenes', items:[{id,text}], meta?} → 장면별 묶음 저장(브라우저가 ragBundles로 만든 것)
 import { json } from '../../server/law.mjs';
-import { accessOf, isAdmin } from '../../server/sources.mjs';
+import { accessOf, isAdmin, kvError } from '../../server/sources.mjs';
 
 const KINDS = ['study', 'lecture', 'book'];
 const DOC_ID = /^[a-z0-9-]{1,40}$/, SCENE_ID = /^[A-Za-z0-9_-]{1,32}$/;
@@ -47,7 +47,10 @@ export async function onRequestGet({ request, env }) {
   return json({ admin: access === 'admin', read: true, docs, meta: await kv.get('meta', 'json') });
 }
 
-export async function onRequestPost({ request, env }) {
+export async function onRequestPost(ctx) {
+  try { return await post(ctx); } catch (e) { const k = kvError(e); return json({ error: k.error }, k.status); }
+}
+async function post({ request, env }) {
   if (!(await isAdmin(request, env))) return json({ error: '개발용 계정만 쓸 수 있어요.' }, 403);
   const kv = env.ASK_SOURCES, url = new URL(request.url);
   if (url.searchParams.has('pdf')) {
@@ -93,10 +96,19 @@ export async function onRequestPost({ request, env }) {
     if (!old.value) return json({ error: '이 자료를 찾지 못했어요.' }, 404);
     const doc = old.value, meta = { ...(old.metadata || {}) };
     if (b.op === 'edit') {
-      if (doc.pages) return json({ error: 'PDF로 올린 자료는 여기서 고칠 수 없어요.' }, 400);
-      if (typeof b.text !== 'string' || !b.text.trim()) return json({ error: '내용이 비어 있어요.' }, 400);
-      if (b.text.length > MAX_DOC) return json({ error: `${MAX_DOC.toLocaleString()}자까지 저장할 수 있어요.` }, 413);
-      doc.text = b.text; meta.chars = b.text.length; meta.edited = new Date().toISOString();
+      if (b.title == null && b.text == null) return json({ error: '바꿀 내용이 없어요.' }, 400);
+      if (b.title != null) {
+        const title = String(b.title).trim().slice(0, 60);
+        if (!title) return json({ error: '제목이 비어 있어요.' }, 400);
+        doc.title = title; meta.title = title;
+      }
+      if (b.text != null) {
+        if (doc.pages) return json({ error: 'PDF로 올린 자료는 여기서 고칠 수 없어요.' }, 400);
+        if (typeof b.text !== 'string' || !b.text.trim()) return json({ error: '내용이 비어 있어요.' }, 400);
+        if (b.text.length > MAX_DOC) return json({ error: `${MAX_DOC.toLocaleString()}자까지 저장할 수 있어요.` }, 413);
+        doc.text = b.text; meta.chars = b.text.length;
+      }
+      meta.edited = new Date().toISOString();
     } else {
       const parts = Number(b.parts);
       if (!doc.pages || !Number.isInteger(parts) || parts < 1 || parts > MAX_PARTS) return json({ error: 'PDF 조각 수가 맞지 않아요.' }, 400);
@@ -108,12 +120,15 @@ export async function onRequestPost({ request, env }) {
 
   if (b.op === 'scenes') {
     const items = Array.isArray(b.items) ? b.items : [];
-    if (!items.length || items.length > MAX_ITEMS) return json({ error: `장면은 한 번에 ${MAX_ITEMS}개까지 보낼 수 있어요.` }, 400);
+    const hasMeta = b.meta && typeof b.meta === 'object';
+    if ((!items.length && !hasMeta) || items.length > MAX_ITEMS) return json({ error: `장면은 한 번에 ${MAX_ITEMS}개까지 보낼 수 있어요.` }, 400);
     for (const it of items) if (!it || !SCENE_ID.test(String(it.id || '')) || typeof it.text !== 'string' || it.text.length > MAX_SCENE) return json({ error: '장면 묶음 형식이 잘못됐어요.' }, 400);
     await Promise.all(items.map(it => it.text ? kv.put('scene:' + it.id, it.text) : kv.delete('scene:' + it.id)));
-    if (b.meta && typeof b.meta === 'object') {
-      const m = b.meta;
-      await kv.put('meta', JSON.stringify({ built: String(m.built || ''), hash: String(m.hash || ''), docs: (Array.isArray(m.docs) ? m.docs : []).map(String), scenes: Number(m.scenes) || 0 }));
+    if (hasMeta) {
+      const m = b.meta, sh = {};
+      // sh: 장면별 묶음의 해시. 다음에 엮을 때 바뀐 장면만 올리려고 둔다(KV 쓰기 한도를 아낀다).
+      if (m.sh && typeof m.sh === 'object') for (const [k, v] of Object.entries(m.sh).slice(0, 500)) if (SCENE_ID.test(k) && /^[0-9a-f]{8}$/.test(String(v))) sh[k] = v;
+      await kv.put('meta', JSON.stringify({ built: String(m.built || ''), hash: String(m.hash || ''), docs: (Array.isArray(m.docs) ? m.docs : []).map(String), scenes: Number(m.scenes) || 0, sh }));
     }
     return json({ ok: true });
   }

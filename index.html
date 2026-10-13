@@ -216,6 +216,8 @@ dialog.intro::backdrop{background:rgba(0,0,0,.45)}
 .raglist .row{display:flex;gap:8px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding:6px 0;font-size:14px}
 .raglist .row small{color:var(--muted)}
 .raglist .lv{flex:none}
+.raglist .row>span{flex:1;min-width:0}
+.raglist .row input{flex:1;min-width:0;height:34px}
 .intro .in{padding:22px 22px 18px;max-height:calc(100vh - 80px);overflow:auto}
 .intro h2{font-size:22px;margin:0 0 6px}
 .intro h3{font:700 17px/1.4 "Gowun Batang",serif;margin:18px 0 6px}
@@ -5146,7 +5148,7 @@ async function histApi(qs,method){
   const headers={};
   if(sb){const {data:{session}}=await sb.auth.getSession();if(session)headers.Authorization='Bearer '+session.access_token;}
   const r=await fetch('/api/history'+(qs||''),{method:method||'GET',headers});
-  if(!(r.headers.get('content-type')||'').includes('json')) throw new Error('이 주소에서는 서버(/api)가 꺼져 있어요.');
+  if(!(r.headers.get('content-type')||'').includes('json')) throw new Error(r.status>=500?`서버에서 오류가 났어요(${r.status}). 잠시 뒤 다시 해 주세요.`:'이 주소에서는 서버(/api)가 꺼져 있어요.');
   const j=await r.json();if(!r.ok) throw new Error(j.error||'기록을 가져오지 못했어요.');
   return j;
 }
@@ -5271,7 +5273,7 @@ async function ragApi(body,qs){
   const headers={'Content-Type':'application/json'};
   if(sb){const {data:{session}}=await sb.auth.getSession();if(session)headers.Authorization='Bearer '+session.access_token;}
   const r=await fetch('/api/sources'+(qs||''),body?{method:'POST',headers,body:JSON.stringify(body)}:{headers});
-  if(!(r.headers.get('content-type')||'').includes('json')) throw new Error('이 주소에서는 서버(/api)가 꺼져 있어요.');
+  if(!(r.headers.get('content-type')||'').includes('json')) throw new Error(r.status>=500?`서버에서 오류가 났어요(${r.status}). 잠시 뒤 다시 해 주세요.`:'이 주소에서는 서버(/api)가 꺼져 있어요.');
   const j=await r.json();
   if(!r.ok) throw new Error(j.error||'서버가 요청을 받지 못했어요.');
   return j;
@@ -5300,7 +5302,12 @@ function renderRag(){
       o.onclick=()=>{$('ragClose').click();openBook(d.id);};
       const b=document.createElement('button');b.className='lv';b.type='button';b.textContent='지우기';b.disabled=ragUI.busy;
       b.onclick=()=>{if(b.dataset.sure)ragDel(d.id);else{b.dataset.sure='1';b.textContent='한 번 더 누르면 지워요';}};
-      row.append(t,o,b);box.appendChild(row);});
+      const n=document.createElement('button');n.className='lv';n.type='button';n.textContent='이름 바꾸기';n.disabled=ragUI.busy;
+      n.onclick=()=>{const inp=document.createElement('input');inp.type='text';inp.maxLength=60;inp.value=d.title;inp.setAttribute('aria-label','새 제목');
+        const ok=document.createElement('button');ok.className='lv';ok.type='button';ok.textContent='저장';
+        ok.onclick=()=>{const title=inp.value.trim();if(title&&title!==d.title)ragRename(d.id,title);else renderRag();};
+        row.replaceChildren(inp,ok);inp.focus();};
+      row.append(t,o,n,b);box.appendChild(row);});
   });
   if(!$('ragKind').options.length) RAG_KINDS.forEach(([k,label])=>$('ragKind').add(new Option(label,k)));
   $('ragPageRow').hidden=$('ragKind').value!=='book';
@@ -5344,11 +5351,15 @@ async function ragPdf(file,first,say){
 async function ragBuildAll(say){
   for(const d of ragUI.docs) if(!ragUI.full[d.id]){say(`자료를 받는 중이에요… ${d.title}`);ragUI.full[d.id]=await ragApi(null,'?id='+encodeURIComponent(d.id));}
   const b=ragBundles(ragUI.docs.map(d=>ragUI.full[d.id])),ids=Object.keys(b.scenes);
-  const meta={built:new Date().toISOString(),hash:b.hash,docs:ragUI.docs.map(d=>d.id),scenes:ids.length};
-  for(let i=0;i<ids.length;i+=12){
-    say(`장면에 엮는 중이에요… ${Math.min(i+12,ids.length)}/${ids.length}`);
-    await ragApi({op:'scenes',items:ids.slice(i,i+12).map(id=>({id,text:b.scenes[id]})),meta:i+12>=ids.length?meta:undefined});
+  // 서버 저장 횟수(하루 한도)를 아끼려고, 지난번과 묶음이 달라진 장면만 올린다. 없어진 장면은 빈 글로 보내 지운다.
+  const sh={},old=(ragUI.meta&&ragUI.meta.sh)||{};ids.forEach(id=>{sh[id]=exHash(b.scenes[id]);});
+  const items=ids.filter(id=>sh[id]!==old[id]).map(id=>({id,text:b.scenes[id]})).concat(Object.keys(old).filter(id=>!(id in sh)).map(id=>({id,text:''})));
+  const meta={built:new Date().toISOString(),hash:b.hash,docs:ragUI.docs.map(d=>d.id),scenes:ids.length,sh};
+  for(let i=0;i<items.length;i+=12){
+    say(`바뀐 장면 ${items.length}개를 올리는 중이에요… ${Math.min(i+12,items.length)}/${items.length}`);
+    await ragApi({op:'scenes',items:items.slice(i,i+12)});
   }
+  await ragApi({op:'scenes',items:[],meta});
   ragUI.meta=meta;
 }
 function ragAdd(){
@@ -5376,6 +5387,15 @@ function ragAdd(){
       j.doc.pdf=n;ragUI.full[j.doc.id].pdf={parts:n,size:file.size};
     }
     $('ragForm').reset();
+    await ragBuildAll(say);
+  });
+}
+// 제목은 답의 출처에 그대로 보이니, 바꾸면 묶음도 다시 만든다.
+function ragRename(id,title){
+  ragRun(async say=>{
+    say('제목을 바꾸는 중이에요…');
+    const j=await ragApi({op:'edit',id,title});
+    ragUI.docs=ragUI.docs.map(d=>d.id===id?j.doc:d);if(ragUI.full[id])ragUI.full[id].title=title;
     await ragBuildAll(say);
   });
 }
