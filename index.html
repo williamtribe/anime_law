@@ -196,6 +196,11 @@ dialog.intro::backdrop{background:rgba(0,0,0,.45)}
 #bkCanvas{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:8px;background:#fff}
 #bkCanvas[hidden]{display:none}
 .bk-text{white-space:pre-wrap;font-size:14px;line-height:1.7;border:1px solid var(--line);border-radius:8px;padding:12px;margin:0;max-height:70vh;overflow:auto}
+#bkArea[hidden],.bk-read[hidden]{display:none}
+.bk-read{max-height:70vh;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px 12px;margin-top:10px;font-size:14px;line-height:1.7;position:relative}
+.bk-read p{margin:8px 0;padding:4px 8px;border-radius:6px;white-space:pre-wrap}
+.bk-read p b{color:var(--who);font-weight:700;font-variant-numeric:tabular-nums}
+.bk-read p.hit{background:var(--note-bg);outline:2px solid var(--ink)}
 #bkArea{width:100%;min-height:60vh;border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--card);color:var(--ink);font:14px/1.7 inherit;resize:vertical;margin-top:10px}
 .ragform input,.ragform select{font:inherit;min-width:0}
 .raglist h3{margin-top:12px}
@@ -312,8 +317,9 @@ dialog.intro::backdrop{background:rgba(0,0,0,.45)}
         <p class="bk-text" id="bkPlain" hidden></p>
       </div>
       <div id="bkEdit" hidden>
-        <textarea id="bkArea" spellcheck="false" aria-label="자료 본문"></textarea>
-        <div class="bk-nav"><button class="btn solid" id="bkSave" type="button">저장하고 다시 엮기</button></div>
+        <div class="bk-read" id="bkRead" tabindex="0" aria-label="자료 본문"></div>
+        <textarea id="bkArea" spellcheck="false" aria-label="자료 본문 고치기" hidden></textarea>
+        <div class="bk-nav"><button class="btn" id="bkMode" type="button" hidden>고치기</button><button class="btn solid" id="bkSave" type="button" hidden>저장하고 다시 엮기</button></div>
       </div>
       <p class="note" id="bkNote" aria-live="polite"></p>
     </section>
@@ -5068,6 +5074,11 @@ function renderCase(){
 // 답 끝의 "출처:" 줄을 자료별 칩으로 바꾼다. 자료를 읽을 수 있는 계정이면 누를 때 '자료 읽기'가 그 쪽·그 시각에서 열린다.
 // 판결문 칩은 위의 전문을 펼쳐 보여 준다.
 const CITE_RE=/판결문(?: ?\d{2,4}[가-힣]{1,3}\d{1,7})?|(교재|강의|스터디) 「([^」]+)」(?: ?(\d+)쪽| ?(\d{1,2}:\d{2}(?::\d{2})?))?/g;
+// 답이 제목을 줄여 적어도(예: 앞의 책 이름을 빼고) 같은 종류에서 가장 비슷한 자료를 찾는다.
+function citeDoc(kind,title){
+  const n=x=>x.replace(/[^가-힣a-z0-9]/gi,'').toLowerCase(),t=n(title),ds=ragUI.docs.filter(d=>d.kind===kind);
+  return ds.find(d=>d.title===title)||ds.find(d=>n(d.title)===t)||(t.length>=3&&ds.filter(d=>n(d.title).includes(t)||t.includes(n(d.title))).sort((a,b)=>Math.abs(n(a.title).length-t.length)-Math.abs(n(b.title).length-t.length))[0])||null;
+}
 function caseAnswer(el,text){
   const at=text.lastIndexOf('\n출처:');
   if(at<0){el.textContent=text;return;}
@@ -5077,7 +5088,7 @@ function caseAnswer(el,text){
   rows.forEach(([label,cites])=>{
     const box=document.createElement('div');box.className='cites';box.append(label+' ');
     cites.forEach(m=>{
-      const kind=Object.keys(RAG_CITE).find(k=>RAG_CITE[k]===m[1]),doc=kind&&ragUI.docs.find(d=>d.kind===kind&&d.title===m[2]);
+      const kind=Object.keys(RAG_CITE).find(k=>RAG_CITE[k]===m[1]),doc=kind&&citeDoc(kind,m[2]);
       const go=!kind?()=>{const d=[...$('caseBox').querySelectorAll('details')].pop();if(d){d.open=true;d.scrollIntoView({behavior:'smooth',block:'nearest'});}}
         :isDev&&doc?()=>openBook(doc.id,{page:m[3]?+m[3]:null,time:m[4]||null}):null;
       const c=document.createElement(go?'button':'span');c.className='lv';c.textContent=m[0];
@@ -5285,12 +5296,24 @@ $('ragForm').addEventListener('submit',e=>{e.preventDefault();ragAdd();});
 $('ragBuild').onclick=()=>ragRun(ragBuildAll);
 
 /* ---------- 자료 읽기(개발용 계정·허용 이메일): 올린 PDF를 넘겨 본다. 글 자료를 고치는 것은 개발용 계정만 ---------- */
-const bk={doc:null,i:0,pdf:{},tok:0,want:null};   // want: 출처에서 열 때 찾아갈 쪽·시각
+const bk={doc:null,i:0,pdf:{},tok:0,want:null,edit:false};   // want: 출처에서 열 때 찾아갈 쪽·시각
 function bookOn(){return isDev&&!state.layout.off.includes('book');}
 function openBook(id,want){
   bk.doc=id;bk.i=0;bk.want=want||null;
   const l=state.layout;l.off=l.off.filter(k=>k!=='book');save();applyLayout();if(!$('layout').hidden)renderLayout();
-  renderBook();document.querySelector('[data-panel="book"]').scrollIntoView({behavior:'smooth',block:'nearest'});
+  // 화면을 패널로 바로 옮긴다(부드럽게 넘기면 내용이 바뀌는 동안 멈추는 일이 있다). 글 자료는 다 그린 뒤 한 번 더 맞춘다.
+  const sec=document.querySelector('[data-panel="book"]'),go=()=>sec.scrollIntoView({block:'start'});
+  go();renderBook().then(go);
+}
+function bookSec(t){return t.split(':').reduce((n,x)=>n*60+ +x,0);}
+// 녹취를 발화 시각마다 끊는다. 시각이 없는 글은 빈 줄로 나눈다.
+function bookSegments(text){
+  const ms=[...text.matchAll(RAG_STAMP)];
+  if(!ms.length) return text.split(/\n\s*\n/).map(x=>x.trim()).filter(Boolean).map(body=>({t:'',body}));
+  const out=[];
+  if(ms[0].index>0&&text.slice(0,ms[0].index).trim()) out.push({t:'',body:text.slice(0,ms[0].index).trim()});
+  ms.forEach((m,k)=>{out.push({t:m[1]||m[2],body:text.slice(m.index+m[0].length,k+1<ms.length?ms[k+1].index:text.length).trim()});});
+  return out;
 }
 function sceneOfCase(no){for(const u of UNITS) for(const sc of u.scenes) if(caseNosOf(sc).includes(no)) return [u,sc];return null;}
 async function renderBook(){
@@ -5306,19 +5329,30 @@ async function renderBook(){
   if(tok!==bk.tok) return;
   const d=ragUI.full[id];
   $('bkNote').textContent=ragUI.msg||'';
-  if(!d.pages){   // 글 자료: 고쳐서 저장하면 장면 묶음도 다시 만든다
+  if(!d.pages){   // 글 자료: 시각별 문단으로 읽고, 개발용 계정은 '고치기'로 바꿔 저장한다
     $('bkEdit').hidden=false;
-    const ta=$('bkArea');
-    if(ta.dataset.id!==id){ta.dataset.id=id;ta.value=d.text||'';}
-    if(bk.want&&bk.want.time){   // 그 시각이 적힌 곳을 골라 보여 준다
-      const t=bk.want.time,alt=t.replace(/^0(?=\d:)/,''),pad=t.replace(/^(?=\d:)/,'0');
-      const idx=[t,pad,alt].map(x=>ta.value.indexOf(x)).filter(n=>n>=0).sort((a,b)=>a-b)[0];
-      if(idx!==undefined){ta.focus({preventScroll:true});ta.setSelectionRange(idx,idx+t.length);
-        ta.scrollTop=Math.max(0,ta.scrollHeight*idx/Math.max(1,ta.value.length)-ta.clientHeight/3);}
+    const ta=$('bkArea'),read=$('bkRead');
+    if(ta.dataset.id!==id){ta.dataset.id=id;ta.value=d.text||'';bk.edit=false;read.dataset.id='';}
+    if(bk.want&&bk.want.time) bk.edit=false;
+    ta.hidden=$('bkSave').hidden=!bk.edit;read.hidden=bk.edit;
+    $('bkMode').hidden=!ragUI.admin;$('bkMode').textContent=bk.edit?'읽기로 돌아가기':'고치기';
+    $('bkSave').disabled=ragUI.busy;
+    let found='';
+    if(!bk.edit){
+      if(read.dataset.id!==id||read.dataset.len!==String((d.text||'').length)){
+        read.dataset.id=id;read.dataset.len=String((d.text||'').length);read.innerHTML='';
+        bookSegments(d.text||'').forEach(g=>{const p=document.createElement('p');if(g.t){p.dataset.sec=bookSec(g.t);const b=document.createElement('b');b.textContent=g.t;p.append(b,' ');}p.append(g.body);read.appendChild(p);});
+      }
+      read.querySelectorAll('.hit').forEach(e=>e.classList.remove('hit'));
+      if(bk.want&&bk.want.time){   // 출처의 시각: 같은 시각이 없으면 바로 앞 발화로 간다
+        const want=bookSec(bk.want.time),ps=[...read.querySelectorAll('p[data-sec]')];
+        const hit=ps.find(e=>+e.dataset.sec===want)||ps.filter(e=>+e.dataset.sec<=want).sort((a,b)=>b.dataset.sec-a.dataset.sec)[0];
+        if(hit){hit.classList.add('hit');read.scrollTop=hit.offsetTop-12;found=hit.querySelector('b').textContent;}
+      }
     }
     bk.want=null;
-    $('bkArea').readOnly=!ragUI.admin;$('bkSave').hidden=!ragUI.admin;$('bkSave').disabled=ragUI.busy;
-    if(!ragUI.msg)$('bkNote').textContent=`${(d.text||'').length.toLocaleString()}자.`+(ragUI.admin?' 고친 뒤 저장하면 질문에 붙는 묶음도 다시 만들어요.':' 읽기만 할 수 있어요.');
+    if(!ragUI.msg)$('bkNote').textContent=found?`${found} 대목이에요. 색칠한 문단부터 읽으면 돼요.`
+      :`${(d.text||'').length.toLocaleString()}자.`+(bk.edit?' 고친 뒤 저장하면 질문에 붙는 묶음도 다시 만들어요.':'');
     return;
   }
   $('bkPages').hidden=false;
@@ -5365,7 +5399,7 @@ function bookSave(){
   ragRun(async say=>{
     say('저장하는 중이에요…');
     const j=await ragApi({op:'edit',id,text});
-    ragUI.full[id].text=text;ragUI.docs=ragUI.docs.map(d=>d.id===id?j.doc:d);
+    ragUI.full[id].text=text;ragUI.docs=ragUI.docs.map(d=>d.id===id?j.doc:d);bk.edit=false;
     await ragBuildAll(say);
   });
 }
@@ -5375,6 +5409,7 @@ $('bkNext').onclick=()=>{bk.i++;renderBook();};
 $('bkPage').onchange=()=>{const d=ragUI.full[bk.doc],n=+$('bkPage').value;if(!d||!d.pages)return;
   const i=d.pages.findIndex(p=>p.page===n);if(i>=0)bk.i=i;renderBook();};
 $('bkSave').onclick=bookSave;
+$('bkMode').onclick=()=>{bk.edit=!bk.edit;renderBook();};
 
 /* ---------- 인물 저장: 로그인 전에는 이 기기(IndexedDB), 로그인하면 계정(Supabase) ---------- */
 const TAG_LABEL={villain:'가해자',bank:'은행',build:'건설업체'};
