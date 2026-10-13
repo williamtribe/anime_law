@@ -5066,20 +5066,24 @@ function renderCase(){
   if(caseUI.drawn!==key){caseUI.drawn=key;renderCaseBody();}
 }
 // 답 끝의 "출처:" 줄을 자료별 칩으로 바꾼다. 자료를 읽을 수 있는 계정이면 누를 때 '자료 읽기'가 그 쪽·그 시각에서 열린다.
-const CITE_RE=/(교재|강의|스터디) 「([^」]+)」(?: ?(\d+)쪽| ?(\d{1,2}:\d{2}(?::\d{2})?))?/g;
+// 판결문 칩은 위의 전문을 펼쳐 보여 준다.
+const CITE_RE=/판결문(?: ?\d{2,4}[가-힣]{1,3}\d{1,7})?|(교재|강의|스터디) 「([^」]+)」(?: ?(\d+)쪽| ?(\d{1,2}:\d{2}(?::\d{2})?))?/g;
 function caseAnswer(el,text){
   const at=text.lastIndexOf('\n출처:');
   if(at<0){el.textContent=text;return;}
-  const cites=[...text.slice(at).matchAll(CITE_RE)];
-  if(!cites.length){el.textContent=text;return;}
+  const rows=text.slice(at).split('\n').map(l=>/^(출처|함께 보기):(.*)$/.exec(l.trim())).filter(Boolean).map(m=>[m[1],[...m[2].matchAll(CITE_RE)]]).filter(r=>r[1].length);
+  if(!rows.length){el.textContent=text;return;}
   el.textContent=text.slice(0,at).trimEnd();
-  const box=document.createElement('div');box.className='cites';box.append('출처 ');
-  cites.forEach(m=>{
-    const kind=Object.keys(RAG_CITE).find(k=>RAG_CITE[k]===m[1]),doc=ragUI.docs.find(d=>d.kind===kind&&d.title===m[2]);
-    const c=document.createElement(isDev&&doc?'button':'span');c.className='lv';c.textContent=m[0];
-    if(isDev&&doc){c.type='button';c.title='자료 읽기에서 열기';c.onclick=()=>openBook(doc.id,{page:m[3]?+m[3]:null,time:m[4]||null});}
-    box.appendChild(c);});
-  el.appendChild(box);
+  rows.forEach(([label,cites])=>{
+    const box=document.createElement('div');box.className='cites';box.append(label+' ');
+    cites.forEach(m=>{
+      const kind=Object.keys(RAG_CITE).find(k=>RAG_CITE[k]===m[1]),doc=kind&&ragUI.docs.find(d=>d.kind===kind&&d.title===m[2]);
+      const go=!kind?()=>{const d=[...$('caseBox').querySelectorAll('details')].pop();if(d){d.open=true;d.scrollIntoView({behavior:'smooth',block:'nearest'});}}
+        :isDev&&doc?()=>openBook(doc.id,{page:m[3]?+m[3]:null,time:m[4]||null}):null;
+      const c=document.createElement(go?'button':'span');c.className='lv';c.textContent=m[0];
+      if(go){c.type='button';c.title=kind?'자료 읽기에서 열기':'판결문 전문 펼치기';c.onclick=go;}
+      box.appendChild(c);});
+    el.appendChild(box);});
 }
 function renderCaseBody(){
   const sc=curScene(),nos=caseNosOf(sc),no=caseUI.no,d=no&&caseUI.data[no],box=$('caseBox');
