@@ -58,7 +58,7 @@ delete from public.private_unlocked;                                            
   - 바인딩: 대시보드 → Pages → `anime-law` → **Settings → Bindings → Add → KV namespace**, 변수 이름 `ASK_SOURCES` → 다시 배포.
   - 개발용 계정: KV의 `admin:emails`에 이메일 배열(소문자)을 둔다. 저장소에는 쓰지 않는다. 바꾸려면 `npx wrangler kv key put admin:emails '["…"]' --namespace-id <id> --remote`.
   - 자료 추가: 개발용 계정으로 로그인하면 위쪽에 **질문 자료 관리**가 보인다. 종류(스터디 녹취·강의 녹취·교재)와 제목을 정해 `.md`·`.txt`·글자가 있는 `.pdf`를 올리면, 브라우저가 장면마다 관련 부분을 골라(`ragBundles`) 서버에 다시 올린다. 장면이나 설명을 고쳐 배포한 뒤에는 이 화면에서 **장면에 다시 엮기**를 누른다(화면이 알려 준다).
-  - 자료 읽기: 같은 계정에 **자료 읽기** 패널이 보인다("화면 배치" 또는 관리 화면의 "읽기"). PDF로 올린 교재는 원본을 넘겨 보고, 그 쪽에 나오는 판례 번호를 누르면 해당 장면과 판결문이 열린다. `.md`·`.txt`로 올린 자료는 그 자리에서 고쳐 저장한다. PDF 원본은 10MB 조각(`pdf:<id>:<n>`)으로 KV에 둔다(120MB까지).
+  - 자료 읽기: 개발용 계정과 허용 이메일(`private_members`)에 **자료 읽기** 패널이 보인다("화면 배치" 또는 관리 화면의 "읽기"). 허용 이메일은 읽기만 하고 올리기·고치기·지우기는 못 한다. PDF로 올린 교재는 원본을 넘겨 보고, 그 쪽에 나오는 판례 번호를 누르면 해당 장면과 판결문이 열린다. `.md`·`.txt`로 올린 자료는 그 자리에서 고쳐 저장한다. PDF 원본은 10MB 조각(`pdf:<id>:<n>`)으로 KV에 둔다(120MB까지).
   - 첫 묶음을 내 컴퓨터의 원천 자료로 넣을 때만: `node tools/build_ask_sources.mjs` → `npx wrangler kv bulk put sources/ask/_bulk.json --namespace-id <id> --remote`. 이어서 `bash sources/ask/put_pdf.sh <id>`로 교재 PDF 조각을 올린다. 장면 묶음을 덮어쓰니, 화면에서 자료를 더 올린 뒤에는 쓰지 않는다.
 - 법제처 Open API는 신청할 때 등록한 IP·도메인에서 온 요청만 받는다. Cloudflare는 나가는 IP가 고정돼 있지 않아 실시간 호출이 "사용자 정보 검증에 실패"로 거부될 수 있다. 그래서 판결문을 **미리 받아 저장소에 넣어 둔다**: open.law.go.kr 신청 정보의 "서버장비의 IP주소"에 작업하는 컴퓨터의 공인 IP를 추가한 뒤 `LAW_OC=내아이디 node tools/fetch_cases.mjs`를 돌리면 `assets/cases/*.json`이 생긴다. `/api/case`는 이 파일을 먼저 쓰고, 없을 때만 법제처를 부른다. 장면에 새 판례를 넣으면 이 스크립트를 다시 돌린다(이미 받은 것은 건너뛴다).
 - 사용량 한도는 따로 두지 않았다. 비용이 걱정되면 Anthropic Console에서 이 키의 월 한도를 정해 둔다.

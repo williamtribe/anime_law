@@ -4,16 +4,25 @@
 // 자료는 화면의 "질문 자료 관리"(/api/sources)로 올린다. 바인딩이 없으면 판결문만으로 답한다.
 import { requireUser } from './auth.mjs';
 
-// 개발용 계정인지. 이메일 목록은 저장소에 쓰지 않고 KV의 admin:emails(JSON 배열, 소문자)에만 둔다.
-export async function isAdmin(request, env) {
-  if (!env.ASK_SOURCES) return false;
+// 자료에 대한 권한. 'admin' 개발용 계정(올리기·고치기·지우기까지) · 'member' 허용 이메일(private_members, 읽기만) · null.
+// 개발용 계정 목록은 저장소에 쓰지 않고 KV의 admin:emails(JSON 배열, 소문자)에만 둔다.
+export async function accessOf(request, env) {
+  if (!env.ASK_SOURCES) return null;
   const a = await requireUser(request, env);
-  if (!a.ok) return false;
-  if (!a.user) return true;                                   // Supabase 설정이 없는 localhost 시험
+  if (!a.ok) return null;
+  if (!a.user) return 'admin';                                // Supabase 설정이 없는 localhost 시험
   let list = null;
   try { list = await env.ASK_SOURCES.get('admin:emails', 'json'); } catch (e) {}
-  return Array.isArray(list) && list.includes(String(a.user.email || '').toLowerCase());
+  if (Array.isArray(list) && list.includes(String(a.user.email || '').toLowerCase())) return 'admin';
+  try {
+    const r = await fetch(`${env.SUPABASE_URL.replace(/\/$/, '')}/rest/v1/rpc/is_private_member`, {
+      method: 'POST', body: '{}',
+      headers: { apikey: env.SUPABASE_ANON_KEY, Authorization: request.headers.get('Authorization'), 'Content-Type': 'application/json' }
+    });
+    return r.ok && (await r.json()) === true ? 'member' : null;
+  } catch (e) { return null; }
 }
+export const isAdmin = async (request, env) => (await accessOf(request, env)) === 'admin';
 const SCENE_ID = /^[A-Za-z0-9_-]{1,32}$/;
 
 export async function sceneSources(env, scene) {
