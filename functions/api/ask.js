@@ -3,6 +3,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { CASE_NO, cachedCase, json } from '../../server/law.mjs';
 import { requireUser } from '../../server/auth.mjs';
 import { sceneSources, SOURCES_RULES } from '../../server/sources.mjs';
+import { saveTurn, uidOf } from '../../server/history.mjs';
 
 const MODEL = 'claude-opus-5-5';
 const MAX_Q = 500, MAX_TURNS = 6, MAX_CTX = 800;
@@ -82,14 +83,17 @@ export async function onRequestPost({ request, env, waitUntil }) {
   const enc = new TextEncoder();
   const out = new ReadableStream({
     async start(ctrl) {
+      let full = '';
       const say = t => ctrl.enqueue(enc.encode(t));
       try {
         for await (const ev of stream) {
-          if (ev.type === 'content_block_delta' && ev.delta.type === 'text_delta') say(ev.delta.text);
+          if (ev.type === 'content_block_delta' && ev.delta.type === 'text_delta') { full += ev.delta.text; say(ev.delta.text); }
         }
         const msg = await stream.finalMessage();
         if (msg.stop_reason === 'refusal') say('\n\n[안내] 이 질문에는 답할 수 없어요. 질문을 바꿔서 다시 물어봐 주세요.');
         else if (msg.stop_reason === 'max_tokens') say('\n\n[안내] 답이 길어져 여기서 끊겼어요.');
+        // 다 만든 답만 질문 기록에 남긴다(본인만 본다). 저장이 실패해도 답은 그대로 보낸다.
+        if (msg.stop_reason !== 'refusal') try { await saveTurn(env, uidOf(auth), no, body.scene, question, full); } catch (e) {}
       } catch (e) {
         if (e instanceof Anthropic.AuthenticationError) say('\n\n[오류] 서버의 Claude API 키가 올바르지 않아요.');
         else if (e instanceof Anthropic.RateLimitError) say('\n\n[오류] 지금 요청이 많아요. 잠시 뒤에 다시 물어봐 주세요.');
