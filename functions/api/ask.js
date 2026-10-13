@@ -1,7 +1,8 @@
-// POST /api/ask {no, question, history?, context?} → 판결문을 근거로 한 Claude의 답(글자 스트림)
+// POST /api/ask {no, question, history?, context?, scene?} → 판결문(과 장면의 학습 자료)을 근거로 한 Claude의 답(글자 스트림)
 import Anthropic from '@anthropic-ai/sdk';
 import { CASE_NO, cachedCase, json } from '../../server/law.mjs';
 import { requireUser } from '../../server/auth.mjs';
+import { sceneSources, SOURCES_RULES } from '../../server/sources.mjs';
 
 const MODEL = 'claude-opus-5-5';
 const MAX_Q = 500, MAX_TURNS = 6, MAX_CTX = 800;
@@ -57,6 +58,8 @@ export async function onRequestPost({ request, env, waitUntil }) {
   catch (e) { return json({ error: e.message || '법제처에서 판결문을 가져오지 못했어요.' }, 502); }
   if (!c) return json({ error: '법제처에서 이 판결문을 찾지 못했어요.' }, 404);
 
+  const sources = await sceneSources(env, body.scene);
+
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
   const stream = client.beta.messages.stream({
     model: MODEL,
@@ -66,9 +69,9 @@ export async function onRequestPost({ request, env, waitUntil }) {
     betas: ['server-side-fallback-2026-07-01'],
     fallbacks: 'default',
     system: [
-      { type: 'text', text: SYSTEM },
-      // 판결문은 사건마다 고정이라 여기까지 캐시한다. 같은 판례에 이어지는 질문이 싸고 빨라진다.
-      { type: 'text', text: caseBlock(c), cache_control: { type: 'ephemeral' } }
+      { type: 'text', text: sources ? SYSTEM + '\n\n' + SOURCES_RULES : SYSTEM },
+      // 판결문과 학습 자료는 사건·장면마다 고정이라 여기까지 캐시한다. 이어지는 질문이 싸고 빨라진다.
+      { type: 'text', text: caseBlock(c) + (sources ? `\n\n<학습자료>\n${sources}\n</학습자료>` : ''), cache_control: { type: 'ephemeral' } }
     ],
     messages: [
       ...cleanHistory(body.history),
