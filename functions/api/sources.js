@@ -3,6 +3,9 @@
 // GET ?id=       → 자료 한 건의 본문
 // POST {op:'add', kind, title, text | pages:[{page,text}]} → {doc}
 // POST {op:'del', id}
+// POST {op:'edit', id, text}                → 글 자료 본문 고치기
+// POST ?pdf=<id>&part=<n> (본문: PDF 조각)   → 원본 PDF 조각 저장, POST {op:'pdf', id, parts, size}로 마무리
+// GET  ?pdf=<id>&part=<n>                   → 원본 PDF 조각
 // POST {op:'scenes', items:[{id,text}], meta?} → 장면별 묶음 저장(브라우저가 ragBundles로 만든 것)
 import { json } from '../../server/law.mjs';
 import { isAdmin } from '../../server/sources.mjs';
@@ -10,10 +13,23 @@ import { isAdmin } from '../../server/sources.mjs';
 const KINDS = ['study', 'lecture', 'book'];
 const DOC_ID = /^[a-z0-9-]{1,40}$/, SCENE_ID = /^[A-Za-z0-9_-]{1,32}$/;
 const MAX_DOC = 3_000_000, MAX_SCENE = 80_000, MAX_ITEMS = 20;
+const MAX_PART = 12 * 1024 * 1024, MAX_PARTS = 12;   // PDF는 10MB 조각으로 온다(KV 값 하나는 25MB까지)
+const partKey = (id, n) => `pdf:${id}:${n}`;
+function pdfPart(url) {
+  const id = url.searchParams.get('pdf'), n = Number(url.searchParams.get('part'));
+  return id && DOC_ID.test(id) && Number.isInteger(n) && n >= 0 && n < MAX_PARTS ? { id, n } : null;
+}
 
 export async function onRequestGet({ request, env }) {
   if (!(await isAdmin(request, env))) return json({ admin: false });
-  const kv = env.ASK_SOURCES, id = new URL(request.url).searchParams.get('id');
+  const kv = env.ASK_SOURCES, url = new URL(request.url), id = url.searchParams.get('id');
+  if (url.searchParams.has('pdf')) {
+    const p = pdfPart(url);
+    if (!p) return json({ error: 'PDF 조각 주소가 잘못됐어요.' }, 400);
+    const buf = await kv.get(partKey(p.id, p.n), 'arrayBuffer');
+    if (!buf) return json({ error: '이 PDF 조각을 찾지 못했어요.' }, 404);
+    return new Response(buf, { headers: { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' } });
+  }
   if (id) {
     if (!DOC_ID.test(id)) return json({ error: '자료 id 형식이 아니에요.' }, 400);
     const d = await kv.get('doc:' + id, 'json');
@@ -32,7 +48,15 @@ export async function onRequestGet({ request, env }) {
 
 export async function onRequestPost({ request, env }) {
   if (!(await isAdmin(request, env))) return json({ error: '개발용 계정만 쓸 수 있어요.' }, 403);
-  const kv = env.ASK_SOURCES;
+  const kv = env.ASK_SOURCES, url = new URL(request.url);
+  if (url.searchParams.has('pdf')) {
+    const p = pdfPart(url);
+    if (!p) return json({ error: 'PDF 조각 주소가 잘못됐어요.' }, 400);
+    const buf = await request.arrayBuffer();
+    if (!buf.byteLength || buf.byteLength > MAX_PART) return json({ error: 'PDF 조각 크기가 맞지 않아요.' }, 413);
+    await kv.put(partKey(p.id, p.n), buf);
+    return json({ ok: true });
+  }
   let b;
   try { b = await request.json(); } catch (e) { return json({ error: '요청 형식이 잘못됐어요.' }, 400); }
 
@@ -55,8 +79,29 @@ export async function onRequestPost({ request, env }) {
 
   if (b.op === 'del') {
     if (!DOC_ID.test(String(b.id || ''))) return json({ error: '자료 id 형식이 아니에요.' }, 400);
-    await kv.delete('doc:' + b.id);
+    const old = await kv.getWithMetadata('doc:' + b.id, 'json');
+    const parts = old.metadata && old.metadata.pdf || 0;
+    await Promise.all([kv.delete('doc:' + b.id), ...Array.from({ length: parts }, (_, n) => kv.delete(partKey(b.id, n)))]);
     return json({ ok: true });
+  }
+
+  if (b.op === 'edit' || b.op === 'pdf') {
+    if (!DOC_ID.test(String(b.id || ''))) return json({ error: '자료 id 형식이 아니에요.' }, 400);
+    const old = await kv.getWithMetadata('doc:' + b.id, 'json');
+    if (!old.value) return json({ error: '이 자료를 찾지 못했어요.' }, 404);
+    const doc = old.value, meta = { ...(old.metadata || {}) };
+    if (b.op === 'edit') {
+      if (doc.pages) return json({ error: 'PDF로 올린 자료는 여기서 고칠 수 없어요.' }, 400);
+      if (typeof b.text !== 'string' || !b.text.trim()) return json({ error: '내용이 비어 있어요.' }, 400);
+      if (b.text.length > MAX_DOC) return json({ error: `${MAX_DOC.toLocaleString()}자까지 저장할 수 있어요.` }, 413);
+      doc.text = b.text; meta.chars = b.text.length; meta.edited = new Date().toISOString();
+    } else {
+      const parts = Number(b.parts);
+      if (!doc.pages || !Number.isInteger(parts) || parts < 1 || parts > MAX_PARTS) return json({ error: 'PDF 조각 수가 맞지 않아요.' }, 400);
+      doc.pdf = { parts, size: Number(b.size) || 0 }; meta.pdf = parts;
+    }
+    await kv.put('doc:' + b.id, JSON.stringify(doc), { metadata: meta });
+    return json({ doc: { id: b.id, ...meta } });
   }
 
   if (b.op === 'scenes') {
