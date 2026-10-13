@@ -22,6 +22,11 @@ export async function accessOf(request, env) {
     return r.ok && (await r.json()) === true ? 'member' : null;
   } catch (e) { return null; }
 }
+// KV 무료 한도(하루 쓰기 1,000번, 00:00 UTC = 한국 시간 오전 9시에 풀림)를 넘으면 put·delete가 예외를 던진다.
+// 그대로 두면 Cloudflare가 HTML 오류 화면을 돌려줘서, 무슨 일인지 알 수 있는 JSON으로 바꾼다.
+export const kvError = e => /limit|quota|exceeded/i.test(String(e && e.message))
+  ? { error: '오늘 서버에 저장할 수 있는 횟수를 다 썼어요. 한국 시간 오전 9시에 다시 풀려요. 읽기와 질문은 그대로 돼요.', status: 429 }
+  : { error: '서버에 저장하지 못했어요. 잠시 뒤 다시 해 주세요.', status: 500 };
 export const isAdmin = async (request, env) => (await accessOf(request, env)) === 'admin';
 const SCENE_ID = /^[A-Za-z0-9_-]{1,32}$/;
 
