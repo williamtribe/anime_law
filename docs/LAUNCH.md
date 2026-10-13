@@ -54,11 +54,11 @@ delete from public.private_unlocked;                                            
 - 저장소의 `functions/`가 Cloudflare Pages Functions로 함께 배포된다. `package.json`이 있어 빌드 때 의존성(`@anthropic-ai/sdk`)이 자동으로 설치된다.
 - `GET /api/case?no=2016다1045`: 법제처에서 판결문을 가져온다(하루 캐시). `LAW_OC`가 필요하다.
 - `POST /api/ask`: 판결문을 근거로 Claude가 답한다. `ANTHROPIC_API_KEY`와 `LAW_OC`가 필요하고, **로그인한 사용자만** 쓸 수 있다(`SUPABASE_URL`이 없으면 localhost에서만 열린다).
-- 질문용 학습 자료(교재·강의 녹취·스터디 녹취 발췌)는 저작권이 있어 저장소와 정적 파일에 두지 않고 Cloudflare KV에만 둔다. 서버 함수만 읽고, 바인딩이 없으면 판결문만으로 답한다.
-  1. `node tools/build_ask_sources.mjs` → `sources/ask/_bulk.json`(git 제외). 장면이나 설명을 고치면 다시 만든다.
-  2. 처음 한 번: `npx wrangler login` → `npx wrangler kv namespace create ASK_SOURCES`(출력된 id를 적어 둔다).
-  3. `npx wrangler kv bulk put sources/ask/_bulk.json --namespace-id <id> --remote`
-  4. 처음 한 번: 대시보드 → Pages → `anime-law` → **Settings → Bindings → Add → KV namespace**, 변수 이름 `ASK_SOURCES`, 방금 만든 네임스페이스 선택 → 다시 배포.
+- 질문용 학습 자료(스터디 녹취·강의 녹취·교재)는 저작권이 있어 저장소와 정적 파일에 두지 않고 Cloudflare KV(네임스페이스·바인딩 이름 모두 `ASK_SOURCES`)에만 둔다. 서버 함수만 읽고, 바인딩이 없으면 판결문만으로 답한다.
+  - 바인딩: 대시보드 → Pages → `anime-law` → **Settings → Bindings → Add → KV namespace**, 변수 이름 `ASK_SOURCES` → 다시 배포.
+  - 개발용 계정: KV의 `admin:emails`에 이메일 배열(소문자)을 둔다. 저장소에는 쓰지 않는다. 바꾸려면 `npx wrangler kv key put admin:emails '["…"]' --namespace-id <id> --remote`.
+  - 자료 추가: 개발용 계정으로 로그인하면 위쪽에 **질문 자료 관리**가 보인다. 종류(스터디 녹취·강의 녹취·교재)와 제목을 정해 `.md`·`.txt`·글자가 있는 `.pdf`를 올리면, 브라우저가 장면마다 관련 부분을 골라(`ragBundles`) 서버에 다시 올린다. 장면이나 설명을 고쳐 배포한 뒤에는 이 화면에서 **장면에 다시 엮기**를 누른다(화면이 알려 준다).
+  - 첫 묶음을 내 컴퓨터의 원천 자료로 넣을 때만: `node tools/build_ask_sources.mjs` → `npx wrangler kv bulk put sources/ask/_bulk.json --namespace-id <id> --remote`. 장면 묶음을 덮어쓰니, 화면에서 자료를 더 올린 뒤에는 쓰지 않는다.
 - 법제처 Open API는 신청할 때 등록한 IP·도메인에서 온 요청만 받는다. Cloudflare는 나가는 IP가 고정돼 있지 않아 실시간 호출이 "사용자 정보 검증에 실패"로 거부될 수 있다. 그래서 판결문을 **미리 받아 저장소에 넣어 둔다**: open.law.go.kr 신청 정보의 "서버장비의 IP주소"에 작업하는 컴퓨터의 공인 IP를 추가한 뒤 `LAW_OC=내아이디 node tools/fetch_cases.mjs`를 돌리면 `assets/cases/*.json`이 생긴다. `/api/case`는 이 파일을 먼저 쓰고, 없을 때만 법제처를 부른다. 장면에 새 판례를 넣으면 이 스크립트를 다시 돌린다(이미 받은 것은 건너뛴다).
 - 사용량 한도는 따로 두지 않았다. 비용이 걱정되면 Anthropic Console에서 이 키의 월 한도를 정해 둔다.
 - 로컬 시험: `.dev.vars`에 `LAW_OC=…`, `ANTHROPIC_API_KEY=…`를 적고 `npm install && npm run dev`(`http://localhost:8788`). `./start.sh`로 연 화면에서는 `/api`가 없어 안내 문구만 보인다.

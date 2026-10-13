@@ -1,6 +1,19 @@
 // 질문 기능에 붙이는 학습 자료(교재·강의 녹취·스터디 녹취 발췌). 장면마다 한 덩어리다.
 // 저작권이 있는 자료라 저장소·정적 파일에 두지 않고 KV(바인딩 ASK_SOURCES)에만 둔다.
-// 만들기: node tools/build_ask_sources.mjs, 올리기: docs/LAUNCH.md. 바인딩이 없으면 판결문만으로 답한다.
+// KV 키: doc:<id> 올린 자료 원문, scene:<장면id> 장면별 묶음, meta 마지막으로 엮은 기록, admin:emails 개발용 계정 목록.
+// 자료는 화면의 "질문 자료 관리"(/api/sources)로 올린다. 바인딩이 없으면 판결문만으로 답한다.
+import { requireUser } from './auth.mjs';
+
+// 개발용 계정인지. 이메일 목록은 저장소에 쓰지 않고 KV의 admin:emails(JSON 배열, 소문자)에만 둔다.
+export async function isAdmin(request, env) {
+  if (!env.ASK_SOURCES) return false;
+  const a = await requireUser(request, env);
+  if (!a.ok) return false;
+  if (!a.user) return true;                                   // Supabase 설정이 없는 localhost 시험
+  let list = null;
+  try { list = await env.ASK_SOURCES.get('admin:emails', 'json'); } catch (e) {}
+  return Array.isArray(list) && list.includes(String(a.user.email || '').toLowerCase());
+}
 const SCENE_ID = /^[A-Za-z0-9_-]{1,32}$/;
 
 export async function sceneSources(env, scene) {
