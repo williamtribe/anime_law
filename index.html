@@ -183,6 +183,15 @@ main.wide{max-width:1480px}
 /* 개관 */
 dialog.intro{max-width:680px;width:calc(100% - 32px);border:1px solid var(--line);border-radius:16px;padding:0;background:var(--card);color:var(--ink)}
 dialog.intro::backdrop{background:rgba(0,0,0,.45)}
+.histlist .item{border-top:1px solid var(--line);padding:10px 0}
+.histlist .item h3{margin:0 0 2px;font-size:16px}
+.histlist .item .where{font-size:14px;margin:0 0 4px}
+.histlist .item .meta{font-size:13px;color:var(--muted);margin:0 0 6px}
+.histlist .acts{display:flex;gap:6px;flex-wrap:wrap}
+.histlist details{margin-top:8px}
+.histlist details summary{cursor:pointer;font-size:14px}
+.histlist .chat{margin:8px 0 0}
+#histBtn{margin:0 0 10px}
 .ragform{display:grid;gap:10px;margin-top:6px}
 .ragform label{display:grid;gap:4px;font-size:14px}
 .ragform label[hidden]{display:none}
@@ -265,6 +274,7 @@ dialog.intro::backdrop{background:rgba(0,0,0,.45)}
 
     <section data-panel="case" aria-labelledby="h-case">
       <h2 id="h-case">판례 원문·질문</h2>
+      <button class="lv" id="histBtn" type="button" hidden>내 질문 기록</button>
       <div class="levels" id="caseNos" role="group" aria-label="판례 번호"></div>
       <div class="casebox" id="caseBox"></div>
       <div class="chat" id="caseChat" aria-live="polite"></div>
@@ -347,6 +357,16 @@ dialog.intro::backdrop{background:rgba(0,0,0,.45)}
 
   <p class="foot">학습용으로 단순화한 사례예요. 책: 변리사 민법(채권자대위 56–71쪽, 채권자취소 71–109쪽). 쉬운 설명과 강의 요약은 공부 모임과 강의 내용을 바탕으로 다시 쓴 요약이고, 판례 포섭의 [판시]는 판결문 문장이에요. <a href="privacy.html">개인정보 처리방침</a><br>© 2026 판례 캐스팅. 화면·설명·장면 구성을 허락 없이 복제하거나 배포할 수 없어요.</p>
 </main>
+
+<dialog class="intro" id="hist" aria-labelledby="histTitle">
+  <div class="in">
+    <h2 id="histTitle">내 질문 기록</h2>
+    <p class="note">판례마다 물어본 것과 답을 보관해요. 나만 볼 수 있어요.</p>
+    <div class="histlist" id="histList"></div>
+    <p class="note" id="histNote" aria-live="polite"></p>
+    <div class="end"><button class="btn solid" id="histClose" type="button">닫기</button></div>
+  </div>
+</dialog>
 
 <dialog class="intro" id="rag" aria-labelledby="ragTitle">
   <div class="in">
@@ -5055,7 +5075,7 @@ try{if(!localStorage.getItem('cc-intro-seen'))openIntro();}catch(e){}
 /* ---------- 판례 원문·질문: 법제처 판결문(/api/case)과 Claude 답변(/api/ask) ---------- */
 // 서버 함수는 Cloudflare Pages에서만 돈다(functions/). start.sh로 연 화면에서는 안내만 보인다.
 const CASE_QUICK=['사실관계를 정리해 줘','원고는 무엇을 청구했어?','원심과 대법원은 어떻게 판단했어?'];
-const caseUI={scene:null,no:null,drawn:null,data:{},chat:{},busy:false};
+const caseUI={scene:null,no:null,drawn:null,data:{},chat:{},loaded:{},busy:false};   // loaded: 보관된 대화를 이미 불러온 판례
 function caseNosOf(sc){return [...new Set(sc.cases.match(CASE_RE)||[])];}
 function caseContext(){
   const u=curUnit(),sc=curScene(),r=val(sc.roles,facts(sc));
@@ -5119,8 +5139,81 @@ function renderCaseBody(){
   $('caseForm').hidden=false;$('caseSend').disabled=caseUI.busy;
   note('답은 Claude가 위 판결문과 강의·교재 자료를 참고해 만들어요. 틀릴 수 있으니 중요한 내용은 전문에서 확인하세요.');
 }
+/* ---------- 내 질문 기록: /api/history ---------- */
+// 답이 끝나면 서버가 판례별로 보관한다. 판례를 다시 열면 이어서 보이고, "내 질문 기록"에서 한꺼번에 본다.
+function histOn(){return !CFG||!!user;}
+async function histApi(qs,method){
+  const headers={};
+  if(sb){const {data:{session}}=await sb.auth.getSession();if(session)headers.Authorization='Bearer '+session.access_token;}
+  const r=await fetch('/api/history'+(qs||''),{method:method||'GET',headers});
+  if(!(r.headers.get('content-type')||'').includes('json')) throw new Error('이 주소에서는 서버(/api)가 꺼져 있어요.');
+  const j=await r.json();if(!r.ok) throw new Error(j.error||'기록을 가져오지 못했어요.');
+  return j;
+}
+const turnsToChat=ts=>ts.flatMap(t=>[{role:'user',content:t.q},{role:'assistant',content:t.a}]);
+async function loadChat(no){
+  if(!histOn()||caseUI.loaded[no]||(caseUI.chat[no]&&caseUI.chat[no].length)) return;
+  caseUI.loaded[no]=true;
+  try{const j=await histApi('?no='+encodeURIComponent(no));
+    if(j.turns&&j.turns.length&&!(caseUI.chat[no]&&caseUI.chat[no].length)){caseUI.chat[no]=turnsToChat(j.turns);if(caseUI.no===no)renderCaseBody();}
+  }catch(e){caseUI.loaded[no]=false;}
+}
+// 장면의 판례 표기에서 교재 쪽을 읽는다("… · 72–74쪽").
+function scenePages(sc){const m=/(\d+)(?:[–-](\d+))?쪽/.exec(sc.cases);return m?{from:+m[1],label:m[0]}:null;}
+// 그 판례가 실린 교재 쪽을 연다. 교재 글자에서 사건번호를 찾고, 없으면 장면에 적힌 첫 쪽으로 간다.
+async function openCaseInBook(no,page,say){
+  const books=ragUI.docs.filter(d=>d.kind==='book');let fallback=null;
+  for(const b of books){
+    if(!ragUI.full[b.id]){say('교재에서 찾는 중이에요…');ragUI.full[b.id]=await ragApi(null,'?id='+encodeURIComponent(b.id));}
+    const d=ragUI.full[b.id];if(!d.pages) continue;
+    const hit=d.pages.find(p=>p.text.replace(/\s/g,'').includes(no));
+    if(hit){openBook(b.id,{page:hit.page});return true;}
+    if(!fallback&&page&&d.pages.some(p=>p.page===page)) fallback=b.id;
+  }
+  if(fallback){openBook(fallback,{page});return true;}
+  return false;
+}
+async function renderHist(){
+  const box=$('histList'),note=t=>{$('histNote').textContent=t;};
+  box.innerHTML='';note('기록을 가져오는 중이에요…');
+  let items;
+  try{items=(await histApi()).items;}catch(e){note('[오류] '+e.message);return;}
+  note(items.length?'':'아직 물어본 판례가 없어요. 판례 번호를 누르고 질문해 보세요.');
+  items.forEach(it=>{
+    const hit=(()=>{for(const u of UNITS)for(const sc of u.scenes)if(sc.id===it.scene)return [u,sc];return sceneOfCase(it.no);})();
+    const el=document.createElement('div');el.className='item';
+    const h=document.createElement('h3');h.textContent=it.no;
+    const where=document.createElement('p');where.className='where';
+    const pg=hit&&scenePages(hit[1]);
+    where.textContent=hit?`${hit[0].title} › ${hit[1].title}`+(pg?' · ':''):'지금은 없는 장면이에요.';
+    if(pg){const c=document.createElement(isDev?'button':'span');c.className='lv';c.textContent='교재 '+pg.label;
+      if(isDev){c.type='button';c.title='자료 읽기에서 이 판례가 실린 쪽 열기';
+        c.onclick=async()=>{try{if(await openCaseInBook(it.no,pg.from,note))$('histClose').click();else note('올린 교재에서 이 쪽을 찾지 못했어요.');}catch(e){note('[오류] '+e.message);}};}
+      where.appendChild(c);}
+    const meta=document.createElement('p');meta.className='meta';
+    meta.textContent=`질문 ${it.n}개 · ${new Date(it.last).toLocaleDateString('ko-KR',{month:'long',day:'numeric'})} · 마지막 질문: ${it.q}`;
+    const acts=document.createElement('div');acts.className='acts';
+    const go=document.createElement('button');go.className='lv';go.type='button';go.textContent='이 판례로 가서 이어 묻기';go.disabled=!hit;
+    go.onclick=()=>{state.unit=hit[0].id;state.scene[hit[0].id]=hit[1].id;const l=state.layout;l.off=l.off.filter(k=>k!=='case');save();applyLayout();renderAll();
+      pickCase(it.no);$('histClose').click();document.querySelector('[data-panel="case"]').scrollIntoView({block:'start'});};
+    const del=document.createElement('button');del.className='lv';del.type='button';del.textContent='지우기';
+    del.onclick=async()=>{if(!del.dataset.sure){del.dataset.sure='1';del.textContent='한 번 더 누르면 지워요';return;}
+      try{await histApi('?no='+encodeURIComponent(it.no),'DELETE');delete caseUI.chat[it.no];caseUI.loaded[it.no]=false;if(caseUI.no===it.no)renderCaseBody();el.remove();}catch(e){note('[오류] '+e.message);}};
+    acts.append(go,del);
+    const dt=document.createElement('details'),sm=document.createElement('summary');sm.textContent='물어본 것과 답 펼치기';
+    const chat=document.createElement('div');chat.className='chat';dt.append(sm,chat);
+    dt.addEventListener('toggle',async()=>{if(!dt.open||chat.childElementCount)return;
+      try{const j=await histApi('?no='+encodeURIComponent(it.no));
+        turnsToChat(j.turns).forEach(m=>{const e=document.createElement('div');e.className=m.role==='user'?'q':'a';if(m.role==='user')e.textContent=m.content;else caseAnswer(e,m.content);chat.appendChild(e);});
+      }catch(e){chat.textContent='[오류] '+e.message;}});
+    el.append(h,where,meta,acts,dt);box.appendChild(el);
+  });
+}
+$('histBtn').onclick=()=>{const d=$('hist');if(d.showModal)d.showModal();else d.setAttribute('open','');renderHist();};
+$('histClose').onclick=()=>{const d=$('hist');if(d.close)d.close();else d.removeAttribute('open');};
 async function pickCase(no){
   caseUI.no=no;caseUI.drawn=null;renderCase();
+  loadChat(no);
   if(caseUI.data[no]&&!caseUI.data[no].error) return;
   delete caseUI.data[no];renderCaseBody();
   let d;
@@ -5546,6 +5639,7 @@ async function deleteAccount(){
   try{
     const {data}=await sb.storage.from(BUCKET).list(user.id,{limit:1000});
     if(data&&data.length){const {error}=await sb.storage.from(BUCKET).remove(data.map(f=>`${user.id}/${f.name}`));if(error)throw error;}
+    await histApi('','DELETE').catch(()=>{});   // 질문 기록도 지운다
     const {error}=await sb.rpc('delete_my_account');if(error)throw error;
     await sb.auth.signOut();renderAcct('계정을 지웠어요.');
   }catch(e){renderAcct('지우지 못했어요. 잠시 뒤 다시 해 주세요.');}
@@ -5555,6 +5649,8 @@ async function onUser(){
   privState='none';renderAcct();
   if(user){await loadCloud();renderAcct();await offerMigrate();}
   else await loadLocal();
+  caseUI.chat={};caseUI.loaded={};caseUI.drawn=null;$('histBtn').hidden=!histOn();   // 계정이 바뀌면 남의 대화가 남지 않게 비운다
+  renderCase();if(caseUI.no)loadChat(caseUI.no);
   ragCheck();
 }
 
@@ -5562,7 +5658,7 @@ function loadScript(src){return new Promise((res,rej)=>{const e=document.createE
 
 (async()=>{
   cast=SEED.map(p=>({...p}));renderAll();
-  if(!CFG){await loadLocal();ragCheck();return;}
+  if(!CFG){await loadLocal();$('histBtn').hidden=false;ragCheck();return;}
   try{await loadScript('vendor/supabase-2.117.2.js');}catch(e){await loadLocal();return;}
   sb=window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseAnonKey);
   const {data:{session}}=await sb.auth.getSession();
