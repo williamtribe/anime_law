@@ -5075,7 +5075,7 @@ function renderCaseBody(){
   if(CFG&&!user){note('로그인하면 이 판결문에 대해 질문할 수 있어요. 답은 Claude가 판결문을 읽고 만들어요.');return;}
   CASE_QUICK.forEach(q=>{const b=document.createElement('button');b.className='lv';b.textContent=q;b.disabled=caseUI.busy;b.onclick=()=>askCase(q);$('caseQuick').appendChild(b);});
   $('caseForm').hidden=false;$('caseSend').disabled=caseUI.busy;
-  note('답은 Claude가 위 판결문을 읽고 만들어요. 틀릴 수 있으니 중요한 내용은 전문에서 확인하세요.');
+  note('답은 Claude가 위 판결문과 강의·교재 자료를 참고해 만들어요. 틀릴 수 있으니 중요한 내용은 전문에서 확인하세요.');
 }
 async function pickCase(no){
   caseUI.no=no;caseUI.drawn=null;renderCase();
@@ -5225,8 +5225,14 @@ function ragAdd(){
     ragUI.docs.push(j.doc);ragUI.full[j.doc.id]={id:j.doc.id,kind,title,text:doc.text,pages:doc.pages};
     if(doc.pages){   // 쪽이 있는 자료는 원본 PDF도 올려 '자료 읽기'에서 그대로 본다
       const n=Math.ceil(file.size/PDF_PART);
-      for(let i=0;i<n;i++){say(`PDF 원본을 올리는 중이에요… ${i+1}/${n}`);await ragBin(`?pdf=${j.doc.id}&part=${i}`,file.slice(i*PDF_PART,(i+1)*PDF_PART));}
-      await ragApi({op:'pdf',id:j.doc.id,parts:n,size:file.size});
+      try{
+        for(let i=0;i<n;i++){say(`PDF 원본을 올리는 중이에요… ${i+1}/${n}`);await ragBin(`?pdf=${j.doc.id}&part=${i}`,file.slice(i*PDF_PART,(i+1)*PDF_PART));}
+        await ragApi({op:'pdf',id:j.doc.id,parts:n,size:file.size});
+      }catch(e){   // 원본이 다 못 올라가면 반쪽짜리 자료를 남기지 않는다
+        ragUI.docs=ragUI.docs.filter(d=>d.id!==j.doc.id);delete ragUI.full[j.doc.id];
+        try{await ragApi({op:'del',id:j.doc.id});}catch(e2){}
+        throw e;
+      }
       j.doc.pdf=n;ragUI.full[j.doc.id].pdf={parts:n,size:file.size};
     }
     $('ragForm').reset();
