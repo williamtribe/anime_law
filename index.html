@@ -183,6 +183,14 @@ main.wide{max-width:1480px}
 /* 개관 */
 dialog.intro{max-width:680px;width:calc(100% - 32px);border:1px solid var(--line);border-radius:16px;padding:0;background:var(--card);color:var(--ink)}
 dialog.intro::backdrop{background:rgba(0,0,0,.45)}
+.ragform{display:grid;gap:10px;margin-top:6px}
+.ragform label{display:grid;gap:4px;font-size:14px}
+.ragform label[hidden]{display:none}
+.ragform input,.ragform select{font:inherit;min-width:0}
+.raglist h3{margin-top:12px}
+.raglist .row{display:flex;gap:8px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding:6px 0;font-size:14px}
+.raglist .row small{color:var(--muted)}
+.raglist .lv{flex:none}
 .intro .in{padding:22px 22px 18px;max-height:calc(100vh - 80px);overflow:auto}
 .intro h2{font-size:22px;margin:0 0 6px}
 .intro h3{font:700 17px/1.4 "Gowun Batang",serif;margin:18px 0 6px}
@@ -210,7 +218,7 @@ dialog.intro::backdrop{background:rgba(0,0,0,.45)}
   <p class="lead">아는 사람을 A, B, C, D 자리에 앉히고, 사실을 켜고 끄며 결론이 어떻게 바뀌는지 보세요.</p>
   <p class="toshorts"><a href="shorts.html">쇼츠로 외우기 →</a> <span>노트필기로 만든 한 장짜리 카드를 위로 넘기며 외워요.</span></p>
   <div class="acct" id="acct" hidden></div>
-  <div class="toolbar"><button class="btn" id="introBtn">처음이라면 · 개관</button><button class="btn" id="layoutBtn" aria-expanded="false" aria-controls="layout">화면 배치</button></div>
+  <div class="toolbar"><button class="btn" id="introBtn">처음이라면 · 개관</button><button class="btn" id="layoutBtn" aria-expanded="false" aria-controls="layout">화면 배치</button><button class="btn" id="ragBtn" hidden>질문 자료 관리</button></div>
   <div class="layout" id="layout" hidden>
     <strong>열 개수</strong>
     <div class="seg" id="layoutCols" role="group" aria-label="열 개수"></div>
@@ -303,6 +311,27 @@ dialog.intro::backdrop{background:rgba(0,0,0,.45)}
 
   <p class="foot">학습용으로 단순화한 사례예요. 책: 변리사 민법(채권자대위 56–71쪽, 채권자취소 71–109쪽). 쉬운 설명과 강의 요약은 공부 모임과 강의 내용을 바탕으로 다시 쓴 요약이고, 판례 포섭의 [판시]는 판결문 문장이에요. <a href="privacy.html">개인정보 처리방침</a><br>© 2026 판례 캐스팅. 화면·설명·장면 구성을 허락 없이 복제하거나 배포할 수 없어요.</p>
 </main>
+
+<dialog class="intro" id="rag" aria-labelledby="ragTitle">
+  <div class="in">
+    <h2 id="ragTitle">질문 자료 관리</h2>
+    <p class="note">개발용 계정에만 보이는 화면이에요. 올린 자료는 서버에만 저장되고, 판례 질문에 답할 때 Claude가 참고해요. 방문자에게는 보이지 않아요.</p>
+    <div class="raglist" id="ragList"></div>
+    <h3>자료 추가</h3>
+    <form class="ragform" id="ragForm">
+      <label>종류 <select id="ragKind"></select></label>
+      <label>제목 <input type="text" id="ragName" maxlength="60" placeholder="예: 9월 30일 채권양도" required></label>
+      <label id="ragPageRow" hidden>PDF 첫 장의 교재 쪽 번호 <input type="number" id="ragPage" min="1" max="2000" value="1"></label>
+      <label>파일(.md · .txt · 글자가 있는 .pdf) <input type="file" id="ragFile" accept=".md,.txt,.pdf,text/plain,text/markdown,application/pdf" required></label>
+      <button class="btn solid" id="ragAdd">올리기</button>
+    </form>
+    <p class="note" id="ragNote" aria-live="polite"></p>
+    <div class="end">
+      <button class="btn" id="ragBuild" type="button">장면에 다시 엮기</button>
+      <button class="btn solid" id="ragClose" type="button">닫기</button>
+    </div>
+  </div>
+</dialog>
 
 <dialog class="intro" id="intro" aria-labelledby="introTitle">
   <div class="in">
@@ -4336,6 +4365,57 @@ assign:'채무자({B})는 제3채무자({C})에게 채권의 양도를 구할 �
 }
 ];
 
+/* ---------- 질문용 학습 자료 엮기 ---------- */
+// 올린 자료(스터디 녹취·강의 녹취·교재)에서 장면의 설명과 글자가 많이 겹치는 부분을 골라 장면별 묶음을 만든다.
+// 화면의 "질문 자료 관리"와 tools/build_ask_sources.mjs가 같은 함수를 쓰니, 아래 "상태" 주석보다 위에 둔다.
+const CASE_RE=/\d{2,4}(?:다카|다|마|스|므|두|누|도|그|라|카)\d{1,7}/g;
+const RAG_KINDS=[['study','스터디 녹취'],['lecture','강의 녹취'],['book','교재']];
+const RAG={chunk:1600,step:1300,top:5,pages:3};
+function ragGrams(s){const t=s.replace(/[^가-힣]/g,''),g=new Set();for(let i=0;i<t.length-1;i++)g.add(t.slice(i,i+2));return g;}
+// 자료 하나를 고를 단위로 나눈다. 쪽이 있는 교재는 쪽마다, 나머지는 겹치게 자른 토막마다.
+function ragParts(doc){
+  if(doc.pages) return doc.pages.map((p,i)=>({doc:doc.id,at:i,label:`교재 ${p.page}쪽`,text:p.text}));
+  const s=(doc.text||'').replace(/\s+/g,' '),out=[];
+  for(let i=0;i<s.length;i+=RAG.step) out.push({doc:doc.id,at:i,label:doc.kind==='book'?'교재 발췌':'발췌',text:s.slice(i,i+RAG.chunk)});
+  return out;
+}
+// 흔한 글자 쌍은 덜, 드문 글자 쌍은 더 쳐 준다.
+function ragRanker(items){
+  const gs=items.map(it=>ragGrams(it.text)),df=new Map();
+  for(const g of gs) for(const k of g) df.set(k,(df.get(k)||0)+1);
+  return (query,bonus)=>{const q=ragGrams(query);
+    return items.map((it,i)=>{let n=0;for(const k of q)if(gs[i].has(k))n+=Math.log(1+items.length/df.get(k));return {it,n:n+(bonus?bonus(it):0)};}).sort((a,b)=>b.n-a.n);};
+}
+// 사실 조합마다 설명이 달라지니 모든 조합의 글을 모은다.
+function ragSceneText(sc){
+  const v=(x,f)=>typeof x==='function'?x(f):x,t={s:new Set(),j:new Set(),p:new Set(),etc:new Set()};
+  const all=sc.facts.reduce((r,ft)=>r.flatMap(c=>(ft.radio?ft.radio.map(o=>o.v):[true,false]).map(x=>({...c,[ft.k]:x}))),[{}]);
+  for(const f of all){
+    for(const k of ['s','j','p']){const x=sc.ex&&v(sc.ex[k],f);if(x)t[k].add(x);}
+    const jd=sc.judge(f);t.etc.add(jd.head+' '+jd.body);
+    for(const e of sc.edges(f)) if(e.label) t.etc.add(e.label);
+  }
+  for(const ft of sc.facts) for(const o of ft.radio||[ft]) t.etc.add(o.label||'');
+  const join=k=>[...t[k]].join('\n').replace(/\{[A-Z]\}/g,'');
+  return {s:join('s'),j:join('j'),p:join('p'),etc:join('etc')};
+}
+// docs: [{id,kind,title,text?|pages?}] → {scenes:{장면id:묶음 글}, hash:장면 글이 바뀌면 달라지는 값}
+function ragBundles(docs){
+  const pool={},order=new Map(docs.map((d,i)=>[d.id,i]));
+  RAG_KINDS.forEach(([k])=>{const items=docs.filter(d=>d.kind===k).flatMap(ragParts);pool[k]=items.length?ragRanker(items):null;});
+  const pick=(ranked,n)=>ranked.slice(0,n).map(r=>r.it).sort((a,b)=>order.get(a.doc)-order.get(b.doc)||a.at-b.at).map(p=>`[${p.label}]\n${p.text}`).join('\n');
+  const scenes={};let h=0x811c9dc5;
+  for(const u of UNITS) for(const sc of u.scenes){
+    const t=ragSceneText(sc),head=`${u.title} ${sc.title} ${sc.cases}`,nos=sc.cases.match(CASE_RE)||[],sec=[];
+    const sig=sc.id+head+t.s+t.j+t.p+t.etc;for(let i=0;i<sig.length;i++){h^=sig.charCodeAt(i);h=Math.imul(h,0x01000193)>>>0;}
+    if(pool.book) sec.push(`<교재 범위="${u.title} > ${sc.title}">\n${pick(pool.book(`${head}\n${t.p}\n${t.j}\n${t.etc}`,it=>{const x=it.text.replace(/\s/g,'');return 40*nos.filter(no=>x.includes(no)).length;}),RAG.pages)}\n</교재>`);
+    if(pool.lecture) sec.push(`<강의녹취 주의="음성 인식이라 오자가 많아요">\n${pick(pool.lecture(`${head}\n${t.j||t.p}\n${t.etc}`),RAG.top)}\n</강의녹취>`);
+    if(pool.study) sec.push(`<스터디녹취 주의="음성 인식이라 오자가 많고 말투가 거칠어요">\n${pick(pool.study(`${head}\n${t.s||t.j}\n${t.etc}`),RAG.top)}\n</스터디녹취>`);
+    scenes[sc.id]=sec.join('\n\n');
+  }
+  return {scenes,hash:h.toString(16).padStart(8,'0')};
+}
+
 /* ---------- 상태 ---------- */
 const $=id=>document.getElementById(id);
 const NS='http://www.w3.org/2000/svg';
@@ -4928,7 +5008,6 @@ try{if(!localStorage.getItem('cc-intro-seen'))openIntro();}catch(e){}
 
 /* ---------- 판례 원문·질문: 법제처 판결문(/api/case)과 Claude 답변(/api/ask) ---------- */
 // 서버 함수는 Cloudflare Pages에서만 돈다(functions/). start.sh로 연 화면에서는 안내만 보인다.
-const CASE_RE=/\d{2,4}(?:다카|다|마|스|므|두|누|도|그|라|카)\d{1,7}/g;
 const CASE_QUICK=['사실관계를 정리해 줘','원고는 무엇을 청구했어?','원심과 대법원은 어떻게 판단했어?'];
 const caseUI={scene:null,no:null,drawn:null,data:{},chat:{},busy:false};
 function caseNosOf(sc){return [...new Set(sc.cases.match(CASE_RE)||[])];}
@@ -5014,6 +5093,108 @@ async function askCase(q){
   if(caseUI.no===no){renderCaseBody();if(failed)$('caseNote').textContent=ans.content.slice(4).trim();}
 }
 $('caseForm').addEventListener('submit',e=>{e.preventDefault();const q=$('caseQ').value;$('caseQ').value='';askCase(q);});
+
+/* ---------- 질문 자료 관리(개발용 계정만): /api/sources ---------- */
+// 자료는 서버(KV)에만 있다. 여기서 올리고, 장면별 묶음(ragBundles)을 이 브라우저에서 만들어 다시 서버에 올린다.
+const PDFJS='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/';
+const ragUI={admin:false,docs:[],meta:null,full:{},busy:false,msg:''};
+async function ragApi(body,qs){
+  const headers={'Content-Type':'application/json'};
+  if(sb){const {data:{session}}=await sb.auth.getSession();if(session)headers.Authorization='Bearer '+session.access_token;}
+  const r=await fetch('/api/sources'+(qs||''),body?{method:'POST',headers,body:JSON.stringify(body)}:{headers});
+  if(!(r.headers.get('content-type')||'').includes('json')) throw new Error('이 주소에서는 서버(/api)가 꺼져 있어요.');
+  const j=await r.json();
+  if(!r.ok) throw new Error(j.error||'서버가 요청을 받지 못했어요.');
+  return j;
+}
+async function ragCheck(){
+  ragUI.admin=false;
+  if(!CFG||user){try{const j=await ragApi();ragUI.admin=!!j.admin;ragUI.docs=j.docs||[];ragUI.meta=j.meta||null;}catch(e){}}
+  $('ragBtn').hidden=!ragUI.admin;
+}
+function ragStale(){
+  const m=ragUI.meta,ids=ragUI.docs.map(d=>d.id).sort().join(',');
+  return !m||m.docs.slice().sort().join(',')!==ids||m.hash!==ragBundles([]).hash;
+}
+function renderRag(){
+  const box=$('ragList');box.innerHTML='';
+  RAG_KINDS.forEach(([k,label])=>{
+    const h=document.createElement('h3');h.textContent=label;box.appendChild(h);
+    const ds=ragUI.docs.filter(d=>d.kind===k);
+    if(!ds.length){const p=document.createElement('p');p.className='note';p.textContent='아직 없어요.';box.appendChild(p);}
+    ds.forEach(d=>{
+      const row=document.createElement('div');row.className='row';
+      const t=document.createElement('span');t.textContent=d.title+' ';
+      const sm=document.createElement('small');sm.textContent=`${(d.chars||0).toLocaleString()}자${d.pages?` · ${d.pages}쪽`:''} · ${(d.added||'').slice(0,10)}`;t.appendChild(sm);
+      const b=document.createElement('button');b.className='lv';b.type='button';b.textContent='지우기';b.disabled=ragUI.busy;
+      b.onclick=()=>{if(b.dataset.sure)ragDel(d.id);else{b.dataset.sure='1';b.textContent='한 번 더 누르면 지워요';}};
+      row.append(t,b);box.appendChild(row);});
+  });
+  if(!$('ragKind').options.length) RAG_KINDS.forEach(([k,label])=>$('ragKind').add(new Option(label,k)));
+  $('ragPageRow').hidden=$('ragKind').value!=='book';
+  $('ragAdd').disabled=$('ragBuild').disabled=ragUI.busy;
+  const m=ragUI.meta;
+  $('ragNote').textContent=ragUI.msg||(!ragUI.docs.length?'자료를 올리면 장면마다 관련 부분을 골라 질문에 붙여요.'
+    :ragStale()?'자료나 장면이 바뀌었어요. "장면에 다시 엮기"를 눌러야 답에 반영돼요.'
+    :`장면 ${m.scenes}개에 엮여 있어요(${m.built.slice(0,10)}).`);
+}
+async function ragRun(fn){
+  if(ragUI.busy) return;
+  ragUI.busy=true;ragUI.msg='';renderRag();
+  try{await fn(t=>{ragUI.msg=t;$('ragNote').textContent=t;});ragUI.msg='';}
+  catch(e){ragUI.msg='[오류] '+(e.message||'하지 못했어요.');}
+  ragUI.busy=false;renderRag();
+}
+async function ragPdf(file,first,say){
+  if(!window.pdfjsLib){await loadScript(PDFJS+'build/pdf.min.js');window.pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS+'build/pdf.worker.min.js';}
+  const pdf=await window.pdfjsLib.getDocument({data:await file.arrayBuffer(),cMapUrl:PDFJS+'cmaps/',cMapPacked:true}).promise,pages=[];
+  for(let i=1;i<=pdf.numPages;i++){
+    say(`PDF에서 글자를 읽는 중이에요… ${i}/${pdf.numPages}`);
+    const c=await (await pdf.getPage(i)).getTextContent();
+    pages.push({page:first+i-1,text:c.items.map(it=>it.str+(it.hasEOL?'\n':'')).join('').replace(/[ \t]+/g,' ').replace(/\n{3,}/g,'\n\n').trim()});
+  }
+  if(pages.reduce((n,p)=>n+p.text.length,0)<pages.length*50) throw new Error('글자가 없는 스캔 PDF예요. 글자 인식(OCR)을 한 파일을 올려 주세요.');
+  return pages;
+}
+// 모든 자료의 본문을 받아 장면별 묶음을 만들고, 한 번에 12장면씩 올린다.
+async function ragBuildAll(say){
+  for(const d of ragUI.docs) if(!ragUI.full[d.id]){say(`자료를 받는 중이에요… ${d.title}`);ragUI.full[d.id]=await ragApi(null,'?id='+encodeURIComponent(d.id));}
+  const b=ragBundles(ragUI.docs.map(d=>ragUI.full[d.id])),ids=Object.keys(b.scenes);
+  const meta={built:new Date().toISOString(),hash:b.hash,docs:ragUI.docs.map(d=>d.id),scenes:ids.length};
+  for(let i=0;i<ids.length;i+=12){
+    say(`장면에 엮는 중이에요… ${Math.min(i+12,ids.length)}/${ids.length}`);
+    await ragApi({op:'scenes',items:ids.slice(i,i+12).map(id=>({id,text:b.scenes[id]})),meta:i+12>=ids.length?meta:undefined});
+  }
+  ragUI.meta=meta;
+}
+function ragAdd(){
+  const kind=$('ragKind').value,title=$('ragName').value.trim(),file=$('ragFile').files[0];
+  if(!title||!file) return;
+  ragRun(async say=>{
+    const doc={op:'add',kind,title};
+    if(/\.pdf$/i.test(file.name)||file.type==='application/pdf') doc.pages=await ragPdf(file,kind==='book'?(+$('ragPage').value||1):1,say);
+    else doc.text=await file.text();
+    if(doc.pages&&kind!=='book'){doc.text=doc.pages.map(p=>p.text).join('\n');delete doc.pages;}
+    say('올리는 중이에요…');
+    const j=await ragApi(doc);
+    ragUI.docs.push(j.doc);ragUI.full[j.doc.id]={id:j.doc.id,kind,title,text:doc.text,pages:doc.pages};
+    $('ragForm').reset();
+    await ragBuildAll(say);
+  });
+}
+function ragDel(id){
+  ragRun(async say=>{
+    say('지우는 중이에요…');
+    await ragApi({op:'del',id});
+    ragUI.docs=ragUI.docs.filter(d=>d.id!==id);delete ragUI.full[id];
+    await ragBuildAll(say);
+  });
+}
+$('ragBtn').onclick=()=>{ragUI.msg='';renderRag();const d=$('rag');if(d.showModal)d.showModal();else d.setAttribute('open','');};
+$('ragClose').onclick=()=>{const d=$('rag');if(d.close)d.close();else d.removeAttribute('open');};
+$('ragKind').onchange=renderRag;
+$('ragForm').addEventListener('submit',e=>{e.preventDefault();ragAdd();});
+$('ragBuild').onclick=()=>ragRun(ragBuildAll);
 
 /* ---------- 인물 저장: 로그인 전에는 이 기기(IndexedDB), 로그인하면 계정(Supabase) ---------- */
 const TAG_LABEL={villain:'가해자',bank:'은행',build:'건설업체'};
@@ -5159,13 +5340,14 @@ async function onUser(){
   privState='none';renderAcct();
   if(user){await loadCloud();renderAcct();await offerMigrate();}
   else await loadLocal();
+  ragCheck();
 }
 
 function loadScript(src){return new Promise((res,rej)=>{const e=document.createElement('script');e.src=src;e.onload=res;e.onerror=rej;document.head.appendChild(e);});}
 
 (async()=>{
   cast=SEED.map(p=>({...p}));renderAll();
-  if(!CFG){await loadLocal();return;}
+  if(!CFG){await loadLocal();ragCheck();return;}
   try{await loadScript('vendor/supabase-2.117.2.js');}catch(e){await loadLocal();return;}
   sb=window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseAnonKey);
   const {data:{session}}=await sb.auth.getSession();
