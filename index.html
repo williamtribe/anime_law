@@ -4453,7 +4453,7 @@ try{const s=JSON.parse(localStorage.getItem('cc2-state')||'null'); if(s&&s.unit)
 state.pick=state.pick||{};state.hidden=state.hidden||[];
 const PANELS={scene:'사건',ex:'설명',case:'판례 원문·질문',roles:'배역',cast:'인물 보관함',story:'인스타 화면',book:'자료 읽기'};
 const DEF_LAYOUT={cols:2,order:['scene','ex','case','roles','cast','story','book'],off:['story','book']};
-let isDev=false;   // 개발용 계정(/api/sources가 알려 준다). '자료 읽기' 패널은 이 계정에만 보인다.
+let isDev=false;   // 자료를 읽을 수 있는 계정(개발용 계정·허용 이메일, /api/sources가 알려 준다). '자료 읽기' 패널은 이 계정에만 보인다.
 function fixLayout(){const l=state.layout||{};
   const order=(Array.isArray(l.order)?l.order:[]).filter(k=>PANELS[k]);
   const off=(Array.isArray(l.off)?l.off:DEF_LAYOUT.off).filter(k=>PANELS[k]&&k!=='scene');
@@ -5137,10 +5137,10 @@ async function ragApi(body,qs){
   return j;
 }
 async function ragCheck(){
-  ragUI.admin=false;
-  if(!CFG||user){try{const j=await ragApi();ragUI.admin=!!j.admin;ragUI.docs=j.docs||[];ragUI.meta=j.meta||null;}catch(e){}}
-  $('ragBtn').hidden=!ragUI.admin;
-  isDev=ragUI.admin;applyLayout();if(!$('layout').hidden)renderLayout();renderBook();
+  ragUI.admin=false;ragUI.docs=[];let read=false;
+  if(!CFG||user){try{const j=await ragApi();ragUI.admin=!!j.admin;read=!!j.read;ragUI.docs=j.docs||[];ragUI.meta=j.meta||null;}catch(e){}}
+  $('ragBtn').hidden=!ragUI.admin;   // 올리기·고치기·지우기는 개발용 계정만, 읽기는 허용 이메일도
+  isDev=ragUI.admin||read;applyLayout();if(!$('layout').hidden)renderLayout();renderBook();
 }
 function ragStale(){
   const m=ragUI.meta,ids=ragUI.docs.map(d=>d.id).sort().join(',');
@@ -5247,7 +5247,7 @@ $('ragKind').onchange=renderRag;
 $('ragForm').addEventListener('submit',e=>{e.preventDefault();ragAdd();});
 $('ragBuild').onclick=()=>ragRun(ragBuildAll);
 
-/* ---------- 자료 읽기(개발용 계정만): 올린 PDF를 넘겨 보고, 글 자료는 고친다 ---------- */
+/* ---------- 자료 읽기(개발용 계정·허용 이메일): 올린 PDF를 넘겨 본다. 글 자료를 고치는 것은 개발용 계정만 ---------- */
 const bk={doc:null,i:0,pdf:{},tok:0};
 function bookOn(){return isDev&&!state.layout.off.includes('book');}
 function openBook(id){
@@ -5262,7 +5262,7 @@ async function renderBook(){
   if(!docs.some(d=>d.id===bk.doc)){bk.doc=docs.length?docs[0].id:null;bk.i=0;}
   sel.innerHTML='';docs.forEach(d=>sel.add(new Option(`${Object.fromEntries(RAG_KINDS)[d.kind]} · ${d.title}`,d.id,false,d.id===bk.doc)));
   $('bkPages').hidden=$('bkEdit').hidden=true;
-  if(!bk.doc){$('bkNote').textContent='아직 올린 자료가 없어요. 위쪽 "질문 자료 관리"에서 올려 주세요.';return;}
+  if(!bk.doc){$('bkNote').textContent=ragUI.admin?'아직 올린 자료가 없어요. 위쪽 "질문 자료 관리"에서 올려 주세요.':'아직 올린 자료가 없어요.';return;}
   const id=bk.doc,tok=++bk.tok;
   if(!ragUI.full[id]){$('bkNote').textContent='자료를 받는 중이에요…';
     try{ragUI.full[id]=await ragApi(null,'?id='+encodeURIComponent(id));}catch(e){$('bkNote').textContent='[오류] '+e.message;return;}}
@@ -5272,8 +5272,8 @@ async function renderBook(){
   if(!d.pages){   // 글 자료: 고쳐서 저장하면 장면 묶음도 다시 만든다
     $('bkEdit').hidden=false;
     if($('bkArea').dataset.id!==id){$('bkArea').dataset.id=id;$('bkArea').value=d.text||'';}
-    $('bkSave').disabled=ragUI.busy;
-    if(!ragUI.msg)$('bkNote').textContent=`${(d.text||'').length.toLocaleString()}자. 고친 뒤 저장하면 질문에 붙는 묶음도 다시 만들어요.`;
+    $('bkArea').readOnly=!ragUI.admin;$('bkSave').hidden=!ragUI.admin;$('bkSave').disabled=ragUI.busy;
+    if(!ragUI.msg)$('bkNote').textContent=`${(d.text||'').length.toLocaleString()}자.`+(ragUI.admin?' 고친 뒤 저장하면 질문에 붙는 묶음도 다시 만들어요.':' 읽기만 할 수 있어요.');
     return;
   }
   $('bkPages').hidden=false;
@@ -5314,7 +5314,7 @@ async function renderBook(){
 }
 function bookSave(){
   const id=$('bkArea').dataset.id,text=$('bkArea').value;
-  if(!id||!text.trim()) return;
+  if(!ragUI.admin||!id||!text.trim()) return;
   ragRun(async say=>{
     say('저장하는 중이에요…');
     const j=await ragApi({op:'edit',id,text});

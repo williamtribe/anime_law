@@ -1,5 +1,5 @@
-// /api/sources — 질문용 학습 자료 관리. 개발용 계정(server/sources.mjs의 isAdmin)만 쓸 수 있다.
-// GET            → {admin, docs:[{id,kind,title,chars,pages?,added}], meta}   (개발용 계정이 아니면 {admin:false})
+// /api/sources — 질문용 학습 자료. 읽기(GET)는 개발용 계정과 허용 이메일(private_members), 바꾸기(POST)는 개발용 계정만(server/sources.mjs의 accessOf).
+// GET            → {admin, read, docs:[{id,kind,title,chars,pages?,added}], meta}   (권한이 없으면 {admin:false})
 // GET ?id=       → 자료 한 건의 본문
 // POST {op:'add', kind, title, text | pages:[{page,text}]} → {doc}
 // POST {op:'del', id}
@@ -8,7 +8,7 @@
 // GET  ?pdf=<id>&part=<n>                   → 원본 PDF 조각
 // POST {op:'scenes', items:[{id,text}], meta?} → 장면별 묶음 저장(브라우저가 ragBundles로 만든 것)
 import { json } from '../../server/law.mjs';
-import { isAdmin } from '../../server/sources.mjs';
+import { accessOf, isAdmin } from '../../server/sources.mjs';
 
 const KINDS = ['study', 'lecture', 'book'];
 const DOC_ID = /^[a-z0-9-]{1,40}$/, SCENE_ID = /^[A-Za-z0-9_-]{1,32}$/;
@@ -21,7 +21,8 @@ function pdfPart(url) {
 }
 
 export async function onRequestGet({ request, env }) {
-  if (!(await isAdmin(request, env))) return json({ admin: false });
+  const access = await accessOf(request, env);
+  if (!access) return json({ admin: false });
   const kv = env.ASK_SOURCES, url = new URL(request.url), id = url.searchParams.get('id');
   if (url.searchParams.has('pdf')) {
     const p = pdfPart(url);
@@ -43,7 +44,7 @@ export async function onRequestGet({ request, env }) {
     cursor = r.list_complete ? null : r.cursor;
   } while (cursor);
   docs.sort((a, b) => String(a.added).localeCompare(String(b.added)));
-  return json({ admin: true, docs, meta: await kv.get('meta', 'json') });
+  return json({ admin: access === 'admin', read: true, docs, meta: await kv.get('meta', 'json') });
 }
 
 export async function onRequestPost({ request, env }) {
