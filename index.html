@@ -5178,6 +5178,11 @@ async function renderHist(){
   box.innerHTML='';note('기록을 가져오는 중이에요…');
   let items;
   try{items=(await histApi()).items;}catch(e){note('[오류] '+e.message);return;}
+  // 방금 물어본 판례는 서버 목록에 잠깐 늦게 나타나니, 이 화면에 있는 대화로 채워 둔다.
+  Object.keys(caseUI.chat).forEach(no=>{const qs=caseUI.chat[no].filter(m=>m.role==='user'&&m.content),it=items.find(x=>x.no===no);
+    if(!qs.length) return;
+    if(!it){const hit=sceneOfCase(no);items.unshift({no,scene:hit?hit[1].id:'',n:qs.length,last:new Date().toISOString(),q:qs[qs.length-1].content.slice(0,80)});}
+    else if(qs.length>it.n){it.n=qs.length;it.q=qs[qs.length-1].content.slice(0,80);}});
   note(items.length?'':'아직 물어본 판례가 없어요. 판례 번호를 누르고 질문해 보세요.');
   items.forEach(it=>{
     const hit=(()=>{for(const u of UNITS)for(const sc of u.scenes)if(sc.id===it.scene)return [u,sc];return sceneOfCase(it.no);})();
