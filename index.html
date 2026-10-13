@@ -301,7 +301,7 @@ dialog.intro::backdrop{background:rgba(0,0,0,.45)}
     </section>
   </div>
 
-  <p class="foot">학습용으로 단순화한 사례예요. 책: 변리사 민법(채권자대위 56–71쪽, 채권자취소 71–109쪽). 쉬운 설명과 강의 요약은 공부 모임과 강의 내용을 바탕으로 다시 쓴 요약이고, 판례 포섭의 [판시]는 판결문 문장이에요. <a href="privacy.html">개인정보 처리방침</a></p>
+  <p class="foot">학습용으로 단순화한 사례예요. 책: 변리사 민법(채권자대위 56–71쪽, 채권자취소 71–109쪽). 쉬운 설명과 강의 요약은 공부 모임과 강의 내용을 바탕으로 다시 쓴 요약이고, 판례 포섭의 [판시]는 판결문 문장이에요. <a href="privacy.html">개인정보 처리방침</a><br>© 2026 판례 캐스팅. 화면·설명·장면 구성을 허락 없이 복제하거나 배포할 수 없어요.</p>
 </main>
 
 <dialog class="intro" id="intro" aria-labelledby="introTitle">
@@ -4997,7 +4997,7 @@ async function askCase(q){
   try{
     const headers={'Content-Type':'application/json'};
     if(sb){const {data:{session}}=await sb.auth.getSession();if(session)headers.Authorization='Bearer '+session.access_token;}
-    const r=await fetch('/api/ask',{method:'POST',headers,body:JSON.stringify({no,question:q,history,context:caseContext()})});
+    const r=await fetch('/api/ask',{method:'POST',headers,body:JSON.stringify({no,question:q,history,context:caseContext(),scene:curScene().id})});
     if(!r.ok||!r.body){
       let msg='답을 받지 못했어요.';
       try{const j=await r.json();if(j.error)msg=j.error;}catch(e){if(r.status===404||r.status===501)msg='이 주소에서는 판례 서버(/api)가 꺼져 있어요.';}
