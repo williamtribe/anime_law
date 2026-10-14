@@ -122,6 +122,13 @@ main.wide{max-width:1480px}
 }
 @media(min-width:900px) and (max-width:1179px){.grid.c3{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}}
 .grid>section[hidden]{display:none}
+.grid>section.wide{grid-column:1/-1}
+section[data-panel]{position:relative}
+section[data-panel]>h2,section[data-panel]>details>summary{padding-right:118px}
+.pctl{position:absolute;top:12px;right:12px;display:flex;gap:4px;z-index:1}
+.pctl button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:7px;height:28px;min-width:28px;padding:0 7px;font-size:12px;cursor:pointer}
+.pctl button:disabled{opacity:.35;cursor:default}
+.pctl button[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
 .toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}
 .toolbar .btn{height:36px;font-size:14px}
 .layout{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:0 0 14px;background:var(--card)}
@@ -202,8 +209,13 @@ dialog.intro::backdrop{background:rgba(0,0,0,.45)}
 .bk-nav .btn{height:36px;font-size:14px}
 .bk-nav input{width:84px;height:36px;border:1px solid var(--line);border-radius:8px;background:var(--paper);padding:0 8px;font:inherit}
 .bk-nav span{color:var(--muted);font-size:13px}
-#bkCanvas{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:8px;background:#fff}
-#bkCanvas[hidden]{display:none}
+.bk-canvas{overflow:auto;max-height:85vh;border:1px solid var(--line);border-radius:8px;background:#fff}
+.bk-canvas[hidden]{display:none}
+#bkCanvas{display:block;height:auto}
+.bk-zoom{margin:8px 0 0}
+.bk-zoom span{min-width:46px;text-align:center}
+section[data-panel="book"]:fullscreen{overflow:auto;border-radius:0;border:0;padding:16px 20px}
+section[data-panel="book"]:fullscreen .bk-canvas,section[data-panel="book"]:fullscreen .bk-read{max-height:calc(100vh - 190px)}
 .bk-text{white-space:pre-wrap;font-size:14px;line-height:1.7;border:1px solid var(--line);border-radius:8px;padding:12px;margin:0;max-height:70vh;overflow:auto}
 #bkArea[hidden],.bk-read[hidden]{display:none}
 .bk-read{max-height:70vh;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px 12px;margin-top:10px;font-size:14px;line-height:1.7;position:relative}
@@ -318,6 +330,13 @@ dialog.intro::backdrop{background:rgba(0,0,0,.45)}
     <section data-panel="book" aria-labelledby="h-book" hidden>
       <h2 id="h-book">자료 읽기</h2>
       <select id="bkDoc" aria-label="읽을 자료"></select>
+      <div class="bk-nav bk-zoom" role="group" aria-label="보기 크기">
+        <button class="btn" id="bkOut" type="button" aria-label="작게">−</button>
+        <span id="bkZoomVal">100%</span>
+        <button class="btn" id="bkIn" type="button" aria-label="크게">+</button>
+        <button class="btn" id="bkFit" type="button">폭 맞춤</button>
+        <button class="btn" id="bkFull" type="button">전체 화면</button>
+      </div>
       <div id="bkPages" hidden>
         <div class="bk-nav">
           <button class="btn" id="bkPrev" type="button" aria-label="앞 쪽">◀</button>
@@ -325,7 +344,7 @@ dialog.intro::backdrop{background:rgba(0,0,0,.45)}
           <button class="btn" id="bkNext" type="button" aria-label="다음 쪽">▶</button>
         </div>
         <div class="levels" id="bkCases" role="group" aria-label="이 쪽에 나오는 판례"></div>
-        <canvas id="bkCanvas" hidden></canvas>
+        <div class="bk-canvas" id="bkCanvasBox" hidden><canvas id="bkCanvas"></canvas></div>
         <p class="bk-text" id="bkPlain" hidden></p>
       </div>
       <div id="bkEdit" hidden>
@@ -4491,13 +4510,14 @@ let state={unit:'req',scene:{},facts:{},assign:{},pick:{},hidden:[],level:'s'};
 try{const s=JSON.parse(localStorage.getItem('cc2-state')||'null'); if(s&&s.unit) state=Object.assign(state,s);}catch(e){}
 state.pick=state.pick||{};state.hidden=state.hidden||[];
 const PANELS={scene:'사건',ex:'설명',case:'판례 원문·질문',roles:'배역',cast:'인물 보관함',story:'인스타 화면',book:'자료 읽기'};
-const DEF_LAYOUT={cols:2,order:['scene','ex','case','roles','cast','story','book'],off:['story','book']};
+const DEF_LAYOUT={cols:2,order:['scene','ex','case','roles','cast','story','book'],off:['story','book'],wide:[]};
 let isDev=false;   // 자료를 읽을 수 있는 계정(개발용 계정·허용 이메일, /api/sources가 알려 준다). '자료 읽기' 패널은 이 계정에만 보인다.
 function fixLayout(){const l=state.layout||{};
   const order=(Array.isArray(l.order)?l.order:[]).filter(k=>PANELS[k]);
   const off=(Array.isArray(l.off)?l.off:DEF_LAYOUT.off).filter(k=>PANELS[k]&&k!=='scene');
   for(const k of DEF_LAYOUT.order) if(!order.includes(k)){order.push(k);if(DEF_LAYOUT.off.includes(k)&&!off.includes(k))off.push(k);}   // 새 패널은 처음엔 꺼 둔다
-  state.layout={cols:[1,2,3].includes(l.cols)?l.cols:2,order,off};}
+  const wide=(Array.isArray(l.wide)?l.wide:[]).filter(k=>PANELS[k]);   // 넓게: 한 줄을 다 쓰는 패널
+  state.layout={cols:[1,2,3].includes(l.cols)?l.cols:2,order,off,wide};}
 fixLayout();
 function save(){try{localStorage.setItem('cc2-state',JSON.stringify(state));}catch(e){} savePrefs();}
 let cast=[];
@@ -4709,7 +4729,29 @@ function applyLayout(){
   const l=state.layout,grid=document.querySelector('.grid');
   grid.classList.remove('c1','c3');if(l.cols!==2)grid.classList.add('c'+l.cols);
   document.querySelector('main').classList.toggle('wide',l.cols===3);
-  l.order.forEach((k,i)=>{const sec=grid.querySelector(`[data-panel="${k}"]`);sec.style.order=i;sec.hidden=l.off.includes(k)||(k==='book'&&!isDev);});
+  l.order.forEach((k,i)=>{const sec=grid.querySelector(`[data-panel="${k}"]`);sec.style.order=i;sec.hidden=l.off.includes(k)||(k==='book'&&!isDev);sec.classList.toggle('wide',l.wide.includes(k));});
+  panelControls();
+}
+// 패널마다 오른쪽 위에 ◀ ▶(보이는 패널끼리 순서 바꾸기)와 넓게(한 줄 전체)를 둔다. '화면 배치'와 같은 state.layout을 바꾼다.
+function panelControls(){
+  const l=state.layout,vis=l.order.filter(k=>!l.off.includes(k)&&!(k==='book'&&!isDev));
+  document.querySelectorAll('.grid>section[data-panel]').forEach(sec=>{
+    const k=sec.dataset.panel;let box=sec.querySelector(':scope>.pctl');
+    if(!box){box=document.createElement('div');box.className='pctl';
+      const mk=(t,lab,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=t;b.title=lab;b.setAttribute('aria-label',PANELS[k]+' '+lab);b.onclick=fn;box.appendChild(b);return b;};
+      mk('◀','앞으로 옮기기',()=>movePanel(k,-1));mk('▶','뒤로 옮기기',()=>movePanel(k,1));mk('넓게','한 줄 전체로 넓히기',()=>{l.wide=l.wide.includes(k)?l.wide.filter(x=>x!==k):l.wide.concat(k);save();applyLayout();if(k==='book')renderBook();});
+      sec.prepend(box);}
+    const i=vis.indexOf(k),[prev,next,wide]=box.children;
+    prev.disabled=i<=0;next.disabled=i<0||i>=vis.length-1;
+    wide.setAttribute('aria-pressed',String(l.wide.includes(k)));wide.textContent=l.wide.includes(k)?'좁게':'넓게';
+  });
+}
+function movePanel(k,d){
+  const l=state.layout,vis=l.order.filter(x=>!l.off.includes(x)&&!(x==='book'&&!isDev)),j=vis.indexOf(k)+d;
+  if(j<0||j>=vis.length) return;
+  const a=l.order.indexOf(k),b=l.order.indexOf(vis[j]);[l.order[a],l.order[b]]=[l.order[b],l.order[a]];
+  save();applyLayout();if(!$('layout').hidden)renderLayout();
+  document.querySelector(`[data-panel="${k}"]`).scrollIntoView({block:'nearest'});
 }
 function renderLayout(){
   const l=state.layout,seg=$('layoutCols');seg.innerHTML='';
@@ -5414,7 +5456,8 @@ $('ragForm').addEventListener('submit',e=>{e.preventDefault();ragAdd();});
 $('ragBuild').onclick=()=>ragRun(ragBuildAll);
 
 /* ---------- 자료 읽기(개발용 계정·허용 이메일): 올린 PDF를 넘겨 본다. 글 자료를 고치는 것은 개발용 계정만 ---------- */
-const bk={doc:null,i:0,pdf:{},tok:0,want:null,edit:false};   // want: 출처에서 열 때 찾아갈 쪽·시각
+const bk={doc:null,i:0,pdf:{},tok:0,want:null,edit:false,zoom:1};   // zoom: 보기 배율(이 기기에 기억한다)
+try{const z=+localStorage.getItem('cc-bk-zoom');if(z>=.6&&z<=3)bk.zoom=z;}catch(e){}   // want: 출처에서 열 때 찾아갈 쪽·시각
 function bookOn(){return isDev&&!state.layout.off.includes('book');}
 function openBook(id,want){
   bk.doc=id;bk.i=0;bk.want=want||null;
@@ -5436,6 +5479,8 @@ function bookSegments(text){
 function sceneOfCase(no){for(const u of UNITS) for(const sc of u.scenes) if(caseNosOf(sc).includes(no)) return [u,sc];return null;}
 async function renderBook(){
   if(!bookOn()) return;
+  $('bkZoomVal').textContent=Math.round(bk.zoom*100)+'%';$('bkOut').disabled=bk.zoom<=.6;$('bkIn').disabled=bk.zoom>=3;
+  $('bkFull').hidden=!document.fullscreenEnabled;$('bkFull').textContent=document.fullscreenElement?'전체 화면 끝내기':'전체 화면';
   const sel=$('bkDoc'),docs=ragUI.docs;
   if(!docs.some(d=>d.id===bk.doc)){bk.doc=docs.length?docs[0].id:null;bk.i=0;}
   sel.innerHTML='';docs.forEach(d=>sel.add(new Option(`${Object.fromEntries(RAG_KINDS)[d.kind]} · ${d.title}`,d.id,false,d.id===bk.doc)));
@@ -5452,7 +5497,7 @@ async function renderBook(){
     const ta=$('bkArea'),read=$('bkRead');
     if(ta.dataset.id!==id){ta.dataset.id=id;ta.value=d.text||'';bk.edit=false;read.dataset.id='';}
     if(bk.want&&bk.want.time) bk.edit=false;
-    ta.hidden=$('bkSave').hidden=!bk.edit;read.hidden=bk.edit;
+    ta.hidden=$('bkSave').hidden=!bk.edit;read.hidden=bk.edit;read.style.fontSize=ta.style.fontSize=(14*bk.zoom)+'px';
     $('bkMode').hidden=!ragUI.admin;$('bkMode').textContent=bk.edit?'읽기로 돌아가기':'고치기';
     $('bkSave').disabled=ragUI.busy;
     let found='';
@@ -5490,10 +5535,11 @@ async function renderBook(){
       document.querySelector('[data-panel="scene"]').scrollIntoView({behavior:'smooth',block:'nearest'});};
     box.appendChild(b);});
   if(none){const sp=document.createElement('span');sp.className='note';sp.textContent=`장면이 아직 없는 판례 ${none}건`;box.appendChild(sp);}
-  const cv=$('bkCanvas'),plain=$('bkPlain');
-  if(!d.pdf){cv.hidden=true;plain.hidden=false;plain.textContent=pg.text;
+  const cv=$('bkCanvas'),cbox=$('bkCanvasBox'),plain=$('bkPlain');
+  plain.style.fontSize=(14*bk.zoom)+'px';
+  if(!d.pdf){cbox.hidden=true;plain.hidden=false;plain.textContent=pg.text;
     if(!ragUI.msg)$('bkNote').textContent='이 자료는 원본 PDF 없이 글자만 올라가 있어요.';return;}
-  plain.hidden=true;cv.hidden=false;
+  plain.hidden=true;cbox.hidden=false;
   try{
     if(!bk.pdf[id]){
       const bufs=[];
@@ -5502,12 +5548,12 @@ async function renderBook(){
       bk.pdf[id]=await ragPdfOpen(all.buffer);
     }
     if(tok!==bk.tok) return;
-    const page=await bk.pdf[id].getPage(bk.i+1),w=cv.parentElement.clientWidth||600;
+    const page=await bk.pdf[id].getPage(bk.i+1),w=(cbox.clientWidth||600)*bk.zoom;
     const vp=page.getViewport({scale:w*Math.min(window.devicePixelRatio||1,2)/page.getViewport({scale:1}).width});
     const off=document.createElement('canvas');off.width=vp.width;off.height=vp.height;
     await page.render({canvasContext:off.getContext('2d'),viewport:vp}).promise;
     if(tok!==bk.tok) return;
-    cv.width=off.width;cv.height=off.height;cv.getContext('2d').drawImage(off,0,0);
+    cv.width=off.width;cv.height=off.height;cv.style.width=(bk.zoom*100)+'%';cv.getContext('2d').drawImage(off,0,0);
     $('bkNote').textContent=ragUI.msg||'';
   }catch(e){$('bkNote').textContent='[오류] PDF를 보여 주지 못했어요. '+(e.message||'');}
 }
@@ -5527,6 +5573,13 @@ $('bkNext').onclick=()=>{bk.i++;renderBook();};
 $('bkPage').onchange=()=>{const d=ragUI.full[bk.doc],n=+$('bkPage').value;if(!d||!d.pages)return;
   const i=d.pages.findIndex(p=>p.page===n);if(i>=0)bk.i=i;renderBook();};
 $('bkSave').onclick=bookSave;
+function bookZoom(z){bk.zoom=Math.round(Math.min(3,Math.max(.6,z))*10)/10;try{localStorage.setItem('cc-bk-zoom',String(bk.zoom));}catch(e){}renderBook();}
+$('bkOut').onclick=()=>bookZoom(bk.zoom-.2);
+$('bkIn').onclick=()=>bookZoom(bk.zoom+.2);
+$('bkFit').onclick=()=>bookZoom(1);
+$('bkFull').onclick=()=>{const sec=document.querySelector('[data-panel="book"]');
+  if(document.fullscreenElement)document.exitFullscreen();else if(sec.requestFullscreen)sec.requestFullscreen();};
+document.addEventListener('fullscreenchange',()=>{if(bookOn())renderBook();});   // 폭이 바뀌니 다시 그린다
 $('bkMode').onclick=()=>{bk.edit=!bk.edit;renderBook();};
 
 /* ---------- 인물 저장: 로그인 전에는 이 기기(IndexedDB), 로그인하면 계정(Supabase) ---------- */
