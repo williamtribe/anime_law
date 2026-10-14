@@ -209,16 +209,31 @@ dialog.intro::backdrop{background:rgba(0,0,0,.45)}
 .bk-nav .btn{height:36px;font-size:14px}
 .bk-nav input{width:84px;height:36px;border:1px solid var(--line);border-radius:8px;background:var(--paper);padding:0 8px;font:inherit}
 .bk-nav span{color:var(--muted);font-size:13px}
-.bk-canvas{overflow:auto;max-height:85vh;border:1px solid var(--line);border-radius:8px;background:#fff}
+.bk-canvas{overflow:auto;height:75vh;min-height:200px;resize:vertical;border:1px solid var(--line);border-radius:8px;background:#fff}
 .bk-canvas[hidden]{display:none}
 #bkCanvas{display:block;height:auto}
 .bk-zoom{margin:8px 0 0}
 .bk-zoom span{min-width:46px;text-align:center}
 section[data-panel="book"]:fullscreen{overflow:auto;border-radius:0;border:0;padding:16px 20px}
-section[data-panel="book"]:fullscreen .bk-canvas,section[data-panel="book"]:fullscreen .bk-read{max-height:calc(100vh - 190px)}
+section[data-panel="book"]:fullscreen .bk-canvas,section[data-panel="book"]:fullscreen .bk-read{height:calc(100vh - 200px);resize:none}
+/* 옆에 펴기: 책을 화면 왼쪽에 붙이고, 오른쪽 가장자리를 끌어 폭을 정한다. 나머지 패널은 오른쪽에서 그대로 쓴다. */
+body.bk-docked main{margin-left:var(--bkw,46vw);max-width:none}
+body.bk-docked section[data-panel="book"]{position:fixed;left:0;top:0;bottom:0;width:var(--bkw,46vw);z-index:20;border-radius:0;border-width:0 1px 0 0;overflow:auto;padding:14px 18px}
+body.bk-docked section[data-panel="book"] .pctl{display:none}
+body.bk-docked section[data-panel="book"]>h2{padding-right:0}
+body.bk-docked .bk-canvas,body.bk-docked .bk-read{height:calc(100vh - 210px);resize:none}
+.bk-grip{display:none}
+body.bk-docked .bk-grip{display:block;position:fixed;top:0;bottom:0;left:calc(var(--bkw,46vw) - 6px);width:12px;cursor:col-resize;z-index:21;touch-action:none}
+body.bk-docked .bk-grip::after{content:"";position:absolute;top:50%;left:4px;width:4px;height:56px;margin-top:-28px;border-radius:2px;background:var(--line)}
+body.bk-docked .bk-grip:hover::after,body.bk-docked .bk-grip.on::after{background:var(--ink)}
+body.bk-dragging{cursor:col-resize;user-select:none}
+/* 책 옆에 남은 폭에 맞춰 단 수를 줄인다(화면 폭이 아니라 남은 폭 기준) */
+body.bk-docked main{container-type:inline-size}
+@container (max-width:899px){.grid,.grid.c3{grid-template-columns:minmax(0,1fr)}}
+@container (min-width:900px) and (max-width:1299px){.grid.c3{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}}
 .bk-text{white-space:pre-wrap;font-size:14px;line-height:1.7;border:1px solid var(--line);border-radius:8px;padding:12px;margin:0;max-height:70vh;overflow:auto}
 #bkArea[hidden],.bk-read[hidden]{display:none}
-.bk-read{max-height:70vh;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px 12px;margin-top:10px;font-size:14px;line-height:1.7;position:relative}
+.bk-read{height:70vh;min-height:160px;resize:vertical;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px 12px;margin-top:10px;font-size:14px;line-height:1.7;position:relative}
 .bk-read p{margin:8px 0;padding:4px 8px;border-radius:6px;white-space:pre-wrap}
 .bk-read p b{color:var(--who);font-weight:700;font-variant-numeric:tabular-nums}
 .bk-read p.hit{background:var(--note-bg);outline:2px solid var(--ink)}
@@ -335,6 +350,7 @@ section[data-panel="book"]:fullscreen .bk-canvas,section[data-panel="book"]:full
         <span id="bkZoomVal">100%</span>
         <button class="btn" id="bkIn" type="button" aria-label="크게">+</button>
         <button class="btn" id="bkFit" type="button">폭 맞춤</button>
+        <button class="btn" id="bkDock" type="button">옆에 펴기</button>
         <button class="btn" id="bkFull" type="button">전체 화면</button>
       </div>
       <div id="bkPages" hidden>
@@ -353,6 +369,7 @@ section[data-panel="book"]:fullscreen .bk-canvas,section[data-panel="book"]:full
         <div class="bk-nav"><button class="btn" id="bkMode" type="button" hidden>고치기</button><button class="btn solid" id="bkSave" type="button" hidden>저장하고 다시 엮기</button></div>
       </div>
       <p class="note" id="bkNote" aria-live="polite"></p>
+      <div class="bk-grip" id="bkGrip" role="separator" aria-orientation="vertical" aria-label="책 폭 조절" tabindex="0"></div>
     </section>
     <section data-panel="story" aria-labelledby="h-story">
       <h2 id="h-story">인스타 화면</h2>
@@ -4511,6 +4528,7 @@ try{const s=JSON.parse(localStorage.getItem('cc2-state')||'null'); if(s&&s.unit)
 state.pick=state.pick||{};state.hidden=state.hidden||[];
 const PANELS={scene:'사건',ex:'설명',case:'판례 원문·질문',roles:'배역',cast:'인물 보관함',story:'인스타 화면',book:'자료 읽기'};
 const DEF_LAYOUT={cols:2,order:['scene','ex','case','roles','cast','story','book'],off:['story','book'],wide:[]};
+let bkDock=false;try{bkDock=localStorage.getItem('cc-bk-dock')==='1';const w=+localStorage.getItem('cc-bk-w');if(w>=280)document.documentElement.style.setProperty('--bkw',w+'px');}catch(e){}   // 옆에 펴기와 그 폭(이 기기에 기억)
 let isDev=false;   // 자료를 읽을 수 있는 계정(개발용 계정·허용 이메일, /api/sources가 알려 준다). '자료 읽기' 패널은 이 계정에만 보인다.
 function fixLayout(){const l=state.layout||{};
   const order=(Array.isArray(l.order)?l.order:[]).filter(k=>PANELS[k]);
@@ -4731,6 +4749,7 @@ function applyLayout(){
   document.querySelector('main').classList.toggle('wide',l.cols===3);
   l.order.forEach((k,i)=>{const sec=grid.querySelector(`[data-panel="${k}"]`);sec.style.order=i;sec.hidden=l.off.includes(k)||(k==='book'&&!isDev);sec.classList.toggle('wide',l.wide.includes(k));});
   panelControls();
+  document.body.classList.toggle('bk-docked',bkDock&&isDev&&!l.off.includes('book')&&innerWidth>=900);
 }
 // 패널마다 오른쪽 위에 ◀ ▶(보이는 패널끼리 순서 바꾸기)와 넓게(한 줄 전체)를 둔다. '화면 배치'와 같은 state.layout을 바꾼다.
 function panelControls(){
@@ -5480,7 +5499,8 @@ function sceneOfCase(no){for(const u of UNITS) for(const sc of u.scenes) if(case
 async function renderBook(){
   if(!bookOn()) return;
   $('bkZoomVal').textContent=Math.round(bk.zoom*100)+'%';$('bkOut').disabled=bk.zoom<=.6;$('bkIn').disabled=bk.zoom>=3;
-  $('bkFull').hidden=!document.fullscreenEnabled;$('bkFull').textContent=document.fullscreenElement?'전체 화면 끝내기':'전체 화면';
+  $('bkFull').hidden=!document.fullscreenEnabled;
+  $('bkDock').hidden=innerWidth<900;$('bkDock').textContent=bkDock?'제자리로':'옆에 펴기';$('bkFull').textContent=document.fullscreenElement?'전체 화면 끝내기':'전체 화면';
   const sel=$('bkDoc'),docs=ragUI.docs;
   if(!docs.some(d=>d.id===bk.doc)){bk.doc=docs.length?docs[0].id:null;bk.i=0;}
   sel.innerHTML='';docs.forEach(d=>sel.add(new Option(`${Object.fromEntries(RAG_KINDS)[d.kind]} · ${d.title}`,d.id,false,d.id===bk.doc)));
@@ -5579,7 +5599,20 @@ $('bkIn').onclick=()=>bookZoom(bk.zoom+.2);
 $('bkFit').onclick=()=>bookZoom(1);
 $('bkFull').onclick=()=>{const sec=document.querySelector('[data-panel="book"]');
   if(document.fullscreenElement)document.exitFullscreen();else if(sec.requestFullscreen)sec.requestFullscreen();};
-document.addEventListener('fullscreenchange',()=>{if(bookOn())renderBook();});   // 폭이 바뀌니 다시 그린다
+document.addEventListener('fullscreenchange',()=>{if(bookOn())renderBook();});
+$('bkDock').onclick=()=>{bkDock=!bkDock;try{localStorage.setItem('cc-bk-dock',bkDock?'1':'0');}catch(e){}applyLayout();renderBook();
+  if(!bkDock)document.querySelector('[data-panel="book"]').scrollIntoView({block:'start'});};
+// 가장자리를 끌면 폭이 바뀌고, 놓으면 PDF를 그 폭에 맞춰 다시 그린다. 화살표 키로도 조절한다.
+(()=>{const g=$('bkGrip'),root=document.documentElement;let drag=false;
+  const setW=x=>{const w=Math.round(Math.min(innerWidth-360,Math.max(280,x)));root.style.setProperty('--bkw',w+'px');return w;};
+  const done=()=>{const w=parseInt(getComputedStyle(root).getPropertyValue('--bkw'))||0;try{if(w)localStorage.setItem('cc-bk-w',String(w));}catch(e){}renderBook();};
+  g.addEventListener('pointerdown',e=>{drag=true;g.setPointerCapture(e.pointerId);g.classList.add('on');document.body.classList.add('bk-dragging');});
+  g.addEventListener('pointermove',e=>{if(drag)setW(e.clientX);});
+  g.addEventListener('pointerup',()=>{if(!drag)return;drag=false;g.classList.remove('on');document.body.classList.remove('bk-dragging');done();});
+  g.addEventListener('keydown',e=>{if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;e.preventDefault();
+    setW((parseInt(getComputedStyle(root).getPropertyValue('--bkw'))||innerWidth*.46)+(e.key==='ArrowRight'?40:-40));done();});
+  let t=null;addEventListener('resize',()=>{clearTimeout(t);t=setTimeout(()=>{applyLayout();if(bookOn())renderBook();},250);});
+})();   // 폭이 바뀌니 다시 그린다
 $('bkMode').onclick=()=>{bk.edit=!bk.edit;renderBook();};
 
 /* ---------- 인물 저장: 로그인 전에는 이 기기(IndexedDB), 로그인하면 계정(Supabase) ---------- */
