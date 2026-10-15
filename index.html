@@ -86,6 +86,18 @@ svg.graph{width:100%;max-width:560px;display:block;margin:0 auto}
 .chat .a{border:1px solid var(--line)}
 .caseform{display:flex;gap:8px;margin-top:8px}
 .caseform input{flex:1;min-width:0}
+.findlist{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;max-height:300px;overflow:auto;margin-bottom:8px}
+.findlist:empty{display:none}
+.findlist button{display:block;width:100%;min-width:0;border:1px solid var(--line);background:var(--paper);border-radius:10px;padding:7px 10px;cursor:pointer;text-align:left;line-height:1.4;color:inherit;font:inherit;font-size:14px}
+.findlist button[aria-pressed="true"]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.findlist small{display:block;color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.casebox .law{white-space:pre-wrap;margin:6px 0 0;font-size:14px}
+.casebox .law b{font-weight:600}
+.minelist:empty{display:none}
+.minelist{border-top:1px solid var(--line);margin-top:12px;padding-top:8px;min-width:0}
+.minelist h3{font-size:15px;margin:0 0 6px}
+.minelist .row{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:4px 0;font-size:14px}
+.minelist .row>button:first-child{flex:1;min-width:0;text-align:left;border:0;background:none;color:inherit;font:inherit;cursor:pointer;padding:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ex .quote{border-left:3px solid var(--line);padding-left:10px;color:var(--ink)}
 .fix{font-size:13px;color:var(--muted);border-top:1px dashed var(--line);padding-top:8px;margin-top:6px}
 .roles{display:grid;gap:8px}
@@ -314,6 +326,19 @@ body.bk-docked main{container-type:inline-size}
         <button class="btn solid" id="caseSend">묻기</button>
       </form>
       <p class="note" id="caseNote"></p>
+    </section>
+
+    <section data-panel="find" aria-labelledby="h-find">
+      <h2 id="h-find">판례 찾기</h2>
+      <form class="caseform" id="findForm" style="margin:0 0 8px">
+        <input type="search" id="findQ" maxlength="60" placeholder="사건번호나 낱말 (예: 2016다1045, 전세보증금)" aria-label="찾을 사건번호나 낱말">
+        <button class="btn solid" id="findGo">찾기</button>
+      </form>
+      <div class="findlist" id="findList" role="list"></div>
+      <div class="casebox" id="findBox"></div>
+      <div class="row" id="findAct" hidden></div>
+      <p class="note" id="findNote">궁금한 대법원 판결을 찾으면 법제처에서 판결문과 조문을 가져오고, 관계도 장면으로 만들어 줘요.</p>
+      <div class="minelist" id="mineList"></div>
     </section>
 
     <section data-panel="roles" aria-labelledby="h-roles">
@@ -5438,7 +5463,8 @@ assign:'채무자({B})는 제3채무자({C})에게 채권의 양도를 구할 �
 /* ---------- 질문용 학습 자료 엮기 ---------- */
 // 올린 자료(스터디 녹취·강의 녹취·교재)에서 장면의 설명과 글자가 많이 겹치는 부분을 골라 장면별 묶음을 만든다.
 // 화면의 "질문 자료 관리"와 tools/build_ask_sources.mjs가 같은 함수를 쓰니, 아래 "상태" 주석보다 위에 둔다.
-const CASE_RE=/\d{2,4}(?:다카|다|마|스|므|두|누|도|그|라|카)\d{1,7}/g;
+// 사건 부호는 server/law.mjs의 CASE_KINDS와 함께 고친다.
+const CASE_RE=/\d{2,4}(?:다카|다|나|가합|가단|가소|재다|마|스|므|르|브|느|두|누|구합|구단|도|노|고합|고단|그|라|카합|카단|카|후|허)\d{1,7}/g;
 const RAG_KINDS=[['study','스터디 녹취'],['lecture','강의 녹취'],['book','교재']];
 const RAG={chunk:1600,step:1300,top:5,pages:3,v:2};   // v: 묶음 형식이 바뀌면 올린다(관리 화면이 다시 엮으라고 알려 준다)
 // 녹취의 발화 시각. "참석자 1 12:34"(스터디)와 "01:37:33 참석자 1"(강의) 두 가지로 적혀 있다.
@@ -5483,7 +5509,7 @@ function ragBundles(docs){
   RAG_KINDS.forEach(([k])=>{const items=docs.filter(d=>d.kind===k).flatMap(ragParts);pool[k]=items.length?ragRanker(items):null;});
   const pick=(ranked,n)=>ranked.slice(0,n).map(r=>r.it).sort((a,b)=>order.get(a.doc)-order.get(b.doc)||a.at-b.at).map(p=>`[${p.label}]\n${p.text}`).join('\n');
   const scenes={};let h=(0x811c9dc5^RAG.v)>>>0;
-  for(const u of UNITS) for(const sc of u.scenes){
+  for(const u of UNITS) if(!u.mine) for(const sc of u.scenes){   // 내가 찾은 판례는 이 기기에만 있으니 엮지 않는다
     const t=ragSceneText(sc),head=`${u.title} ${sc.title} ${sc.cases}`,nos=sc.cases.match(CASE_RE)||[],sec=[];
     const sig=sc.id+head+t.s+t.j+t.p+t.etc;for(let i=0;i<sig.length;i++){h^=sig.charCodeAt(i);h=Math.imul(h,0x01000193)>>>0;}
     if(pool.book) sec.push(`<교재 범위="${u.title} > ${sc.title}">\n${pick(pool.book(`${head}\n${t.p}\n${t.j}\n${t.etc}`,it=>{const x=it.text.replace(/\s/g,'');return 40*nos.filter(no=>x.includes(no)).length;}),RAG.pages)}\n</교재>`);
@@ -5502,8 +5528,8 @@ const LEVELS=[['s','쉬운 설명'],['j','강의 요약'],['p','판례 포섭']]
 let state={unit:'req',scene:{},facts:{},assign:{},pick:{},hidden:[],level:'s'};
 try{const s=JSON.parse(localStorage.getItem('cc2-state')||'null'); if(s&&s.unit) state=Object.assign(state,s);}catch(e){}
 state.pick=state.pick||{};state.hidden=state.hidden||[];
-const PANELS={scene:'사건',ex:'설명',case:'판례 원문·질문',roles:'배역',cast:'인물 보관함',story:'인스타 화면',book:'자료 읽기'};
-const DEF_LAYOUT={cols:2,order:['scene','ex','case','roles','cast','story','book'],off:['story','book'],wide:[]};
+const PANELS={scene:'사건',ex:'설명',case:'판례 원문·질문',find:'판례 찾기',roles:'배역',cast:'인물 보관함',story:'인스타 화면',book:'자료 읽기'};
+const DEF_LAYOUT={cols:2,order:['scene','ex','case','find','roles','cast','story','book'],off:['story','book'],wide:[]};
 let bkDock=false;try{bkDock=localStorage.getItem('cc-bk-dock')==='1';const w=+localStorage.getItem('cc-bk-w');if(w>=280)document.documentElement.style.setProperty('--bkw',w+'px');}catch(e){}   // 옆에 펴기와 그 폭(이 기기에 기억)
 let isDev=false;   // 자료를 읽을 수 있는 계정(개발용 계정·허용 이메일, /api/sources가 알려 준다). '자료 읽기' 패널은 이 계정에만 보인다.
 function fixLayout(){const l=state.layout||{};
@@ -6429,6 +6455,139 @@ async function askCase(q){
   if(caseUI.no===no){renderCaseBody();if(failed)$('caseNote').textContent=ans.content.slice(4).trim();}
 }
 $('caseForm').addEventListener('submit',e=>{e.preventDefault();const q=$('caseQ').value;$('caseQ').value='';askCase(q);});
+
+/* ---------- 판례 찾기: 법제처 검색(/api/search)·조문(/api/statutes)과 Claude의 관계도 정리(/api/graph) ---------- */
+// 만든 장면은 이 기기(localStorage cc-mine)에만 두고, 맨 끝 단원 "내가 찾은 판례"로 보여 준다.
+// 같은 판례의 정리는 서버(KV)에도 남아 있어서, 다른 기기에서 다시 만들면 바로 나온다.
+const MINE_MAX=30,MINE_LG={claim:'채권·계약',real:'물권·담보',act:'행사·처분',direct:'이 소송의 청구',dead:'인정 안 됨'};
+let mine=[];try{mine=JSON.parse(localStorage.getItem('cc-mine')||'[]').filter(it=>it&&it.no&&it.spec);}catch(e){}
+const findUI={q:'',items:[],no:null,data:{},busy:false};
+const mineId=no=>'mine-'+no.replace(/[가-힣]/g,c=>c.charCodeAt(0).toString(36));
+function saveMine(){try{localStorage.setItem('cc-mine',JSON.stringify(mine));}catch(e){}}
+// 같은 두 자리 사이의 선이 여럿이면 나란히 떼어 놓는다(반대 방향은 수직 방향이 뒤집히니 부호도 뒤집는다).
+function mineEdges(es){
+  const n={},i={};es.forEach(e=>{const k=[e.a,e.b].sort().join('');n[k]=(n[k]||0)+1;});
+  return es.map(e=>{const k=[e.a,e.b].sort().join(''),j=i[k]=(i[k]||0)+1;
+    return n[k]>1?{...e,off:((j-1)-(n[k]-1)/2)*18*(e.a<e.b?1:-1)}:{...e};});
+}
+function mineScene(it){
+  const sp=it.spec,vs=sp.variants,real=Math.max(0,vs.findIndex(v=>v.real)),roles={},cast={};
+  sp.roles.forEach(r=>{roles[r.k]=r.label;cast[r.k]=r.side;});
+  const pick=f=>vs[f.v]||vs[real],one=s=>String(s||'').replace(/\n\s*\n/g,'\n').trim();
+  const p=[];
+  if(sp.holding) p.push('[판시] '+one(sp.holding));
+  if(sp.apply) p.push('[포섭] '+one(sp.apply));
+  sp.principles.forEach(x=>p.push(`[법리] ${x.name}: ${one(x.rule)}${x.articles.length?` (${x.articles.join(', ')})`:''}`));
+  (it.statutes||[]).filter(s=>s.text).forEach(s=>p.push(`[조문] ${s.label}${s.old?' (현행 조문이에요. 판결은 옛 법을 적용했어요)':''}\n${one(s.text)}`));
+  return {id:mineId(it.no),title:sp.title||it.no,cases:`${it.no} · ${it.case.court||''} ${it.case.date||''}`.trim(),roles,cast,
+    facts:vs.length>1?[{k:'v',radio:vs.map((v,i)=>({v:i,label:v.label})),def:real}]:[],
+    edges:f=>mineEdges(pick(f).edges),
+    judge:f=>{const v=pick(f);return {tone:v.tone,head:v.head,body:v.body};},
+    ex:{s:sp.easy?sp.easy.trim()+'\n\n[안내] 이 장면은 Claude가 판결문과 조문을 읽고 만들었어요. 틀릴 수 있으니 판결문에서 확인하세요.':null,j:null,p:p.join('\n\n')||null}};
+}
+function syncMine(){
+  const i=UNITS.findIndex(u=>u.mine);if(i>=0)UNITS.splice(i,1);
+  const scenes=[];for(const it of mine){try{scenes.push(mineScene(it));}catch(e){}}
+  if(scenes.length) UNITS.push({id:'mine',mine:true,title:'내가 찾은 판례',legend:MINE_LG,scenes});
+}
+syncMine();
+async function apiHeaders(){
+  const h={'Content-Type':'application/json'};
+  if(sb){const {data:{session}}=await sb.auth.getSession();if(session)h.Authorization='Bearer '+session.access_token;}
+  return h;
+}
+async function getJSON(url){
+  try{
+    const r=await fetch(url),isJson=(r.headers.get('content-type')||'').includes('json');
+    if(!isJson) return {error:'이 주소에서는 판례 서버(/api)가 꺼져 있어요. 배포된 사이트에서 써 보세요.'};
+    const d=await r.json();return r.ok||d.error?d:{error:'가져오지 못했어요.'};
+  }catch(e){return {error:'연결을 확인해 주세요.'};}
+}
+function findNote(t){$('findNote').textContent=t;}
+async function findSearch(q){
+  q=q.replace(/\s+/g,' ').trim();
+  if(q.length<2){findNote('두 글자 이상 적어 주세요.');return;}
+  findUI.q=q;findUI.items=[];findUI.no=null;renderFind();findNote('법제처에서 찾는 중이에요…');$('findGo').disabled=true;
+  const d=await getJSON('/api/search?q='+encodeURIComponent(q));
+  $('findGo').disabled=false;
+  if(findUI.q!==q) return;
+  if(d.error){findNote(d.error);return;}
+  findUI.items=d.items||[];renderFind();
+  findNote(findUI.items.length?'판결을 누르면 판결요지와 참조조문을 가져와요.':'찾은 대법원 판결이 없어요. 다른 낱말로 찾아보세요.');
+  if(findUI.items.length===1) findPick(findUI.items[0].no);
+}
+async function findPick(no){
+  findUI.no=no;renderFind();
+  if(findUI.data[no]&&!findUI.data[no].error){renderFindBox();return;}
+  findUI.data[no]=null;renderFindBox();
+  const [c,st]=await Promise.all([getJSON('/api/case?no='+encodeURIComponent(no)),getJSON('/api/statutes?no='+encodeURIComponent(no))]);
+  findUI.data[no]=c.error?c:{...c,statutes:st.items||[]};
+  if(findUI.no===no) renderFindBox();
+}
+function renderFind(){
+  const box=$('findList');box.innerHTML='';
+  findUI.items.forEach(it=>{const b=document.createElement('button');b.type='button';b.setAttribute('role','listitem');
+    b.setAttribute('aria-pressed',String(it.no===findUI.no));
+    b.textContent=`${it.no} · ${it.court} ${it.date}`;const s=document.createElement('small');s.textContent=it.name;b.appendChild(s);
+    b.onclick=()=>findPick(it.no);box.appendChild(b);});
+  renderFindBox();
+}
+function renderFindBox(){
+  const no=findUI.no,d=no&&findUI.data[no],box=$('findBox'),act=$('findAct');
+  box.innerHTML='';act.innerHTML='';act.hidden=true;
+  if(!no) return;
+  if(!d){findNote('판결문과 조문을 가져오는 중이에요…');return;}
+  if(d.error){findNote(d.error);return;}
+  const h=document.createElement('h3');h.textContent=`${d.court} ${d.date} ${d.no} ${d.kind}`.trim();
+  const sub=document.createElement('p');sub.className='sub';sub.textContent=d.name+' · ';
+  const a=document.createElement('a');a.href=d.url;a.target='_blank';a.rel='noopener';a.textContent='법제처에서 보기';sub.appendChild(a);
+  box.append(h,sub);
+  const det=(t,open,fill)=>{const dt=document.createElement('details');dt.open=open;const s=document.createElement('summary');s.textContent=t;dt.appendChild(s);fill(dt);box.appendChild(dt);};
+  if(d.summary) det('판결요지',true,dt=>{const p=document.createElement('p');p.textContent=d.summary;dt.appendChild(p);});
+  if(d.statutes.length) det(`참조조문 ${d.statutes.length}개`,false,dt=>d.statutes.forEach(s=>{
+    const p=document.createElement('p');p.className='law';const b=document.createElement('b');b.textContent=s.label+(s.title?`(${s.title})`:'');
+    p.append(b,'\n'+(s.text||'조문을 가져오지 못했어요.')+(s.old&&s.text?'\n※ 현행 조문이에요. 판결은 옛 법을 적용했어요.':''));dt.appendChild(p);}));
+  const done=mine.find(it=>it.no===no);
+  const go=document.createElement('button');go.className='btn solid';go.type='button';
+  go.textContent=done?'장면 열기':findUI.busy?'관계도를 만드는 중…':'관계도로 만들기';go.disabled=findUI.busy&&!done;
+  go.onclick=()=>done?openMine(no):makeGraph(no);act.appendChild(go);act.hidden=false;
+  if(done) findNote('이미 만든 장면이에요. "내가 찾은 판례" 단원에 있어요.');
+  else if(CFG&&!user) {go.disabled=true;findNote('로그인하면 관계도를 만들 수 있어요. 판결문 정리는 Claude가 해요.');}
+  else if(!findUI.busy) findNote('Claude가 판결문과 조문을 읽고 당사자·관계·결론을 장면으로 정리해요. 1분쯤 걸려요.');
+}
+async function makeGraph(no){
+  if(findUI.busy) return;
+  findUI.busy=true;renderFindBox();findNote('Claude가 판결문을 읽고 있어요. 1분쯤 걸려요…');
+  let d;
+  try{
+    const r=await fetch('/api/graph',{method:'POST',headers:await apiHeaders(),body:JSON.stringify({no})});
+    const t=await r.text();
+    try{d=JSON.parse(t);}catch(e){d={error:r.status===404||r.status===405?'이 주소에서는 판례 서버(/api)가 꺼져 있어요.':'관계도를 받지 못했어요. 다시 해 주세요.'};}
+  }catch(e){d={error:'연결이 끊겼어요. 다시 해 주세요.'};}
+  findUI.busy=false;
+  if(!d||d.error||!d.spec){renderFindBox();findNote(d&&d.error||'관계도를 받지 못했어요.');return;}
+  mine=[{no:d.no,case:d.case,statutes:d.statutes||[],spec:d.spec,at:Date.now()},...mine.filter(it=>it.no!==d.no)].slice(0,MINE_MAX);
+  saveMine();syncMine();renderMineList();renderFindBox();openMine(d.no);
+}
+function openMine(no){
+  if(!UNITS.some(u=>u.mine)) return;
+  state.unit='mine';state.scene.mine=mineId(no);save();renderAll();
+  document.querySelector('[data-panel="scene"]').scrollIntoView({behavior:'smooth',block:'start'});
+}
+function renderMineList(){
+  const box=$('mineList');box.innerHTML='';
+  if(!mine.length) return;
+  const h=document.createElement('h3');h.textContent=`내가 만든 장면 ${mine.length}개`;box.appendChild(h);
+  mine.forEach(it=>{const row=document.createElement('div');row.className='row';
+    const o=document.createElement('button');o.type='button';o.textContent=`${it.spec.title} · ${it.no}`;o.onclick=()=>openMine(it.no);
+    const del=document.createElement('button');del.className='lv';del.type='button';del.textContent='지우기';
+    del.onclick=()=>{const id=mineId(it.no);mine=mine.filter(x=>x.no!==it.no);delete state.facts[id];delete state.pick[id];
+      if(state.scene.mine===id) delete state.scene.mine;
+      saveMine();syncMine();save();renderMineList();renderAll();};
+    row.append(o,del);box.appendChild(row);});
+}
+renderMineList();
+$('findForm').addEventListener('submit',e=>{e.preventDefault();findSearch($('findQ').value);});
 
 /* ---------- 질문 자료 관리(개발용 계정만): /api/sources ---------- */
 // 자료는 서버(KV)에만 있다. 여기서 올리고, 장면별 묶음(ragBundles)을 이 브라우저에서 만들어 다시 서버에 올린다.

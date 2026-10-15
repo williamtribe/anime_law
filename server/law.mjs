@@ -1,8 +1,10 @@
 // 법제처 국가법령정보 공동활용(Open API)에서 판결문을 가져온다.
 // 사건번호로 검색(lawSearch.do, nb=)해 판례일련번호를 얻고, 본문(lawService.do)을 받는다.
 const DRF = 'https://www.law.go.kr/DRF';
-// 앱에서 쓰는 사건번호 꼴: 2016다1045 · 89다카35421 · 2012마712 · 2022스613
-export const CASE_NO = /^\d{2,4}(다카|다|마|스|므|두|누|도|그|라|카)\d{1,7}$/;
+// 사건번호 꼴: 2016다1045 · 89다카35421 · 2012마712 · 2022스613 · 2020후10087(특허) …
+// 사건 부호 목록은 index.html의 CASE_RE와 함께 고친다.
+export const CASE_KINDS = '다카|다|나|가합|가단|가소|재다|마|스|므|르|브|느|두|누|구합|구단|도|노|고합|고단|그|라|카합|카단|카|후|허';
+export const CASE_NO = new RegExp(`^\\d{2,4}(${CASE_KINDS})\\d{1,7}$`);
 
 const clean = s => String(s || '')
   .replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '')
@@ -22,7 +24,7 @@ async function drf(path, params, origin) {
   let j;
   try { j = JSON.parse(t); } catch (e) { throw new Error('법제처가 JSON이 아닌 응답을 보냈어요. OC 값이나 등록된 도메인·IP를 확인해 주세요.'); }
   // 검증 실패는 200으로 {result, msg}만 온다. "못 찾음"과 구별해서 알린다.
-  if (j && j.result && !j.PrecSearch && !j.PrecService) throw new Error(`법제처: ${j.result} ${j.msg || ''}`.trim());
+  if (j && j.result && Object.keys(j).every(k => k === 'result' || k === 'msg')) throw new Error(`법제처: ${j.result} ${j.msg || ''}`.trim());
   return j;
 }
 
@@ -48,7 +50,8 @@ export async function fetchCase(no, oc, origin) {
 }
 
 // 저장소에 미리 받아 둔 판결문 파일 이름: 2016다1045 → 2016da1045.json (tools/fetch_cases.mjs가 만든다)
-const ROMAN = { '다카': 'daka', '다': 'da', '마': 'ma', '스': 'seu', '므': 'meu', '두': 'du', '누': 'nu', '도': 'do', '그': 'geu', '라': 'ra', '카': 'ka' };
+const ROMAN = { '다카': 'daka', '다': 'da', '나': 'na', '가합': 'gahap', '가단': 'gadan', '가소': 'gaso', '재다': 'jaeda', '마': 'ma', '스': 'seu', '므': 'meu', '르': 'reu', '브': 'beu', '느': 'neu',
+  '두': 'du', '누': 'nu', '구합': 'guhap', '구단': 'gudan', '도': 'do', '노': 'no', '고합': 'gohap', '고단': 'godan', '그': 'geu', '라': 'ra', '카합': 'kahap', '카단': 'kadan', '카': 'ka', '후': 'hu', '허': 'heo' };
 export const caseFile = no => no.replace(/[가-힣]+/, m => ROMAN[m] || 'x') + '.json';
 
 // 미리 받아 둔 파일이 있으면 그것을 쓰고, 없을 때만 법제처를 부른다.
@@ -76,6 +79,89 @@ export async function cachedCase(no, env, ctx) {
     ctx.waitUntil(cache.put(key, res));
   }
   return data;
+}
+
+const arr = x => x == null ? [] : Array.isArray(x) ? x : [x];
+const firstNo = s => String(s || '').split(/[,\s]+/).find(x => CASE_NO.test(x)) || '';
+
+// 판례 찾기: 사건번호면 그 번호로, 아니면 대법원 판례에서 사건명 → 본문 순으로 찾는다.
+export async function searchCases(q, oc, origin) {
+  const base = { OC: oc, target: 'prec', type: 'JSON', display: '20' };
+  const run = async extra => {
+    const s = await drf('lawSearch.do', { ...base, ...extra }, origin);
+    return arr(s && s.PrecSearch && s.PrecSearch.prec);
+  };
+  let list;
+  if (CASE_NO.test(q)) list = await run({ nb: q });
+  else {
+    list = await run({ query: q, org: '400201' });
+    if (!list.length) list = await run({ query: q, org: '400201', search: '2' });
+  }
+  const seen = new Set();
+  return list.map(p => ({ no: firstNo(p['사건번호']), court: clean(p['법원명']), date: ymd(p['선고일자']), name: clean(p['사건명']) }))
+    .filter(p => p.no && !seen.has(p.no) && seen.add(p.no));
+}
+
+// 참조조문 글에서 조문을 뽑는다. "[1] 민법 제404조 제1항, 제688조 / [2] 같은 법 제450조" → 민법 404, 민법 688, 민법 450
+// 법 이름이 없는 조문은 바로 앞의 법을 따른다. 옛 법(구 ○○법)도 현행 조문을 가져오니 화면에서 그렇게 알린다.
+export function parseRefs(refs, max = 8) {
+  const t = String(refs || '').replace(/\([^)]*\)|\[[^\]]*\]/g, m => /^\[\d+\]$/.test(m) ? ' / ' : ' ').replace(/(^|\s)[가-하]\.(?=[가-하.\s])/g, ' ');
+  const re = /((?:구\s*)?[가-힣][가-힣·\s]*?(?:법률|법|령|규칙))?\s*제(\d+)조(?:의(\d+))?/g;
+  const out = [], seen = new Set();
+  let law = '', m;
+  while ((m = re.exec(t)) && out.length < max) {
+    if (m[1]) { const n = m[1].replace(/\s+/g, ' ').trim(); law = /^같은\s?법$/.test(n) ? law : n; }
+    if (!law) continue;
+    const old = /^구\s*/.test(law), name = law.replace(/^구\s*/, ''), jo = +m[2], sub = +(m[3] || 0);
+    const key = `${name}|${jo}|${sub}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ law: name, jo, sub, old, label: `${old ? '구 ' : ''}${name} 제${jo}조${sub ? '의' + sub : ''}` });
+  }
+  return out;
+}
+
+const lawIds = new Map();   // 법 이름 → 법령ID (같은 isolate 안에서만 기억한다)
+async function lawId(name, oc, origin) {
+  if (lawIds.has(name)) return lawIds.get(name);
+  const s = await drf('lawSearch.do', { OC: oc, target: 'law', type: 'JSON', query: name, display: '50' }, origin);
+  const list = arr(s && s.LawSearch && s.LawSearch.law);
+  const hit = list.find(l => l['법령명한글'] === name) || list.find(l => l['법령약칭명'] === name);
+  const id = hit ? String(hit['법령ID']) : null;
+  lawIds.set(name, id);
+  return id;
+}
+
+// 현행 조문 한 개: {label, title, text}. 없으면 null.
+export async function fetchArticle(ref, oc, origin) {
+  const id = await lawId(ref.law, oc, origin);
+  if (!id) return null;
+  const JO = String(ref.jo).padStart(4, '0') + String(ref.sub).padStart(2, '0');
+  const d = await drf('lawService.do', { OC: oc, target: 'lawjosub', type: 'JSON', ID: id, JO }, origin);
+  const u = arr(d && d['법령'] && d['법령']['조문'] && d['법령']['조문']['조문단위']).find(x => x['조문여부'] === '조문');
+  if (!u) return null;
+  const lines = [clean(u['조문내용'])];
+  for (const h of arr(u['항'])) {
+    if (h['항내용']) lines.push(clean(h['항내용']));
+    for (const ho of arr(h['호'])) {
+      if (ho['호내용']) lines.push(clean(ho['호내용']));
+      for (const mo of arr(ho['목'])) if (mo['목내용']) lines.push(clean(mo['목내용']));
+    }
+  }
+  return { label: ref.label, law: ref.law, title: clean(u['조문제목']), old: ref.old, text: lines.filter(Boolean).join('\n') };
+}
+
+// 판결문의 참조조문을 모두 가져온다. 하나가 실패해도 나머지는 돌려준다.
+export async function caseStatutes(c, env, ctx) {
+  const refs = parseRefs(c && c.refs);
+  if (!refs.length || !env.LAW_OC) return refs.map(r => ({ label: r.label, law: r.law, title: '', old: r.old, text: '' }));
+  const key = new Request(`https://law-cache.invalid/v1/${encodeURIComponent(refs.map(r => r.label).join(','))}`);
+  const cache = typeof caches !== 'undefined' && caches.default;
+  if (cache) { const hit = await cache.match(key); if (hit) return hit.json(); }
+  const got = await Promise.all(refs.map(r => fetchArticle(r, env.LAW_OC, ctx.origin).catch(() => null)));
+  const out = refs.map((r, i) => got[i] || { label: r.label, law: r.law, title: '', old: r.old, text: '' });
+  if (cache && got.some(Boolean)) ctx.waitUntil(cache.put(key, new Response(JSON.stringify(out), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=86400' } })));
+  return out;
 }
 
 export const json = (obj, status = 200, extra = {}) => new Response(JSON.stringify(obj), {
