@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fetchCase, caseFile } from '../server/law.mjs';
+import { fetchCase, caseFile, CASE_KINDS } from '../server/law.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dir = path.join(root, 'assets', 'cases');
@@ -15,7 +15,7 @@ if (!oc) try { oc = (/^LAW_OC=(.+)$/m.exec(fs.readFileSync(path.join(root, '.dev
 if (!oc) { console.error('LAW_OC가 없어요. LAW_OC=… node tools/fetch_cases.mjs 로 실행해 주세요.'); process.exit(1); }
 
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-const nos = [...new Set([...html.matchAll(/cases:'([^']*)'/g)].flatMap(m => m[1].match(/\d{2,4}(?:다카|다|마|스|므|두|누|도|그|라|카)\d{1,7}/g) || []))].sort();
+const nos = [...new Set([...html.matchAll(/cases:'([^']*)'/g)].flatMap(m => m[1].match(new RegExp(`\\d{2,4}(?:${CASE_KINDS})\\d{1,7}`, 'g')) || []))].sort();
 const only = process.argv.slice(2).filter(a => !a.startsWith('--')), force = process.argv.includes('--force');
 const todo = only.length ? only : nos;
 fs.mkdirSync(dir, { recursive: true });
