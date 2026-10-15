@@ -171,6 +171,7 @@ section[data-panel]>h2,section[data-panel]>details>summary{padding-right:118px}
 .cc{display:flex;flex-direction:column;gap:3cqw;flex:1 1 auto;min-height:0}
 .cc[hidden]{display:none}
 .cc-cap{font-size:4.9cqw!important;line-height:1.5;min-height:24cqw;flex:none}
+.cc-cap .mut{opacity:.6;font-size:.85em}
 .st-frame [hidden]{display:none!important}   /* display 지정이 hidden을 덮지 않게 */
 #ccSvg .g{transition:opacity .6s ease,transform 1s cubic-bezier(.5,0,.2,1)}
 #ccSvg .off{opacity:0}
@@ -374,7 +375,7 @@ body.bk-docked main{container-type:inline-size}
     <section data-panel="story" aria-labelledby="h-story">
       <h2 id="h-story">인스타 화면</h2>
       <div class="st-ctrl">
-        <select id="stMode" aria-label="화면 종류"><option value="case">판례 화면</option><option value="dw">개념 영상 · 채권자대위란?</option></select>
+        <select id="stMode" aria-label="화면 종류"><option value="case">판례 화면</option><option value="dw">개념 영상 · 채권자대위란?</option><option value="fr">개념 영상 · 채권자취소란?</option></select>
         <select id="stWhat" aria-label="보여 줄 글"></select>
         <button class="btn" id="stPos">글: 그래프 위</button>
         <button class="btn" id="stPrev" aria-label="이전 사실">◀</button><button class="btn" id="stNext" aria-label="다음 사실">▶</button>
@@ -382,7 +383,7 @@ body.bk-docked main{container-type:inline-size}
       </div>
       <div class="st-wrap"><div class="st-frame" id="stFrame">
         <div class="st-top"><div class="st-unit" id="stUnit"></div><h2 id="stTitle"></h2><p id="stCases"></p></div>
-        <div class="cc" id="stConcept" hidden><div class="st-text cc-cap" id="ccCap" aria-live="polite"></div><svg class="st-graph" id="ccSvg" viewBox="0 0 420 430" role="img" aria-label="채권자대위 그림"></svg></div>
+        <div class="cc" id="stConcept" hidden><div class="st-text cc-cap" id="ccCap" aria-live="polite"></div><svg class="st-graph" id="ccSvg" viewBox="0 0 420 430" role="img" aria-label="개념 그림"></svg></div>
         <div class="st-text" id="stTextTop"></div>
         <svg class="st-graph" id="stGraph" viewBox="-8 -24 436 440" role="img" aria-label="당사자 관계도"></svg>
         <div class="st-text" id="stTextBottom"></div>
@@ -5797,7 +5798,7 @@ function storyHTML(t){   // 배역 이름을 강조하고, 문단 사이(빈 줄
     return `<p class="stp">${lab?`<span class="lab">${esc(lab)}</span>`:''}${line(m?p.slice(m[0].length):p)}</p>`;});
   return paras.join('');}
 function renderStory(){
-  const dw=state.story.mode==='dw';$('stMode').value=dw?'dw':'case';
+  const dw=!!CONCEPT[state.story.mode];$('stMode').value=dw?state.story.mode:'case';
   ['stWhat','stPos'].forEach(id=>$(id).hidden=dw);
   ['stTextTop','stTextBottom','stGraph','stVerdict'].forEach(id=>{if(dw)$(id).hidden=true;});
   $('stGraph').toggleAttribute('hidden',dw);$('stConcept').hidden=!dw;   // svg는 .hidden 속성이 없어 속성으로 준다
@@ -5822,7 +5823,7 @@ function renderStory(){
 // 사실 조합(체크박스·선택지의 모든 경우)을 차례로 넘긴다
 function storyCombos(sc){return sc.facts.reduce((r,ft)=>{const vs=ft.radio?ft.radio.map(o=>o.v):[false,true];
   return r.flatMap(c=>vs.map(v=>({...c,[ft.k]:v})));},[{}]);}
-function storyStep(d){if(state.story.mode==='dw'){ccGo(d);return;}const sc=curScene(),cs=storyCombos(sc),f=facts(sc);
+function storyStep(d){if(CONCEPT[state.story.mode]){ccGo(d);return;}const sc=curScene(),cs=storyCombos(sc),f=facts(sc);
   const i=cs.findIndex(c=>Object.keys(c).every(k=>c[k]===f[k]));
   state.facts[sc.id]={...cs[((i<0?0:i)+d+cs.length)%cs.length]};syncAssign();save();renderAll();}
 function storyStop(){clearInterval(stTimer);clearTimeout(stTimer);stTimer=null;if(ccAudio){ccAudio.pause();ccAudio=null;}$('stPlay').textContent='자동 재생';}
@@ -5836,25 +5837,32 @@ $('stPos').onclick=()=>{state.story.top=!state.story.top;save();renderStory();};
 $('stPrev').onclick=()=>storyStep(-1);
 $('stNext').onclick=()=>storyStep(1);
 $('stPlay').onclick=()=>{if(stTimer){storyStop();return;}$('stPlay').textContent='멈춤';
-  if(state.story.mode==='dw'){state.story.cc=1;renderConcept();ccPlay();return;}   // 처음부터 끝까지 한 번 재생(녹화용)
+  if(CONCEPT[state.story.mode]){state.story.cc=1;renderConcept();ccPlay();return;}   // 처음부터 끝까지 한 번 재생(녹화용)
   stTimer=setInterval(()=>storyStep(1),3500);};
 $('stMode').onchange=()=>{storyStop();state.story.mode=$('stMode').value;state.story.cc=1;save();renderStory();};
 
 /* ---------- 개념 영상: 채권자대위란? ---------- */
 // 땅(덴지) 위 건물(마키마)에 사는 레제. 2006다82700 장면(물권적 청구권도 피보전채권)을 10장면으로 푼다.
-const CC_STEPS=10;
-// 녹음 assets/cc/dw-all.mp3(10장면을 이은 한 파일, tools/tts_elevenlabs.py가 만든다)를 틀고, dw.json의 장면 시작 시각에 맞춰 넘긴다.
+// 개념 영상 목록. mode → 장면 수·제목·녹음(assets/cc/<audio>-all.mp3, <audio>.json)·인물·글·그림.
+// 새 개념 영상은 여기에 넣고 #stMode에 option을 더한다.
+const CONCEPT={
+  dw:{n:10,title:'채권자대위란?',cases:'토지 소유자·건물 소유자·건물 거주자 (2006다82700)',audio:'dw',people:()=>ccPeople(),cap:(n,s)=>ccCaption(n,s),build:(svg,n)=>ccBuild(svg,n),show:(svg,s)=>ccShow(svg,s)},
+  fr:{n:18,title:'채권자취소란?',cases:'채무자의 먹튀매매를 없던 일로 (민법 제406조)',audio:'fr',people:()=>frPeople(),cap:(n,s)=>frCaption(n,s),build:(svg,n)=>frBuild(svg,n),show:(svg,s)=>frShow(svg,s)}};
+const ccOf=()=>CONCEPT[state.story.mode]||CONCEPT.dw;
+// 녹음 assets/cc/<audio>-all.mp3(장면을 이은 한 파일, tools/tts_elevenlabs.py가 만든다)를 틀고, <audio>.json의 장면 시작 시각에 맞춰 넘긴다.
 // 아이폰은 탭 안에서만 새 오디오를 틀 수 있고, 장면마다 오디오를 새로 켜면 화면 녹화 소리가 깨져서 한 파일을 한 번만 튼다.
 // 녹음이 없거나 못 틀면 3.4초씩 넘긴다.
-let ccAudio=null,ccCues=null;
-fetch('assets/cc/dw.json').then(r=>r.ok?r.json():null).then(j=>{ccCues=j&&j.starts||false;}).catch(()=>{ccCues=false;});
+let ccAudio=null;const ccCues={};
+for(const k of Object.keys(CONCEPT)){const c=CONCEPT[k];ccCues[c.audio]=null;
+  fetch(`assets/cc/${c.audio}.json`).then(r=>r.ok?r.json():null).then(j=>{ccCues[c.audio]=j&&j.starts||false;}).catch(()=>{ccCues[c.audio]=false;});}
 function ccPlay(){
+  const c=ccOf(),N=c.n;
   stTimer=setTimeout(()=>{},0);   // 재생 중 표시(멈춤 버튼이 stTimer로 판단한다)
-  const tick=()=>{stTimer=setTimeout(()=>{if(state.story.cc>=CC_STEPS){storyStop();return;}ccGo(1);tick();},3400);};
-  if(ccCues===false){tick();return;}
-  const a=ccAudio=new Audio('assets/cc/dw-all.mp3');let fell=false;
+  const tick=()=>{stTimer=setTimeout(()=>{if(state.story.cc>=N){storyStop();return;}ccGo(1);tick();},3400);};
+  if(ccCues[c.audio]===false){tick();return;}
+  const a=ccAudio=new Audio(`assets/cc/${c.audio}-all.mp3`);let fell=false;
   const fallback=()=>{if(fell||ccAudio!==a)return;fell=true;a.pause();ccAudio=null;tick();};
-  a.ontimeupdate=()=>{if(ccAudio!==a||!ccCues)return;let n=1;while(n<CC_STEPS&&a.currentTime>=ccCues[n])n++;
+  a.ontimeupdate=()=>{const cu=ccCues[c.audio];if(ccAudio!==a||!cu)return;let n=1;while(n<N&&a.currentTime>=cu[n])n++;
     if(n!==state.story.cc){state.story.cc=n;save();renderConcept();}};
   a.onended=()=>{if(ccAudio===a)storyStop();};
   a.onerror=fallback;a.play().catch(fallback);}
@@ -5875,13 +5883,16 @@ function ccCaption(n,step){
     `원래 ${w(m)}만 ${w(r)}한테 쓸 수 있는 <b>${esc(m.name)}의 권리</b>를`,
     `${w(m)} 대신 행사하는 걸 <b>대위</b>라고 하고,`,
     `이게 <b>채권자대위(제404조)</b>야. ${w(d)}=채권자, ${w(m)}=채무자, ${w(r)}=제3채무자.`][step];}
-function ccGo(d){state.story.cc=Math.min(CC_STEPS,Math.max(1,(state.story.cc||1)+d));save();renderConcept();}
+function ccGo(d){state.story.cc=Math.min(ccOf().n,Math.max(1,(state.story.cc||1)+d));save();renderConcept();}
 function renderConcept(){
-  const step=state.story.cc=Math.min(CC_STEPS,Math.max(1,state.story.cc||1)),n=ccPeople();
-  $('stUnit').textContent=`개념 영상 · ${step}/${CC_STEPS}`;$('stTitle').textContent='채권자대위란?';$('stCases').textContent='토지 소유자·건물 소유자·건물 거주자 (2006다82700)';
-  $('ccCap').innerHTML=ccCaption(n,step);
-  const svg=$('ccSvg');
-  if(svg.dataset.who!==[n.d.id,n.m.id,n.r.id].join()){svg.dataset.who=[n.d.id,n.m.id,n.r.id].join();ccBuild(svg,n);}
+  const c=ccOf(),step=state.story.cc=Math.min(c.n,Math.max(1,state.story.cc||1)),n=c.people();
+  $('stUnit').textContent=`개념 영상 · ${step}/${c.n}`;$('stTitle').textContent=c.title;$('stCases').textContent=c.cases;
+  $('ccCap').innerHTML=c.cap(n,step);
+  const svg=$('ccSvg'),who=[c.audio,...Object.values(n).map(p=>p.id)].join();
+  if(svg.dataset.who!==who){svg.dataset.who=who;c.build(svg,n);}
+  c.show(svg,step);
+}
+function ccShow(svg,step){
   const on=(id,v)=>{const g=svg.querySelector('#'+id);g.classList.toggle('off',!v);return g;};
   const dim=(id,v)=>svg.querySelector('#'+id).classList.toggle('dim',!!v);
   on('cc-bubble',step===2);svg.querySelector('#cc-d-in').classList.toggle('shake',step===2);
@@ -5954,6 +5965,116 @@ function ccBuild(svg,n){
   const ro=g('cc-roles','off');const rop=el('g',{class:'p'},ro);
   const tag=(x,y,t,c)=>{el('rect',{x:x-38,y:y-15,width:76,height:24,rx:12,fill:c},rop);T(rop,x,y+2,t,{fill:'#fff',stroke:'none','font-size':'12.5','font-weight':'800'});};
   tag(190,96,'채권자','var(--claim)');tag(382,144,'채무자','var(--real)');tag(275,324,'제3채무자','var(--dead)');
+}
+
+/* ---------- 개념 영상: 채권자취소란? ---------- */
+// 치이카와(채권자)·모몽가(채무자)·세이렌(수익자). 모몽가가 하나뿐인 집을 세이렌에게 먹튀매매하고, 치이카와가 취소해 경매로 받아 내는 18장면.
+// 녹음은 assets/cc/fr-all.mp3(이름이 박혀 있으니 인물을 바꾸면 글과 소리가 달라진다).
+function frPeople(){const by=id=>cast.find(c=>c.id===id),neu=cast.filter(c=>!tagOf(c)),used=new Set();
+  const pick=(id,i,fb)=>{let p=by(id);if(!p||used.has(p.id))p=neu.find(x=>!used.has(x.id));p=p||{id:'x'+i,name:fb,img:null};used.add(p.id);return p;};
+  return {c:pick('seed-ck',0,'치이카와'),m:pick('seed-mo',1,'모몽가'),s:pick('seed-sr',2,'세이렌')};}
+function frCaption(n,step){
+  const w=(p,j)=>`<span class="who">${esc(p.name)}</span>`+josa(p.name,j||'');
+  const rang=p=>{const k=p.name.charCodeAt(p.name.length-1)-0xAC00;return k>=0&&k<11172&&k%28?'이랑':'랑';};
+  const {c,m,s}=n;
+  return ['',
+    `${w(c,'은')} ${w(m)}한테 <b>받을 돈</b>이 있어.`,
+    `근데 ${w(m,'은')} <b>배 째래.</b>`,
+    `가진 거라곤 <b>집 한 채</b>뿐이거든.`,
+    `그래서 ${w(c,'은')} ${w(m)}의 집을 <b>강제로 팔아서</b> 돈을 받아 내려고 해.`,
+    `이걸 <b>경매</b>라고 해.`,
+    `그런데 ${w(m,'이')} <b>먹튀</b>하려고 그 집을 ${w(s)}한테 팔았어.`,
+    `집은 못 숨겨도 <b>돈은 숨기기 쉽잖아.</b>`,
+    `이런 먹튀행동을 <b>사해행위</b>라고 해.`,
+    `${w(c,'은')} 이 먹튀매매를 <b>없던 일로</b> 해 달라고 소송을 걸어.`,
+    `이게 바로 <b>채권자취소</b>, 민법 제406조야.`,
+    `이때 이기려면 <b>세 가지</b>가 필요해.`,
+    `① 받아낼 돈이 있어야 하고 <span class="mut">(피보전채권)</span>`,
+    `② 먹튀매매를 해야 하고 <span class="mut">(사해행위)</span>`,
+    `③ ${w(m)}${rang(m)} ${w(s)} 둘 다 먹튀인 걸 알았어야 해 <span class="mut">(악의)</span>`,
+    `우사기 판사님이 ${w(c)}의 손을 들어주고, <b>사해행위를 취소</b>해.`,
+    `이제 그 집은 다시 <b>${esc(m.name)}의 재산</b>으로 취급돼서, 경매에 넣을 수 있게 돼.`,
+    `${w(c,'은')} 그 집을 경매로 팔아서 <b>드디어 돈을 받아 내.</b>`,
+    `<b style="font-size:1.7em">야르!</b>`][step];}
+function frBuild(svg,n){
+  svg.innerHTML='';const defs=el('defs',{},svg);
+  const mk=(id,c)=>{const m=el('marker',{id,viewBox:'0 0 10 10',refX:'8',refY:'5',markerWidth:'7',markerHeight:'7',orient:'auto-start-reverse'},defs);
+    el('path',{d:'M1 1L8 5L1 9',fill:'none',stroke:c,'stroke-width':'1.8','stroke-linecap':'round','stroke-linejoin':'round'},m);};
+  ['claim','real','act','dead'].forEach(k=>mk('fr-ar-'+k,`var(--${k})`));
+  const g=(id,cls,p)=>el('g',{id,class:'g '+(cls||'')},p||svg);
+  const gp=id=>el('g',{class:'p'},g(id,'off'));   // 장면마다 켜고 끄는 묶음(안쪽 .p가 튀어나온다)
+  const T=(p,x,y,t,a)=>{const e=el('text',Object.assign({x,y,'text-anchor':'middle','font-size':'15',fill:'var(--ink)','paint-order':'stroke',stroke:'var(--paper)','stroke-width':'5'},a||{}),p);e.textContent=t;return e;};
+  const face=(p,person,x,y,r,cid)=>{const cp=el('clipPath',{id:cid},defs);el('circle',{cx:x,cy:y,r},cp);
+    el('circle',{cx:x,cy:y,r:r+2.5,fill:'var(--card)',stroke:'var(--ink)','stroke-width':'1.6'},p);
+    if(person.img) el('image',{href:person.img,x:x-r,y:y-r,width:r*2,height:r*2,'clip-path':`url(#${cid})`,preserveAspectRatio:'xMidYMid slice'},p);
+    else{el('circle',{cx:x,cy:y,r,fill:'var(--line)'},p);T(p,x,y+9,person.name.slice(0,1),{'font-size':'26','font-weight':'700',stroke:'none'});}};
+  const arrow=(p,x1,y1,x2,y2,k,dash)=>el('line',{x1,y1,x2,y2,stroke:`var(--${k})`,'stroke-width':'3','stroke-dasharray':dash||'','marker-end':`url(#fr-ar-${k})`,'stroke-linecap':'round'},p);
+  const pill=(p,x,y,w,t,c,fs)=>{el('rect',{x:x-w/2,y:y-15,width:w,height:26,rx:13,fill:c},p);T(p,x,y+3,t,{fill:'#fff',stroke:'none','font-size':fs||'13','font-weight':'800'});};
+  const bill=(p,x,y)=>{[[-6,-4],[0,0]].forEach(([dx,dy])=>{el('rect',{x:x-26+dx,y:y-14+dy,width:52,height:28,rx:5,fill:'#8fcf98',stroke:'#2f6b3a','stroke-width':'1.6'},p);});
+    T(p,x,y+5,'¥',{fill:'#1f4d29',stroke:'none','font-size':'15','font-weight':'800'});};
+  // 1 치이카와→모몽가: 받을 돈(맨 아래에 깔리게 먼저)
+  const a1=gp('fr-a1');arrow(a1,108,284,184,110,'claim');T(a1,124,186,'받을 돈',{fill:'var(--claim)','font-weight':'700','font-size':'14','text-anchor':'end'});
+  // 사람
+  const cg=g('fr-c');const cin=el('g',{id:'fr-c-in'},cg);face(cin,n.c,78,320,40,'fr-cp-c');T(cin,78,268,n.c.name,{'font-weight':'700'});
+  const mg=g('fr-m');const min=el('g',{id:'fr-m-in'},mg);face(min,n.m,210,80,36,'fr-cp-m');T(min,210,32,n.m.name,{'font-weight':'700'});
+  const sg=g('fr-s','off');face(sg,n.s,350,320,40,'fr-cp-s');T(sg,350,268,n.s.name,{'font-weight':'700'});
+  // 2 배 째
+  const b2=gp('fr-bubble');el('rect',{x:262,y:44,width:96,height:36,rx:12,fill:'var(--real)'},b2);el('path',{d:'M262 66 L246 74 L266 76 Z',fill:'var(--real)'},b2);
+  T(b2,310,68,'배 째!',{fill:'#fff',stroke:'none','font-size':'17','font-weight':'800'});
+  // 3 집(6장면부터 세이렌 쪽으로 옮겨 간다)
+  const hg=g('fr-house','off');const hp=el('g',{class:'p'},hg);
+  el('polygon',{points:'170,170 210,138 250,170',fill:'#8f5a3a',opacity:'.9'},hp);
+  el('rect',{x:178,y:170,width:64,height:56,fill:'var(--card)',stroke:'var(--ink)','stroke-width':'1.6'},hp);
+  el('rect',{x:202,y:198,width:16,height:28,fill:'var(--line)',stroke:'var(--ink)','stroke-width':'1.2'},hp);
+  T(hp,210,246,'집',{'font-size':'14','font-weight':'700'});
+  const stk=el('g',{id:'fr-stk',class:'g off'},hg);const sp=el('g',{class:'p'},stk);   // 빨간딱지는 집을 따라다닌다
+  el('rect',{x:214,y:176,width:46,height:28,fill:'#e02626',stroke:'#fff','stroke-width':'2',transform:'rotate(-8 237 190)'},sp);
+  T(sp,237,195,'압류',{fill:'#fff',stroke:'none','font-size':'14','font-weight':'800',transform:'rotate(-8 237 190)'});
+  // 4 강제로 팔기 · 5 경매
+  const a4=gp('fr-a4');arrow(a4,118,300,172,236,'act','6 5');T(a4,160,296,'강제로 팔기',{fill:'var(--act)','font-size':'13','font-weight':'700','text-anchor':'start'});
+  const au=gp('fr-auction');pill(au,210,272,64,'경매','var(--act)');
+  // 6 먹튀매매 모몽가→세이렌
+  const a6=gp('fr-a6');arrow(a6,236,104,322,258,'real');T(a6,318,170,'먹튀매매',{fill:'var(--real)','font-weight':'800','font-size':'14','text-anchor':'start'});
+  // 7 돈: 세이렌→모몽가
+  const a7=gp('fr-a7');el('path',{d:'M372 282 Q 410 150 250 72',fill:'none',stroke:'var(--claim)','stroke-width':'3','marker-end':'url(#fr-ar-claim)','stroke-linecap':'round'},a7);
+  bill(a7,286,40);T(a7,395,128,'돈',{fill:'var(--claim)','font-weight':'800','font-size':'14'});
+  // 8 사해행위
+  const b8=gp('fr-sahae');pill(b8,150,150,128,'먹튀 = 사해행위','var(--real)');
+  // 9 소송: 치이카와→세이렌
+  const a9=gp('fr-a9');arrow(a9,124,336,302,336,'act');T(a9,213,360,'"없던 일로!"',{fill:'var(--act)','font-weight':'800','font-size':'14'});
+  // 10 법원
+  const jd=gp('fr-judge');pill(jd,210,405,230,'法  채권자취소 · 민법 제406조','var(--ink)','13');
+  // 11–14 이길 조건 ①②③
+  const badge=(id,x,y,t)=>{const b=gp(id);el('circle',{cx:x,cy:y,r:13,fill:'#ff5c7c',stroke:'#fff','stroke-width':'2'},b);T(b,x,y+5,t,{fill:'#fff',stroke:'none','font-size':'14','font-weight':'800'});};
+  badge('fr-k1',146,196,'①');badge('fr-k2',290,186,'②');
+  const k3=gp('fr-k3');[[210,80],[350,320]].forEach(([x,y])=>{el('circle',{cx:x+38,cy:y-30,r:13,fill:'#ff5c7c',stroke:'#fff','stroke-width':'2'},k3);T(k3,x+38,y-25,'③',{fill:'#fff',stroke:'none','font-size':'14','font-weight':'800'});});
+  T(k3,348,384,'알고 샀지?',{fill:'#ff5c7c','font-size':'13','font-weight':'800'});T(k3,262,96,'알고 팖',{fill:'#ff5c7c','font-size':'13','font-weight':'800','text-anchor':'start'});
+  // 15 취소 도장
+  const st=gp('fr-stamp');el('circle',{cx:290,cy:186,r:34,fill:'rgba(255,255,255,.85)',stroke:'#e02626','stroke-width':'4'},st);
+  T(st,290,194,'취소!',{fill:'#e02626',stroke:'none','font-size':'20','font-weight':'800',transform:'rotate(-10 290 186)'});
+  // 16 모몽가 재산으로
+  const mine=gp('fr-mine');pill(mine,210,272,120,(n.m.name+' 재산'),'var(--real)');
+  // 17 경매해서 돈
+  const a17=gp('fr-a17');arrow(a17,172,236,118,300,'claim');bill(a17,150,300);T(a17,186,300,'경매',{fill:'var(--claim)','font-weight':'800','font-size':'14','text-anchor':'start'});
+  // 18 야르
+  const y=gp('fr-yarr');T(y,96,226,'야르!',{fill:'#ff9a1f',stroke:'#7a3b00','stroke-width':'5','font-size':'40','font-weight':'900'});
+}
+function frShow(svg,step){
+  const on=(id,v)=>svg.querySelector('#'+id).classList.toggle('off',!v);
+  const dim=(id,v)=>svg.querySelector('#'+id).classList.toggle('dim',!!v);
+  on('fr-a1',step<=17);on('fr-bubble',step===2);on('fr-house',step>=3);
+  on('fr-a4',step===4||step===5);on('fr-auction',step===5);on('fr-stk',step===5||step>=17);
+  on('fr-s',step>=6);on('fr-a6',step>=6&&step<=15);dim('fr-a6',step===15);
+  on('fr-a7',step>=7&&step<=14);on('fr-sahae',step>=8&&step<=13);on('fr-a9',step>=9&&step<=15);on('fr-judge',step>=10&&step<=16);
+  on('fr-k1',step>=11&&step<=14);on('fr-k2',step>=11&&step<=14);on('fr-k3',step>=11&&step<=14);
+  dim('fr-k1',step===11);dim('fr-k2',step>=11&&step<13);dim('fr-k3',step>=11&&step<14);   // 숨긴 묶음에 dim을 걸면 .dim이 .off를 이긴다
+  on('fr-stamp',step===15);on('fr-mine',step===16);on('fr-a17',step>=17);on('fr-yarr',step===18);
+  svg.querySelector('#fr-house').style.transform=step>=6&&step<=15?'translate(40px,40px)':'none';   // 먹튀매매로 세이렌 쪽에, 취소되면 다시 모몽가 아래로
+  svg.querySelector('#fr-c-in').classList.toggle('shake',step===8||step===18);
+  svg.querySelector('#fr-m-in').classList.toggle('shake',step===16);
+  const ids={1:'fr-a1',2:'fr-bubble',3:'fr-house',4:'fr-a4',5:'fr-stk',6:'fr-a6',7:'fr-a7',8:'fr-sahae',9:'fr-a9',10:'fr-judge',12:'fr-k1',13:'fr-k2',14:'fr-k3',15:'fr-stamp',16:'fr-mine',17:'fr-a17',18:'fr-yarr'};
+  svg.querySelectorAll('.pop').forEach(x=>x.classList.remove('pop'));
+  if(ids[step]){const g=svg.querySelector('#'+ids[step]+' .p');if(g){void g.getBBox();g.classList.add('pop');}}
 }
 
 /* ---------- 설명 편집기 ---------- */

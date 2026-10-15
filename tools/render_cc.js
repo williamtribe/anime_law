@@ -2,8 +2,10 @@
 // 개념 영상 "채권자대위란?"을 1080×1920 MP4로 만든다(화면 녹화 대신). 아이폰 화면 녹화는 사파리 소리를 느리게·빠르게 망가뜨린다.
 //
 //   python3 -m http.server 8765 &   # 저장소 루트에서(config.js가 있어야 덴지·마키마·레제가 나온다)
-//   node tools/render_cc.js [--out cc.mp4] [--ghost 사진] [--hook '덴지가 레제를|쫓아낼 수 있을까?'|--no-hook] [--lead 1] [--site 'coming soon'] [--url …]
+//   node tools/render_cc.js [--concept dw|fr] [--add-cast 인물.json] [--out cc.mp4] [--ghost 사진] [--hook '덴지가 레제를|쫓아낼 수 있을까?'|--no-hook] [--lead 1] [--site 'coming soon'] [--url …]
 //
+// --concept: dw 채권자대위란?(기본) · fr 채권자취소란?(치이카와·모몽가·세이렌). 녹음은 assets/cc/<concept>-all.mp3, 시각은 <concept>.json.
+// --add-cast: DB에 아직 없는 인물을 이 영상에서만 더한다([{id,name,tag,img,sort}] JSON, 저장소에 넣지 않는 파일).
 // 애니메이션을 멈춰 두고 한 프레임(1/30초)씩 앞으로 돌려 찍은 뒤, assets/cc/dw-all.mp3와 합친다. 장면은 dw.json 시각에 맞춘다.
 // 처음 --lead초(기본 1초)는 소리 없이 1장면을 보여 줘서 첫 낱말이 안 잘리게 한다. 아래 사이트 주소 자리는 --site 글(기본 coming soon)로 바꾼다.
 // --hook: 처음에 폭발 효과(번쩍·충격파·불꽃·큰 글자 흔들림)와 함께 질문을 띄우고, assets/cc/boom.mp3(폭발음)와 hook.mp3(Adam)를 튼다.
@@ -22,9 +24,10 @@ const URL=arg('--url','http://localhost:8765/index.html').replace(/\/\/(localhos
 const SAFE=!process.argv.includes('--no-safe');
 const FPS=30,HOLD=1.0,LEAD=Number(arg('--lead','1')),SITE=arg('--site','coming soon');   // 끝나고 1초 더 보여 준다
 const ffmpeg=(()=>{try{return execSync('command -v ffmpeg').toString().trim();}catch(e){return execSync(`python3 -c "import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())"`).toString().trim();}})();
-const {starts,total}=JSON.parse(fs.readFileSync(path.join(ROOT,'assets/cc/dw.json'),'utf8'));
+const CID=arg('--concept','dw'),ADD=arg('--add-cast');
+const {starts,total}=JSON.parse(fs.readFileSync(path.join(ROOT,`assets/cc/${CID}.json`),'utf8'));
 const CC=f=>path.join(ROOT,'assets/cc',f),dur=f=>{const m=/Duration: (\d+):(\d+):([\d.]+)/.exec(require('child_process').spawnSync(ffmpeg,['-i',f]).stderr.toString());return m?(+m[1])*3600+(+m[2])*60+(+m[3]):0;};
-const HOOK=!process.argv.includes('--no-hook')&&fs.existsSync(CC('hook.mp3'))&&fs.existsSync(CC('boom.mp3'))?arg('--hook','덴지가 레제를|쫓아낼 수 있을까?'):null;
+const HOOK=CID==='dw'&&!process.argv.includes('--no-hook')&&fs.existsSync(CC('hook.mp3'))&&fs.existsSync(CC('boom.mp3'))?arg('--hook','덴지가 레제를|쫓아낼 수 있을까?'):null;
 const VOICE_AT=0.25,HOOK_DUR=HOOK?VOICE_AT+dur(CC('hook.mp3'))+0.5:0;   // 인트로 길이: 목소리가 끝나고 0.5초
 const T0=HOOK?HOOK_DUR+0.2:LEAD;   // 본편 녹음이 시작하는 시각
 
@@ -32,13 +35,17 @@ const T0=HOOK?HOOK_DUR+0.2:LEAD;   // 본편 녹음이 시작하는 시각
   const b=await pw.chromium.launch({proxy:PROXY?{server:PROXY,bypass:['localhost','127.0.0.1',LAN].filter(Boolean).join(',')}:undefined});
   const ctx=await b.newContext({viewport:{width:420,height:900},deviceScaleFactor:3});
   // 브라우저가 프록시 인증서를 못 믿는 환경을 위해 Supabase 요청은 Node가 대신 받아 온다.
-  await ctx.route(/^https:\/\//,async r=>{try{await r.fulfill({response:await r.fetch()});}catch(e){await r.abort();}});
+  await ctx.route(/^https:\/\//,async r=>{try{
+    const res=await r.fetch();
+    if(ADD&&/\/rest\/v1\/cast_people/.test(r.request().url())){const rows=await res.json(),add=JSON.parse(fs.readFileSync(ADD,'utf8'));
+      await r.fulfill({response:res,json:rows.filter(x=>!add.some(a=>a.id===x.id)).concat(add)});return;}
+    await r.fulfill({response:res});}catch(e){await r.abort();}});
   const p=await ctx.newPage();
   await p.addInitScript(()=>localStorage.setItem('cc-intro-seen','1'));
   await p.goto(URL);
-  await p.waitForFunction(()=>typeof ccPeople==='function'&&ccPeople().d.name==='덴지',null,{timeout:20000})
-    .catch(()=>console.warn('덴지·마키마·레제를 못 불러와서 가상 인물로 찍어요(config.js 확인).'));
-  await p.evaluate(()=>{setStory(true);state.story.mode='dw';$('stMode').value='dw';state.story.cc=1;renderStory();});
+  await p.waitForFunction(cid=>cid==='fr'?typeof frPeople==='function'&&frPeople().c.name==='치이카와':typeof ccPeople==='function'&&ccPeople().d.name==='덴지',CID,{timeout:20000})
+    .catch(()=>console.warn('기본 인물을 못 불러와서 가상 인물로 찍어요(config.js·--add-cast 확인).'));
+  await p.evaluate(cid=>{window.__ghost=cid==='dw';setStory(true);state.story.mode=cid;$('stMode').value=cid;state.story.cc=1;renderStory();},CID);
   const ghost=GHOST?'data:image/'+(GHOST.endsWith('.png')?'png':GHOST.endsWith('.webp')?'webp':'jpeg')+';base64,'+fs.readFileSync(GHOST).toString('base64'):null;
   await p.evaluate(({ghost,site,safe})=>{
     const st=document.createElement('style');
@@ -89,7 +96,7 @@ const T0=HOOK?HOOK_DUR+0.2:LEAD;   // 본편 녹음이 시작하는 시각
   const box=await p.locator('.st-frame').boundingBox();
   if(process.argv.includes('--stills')){   // 장면 사진만 찍어서 배치를 빨리 확인한다
     for(const n of arg('--stills','1').split(',').map(Number)){
-      await p.evaluate(n=>{state.story.cc=n;renderConcept();const g=document.getElementById('ccGhostImg');if(g)g.classList.toggle('on',n===6||n===7);},n);
+      await p.evaluate(n=>{state.story.cc=n;renderConcept();const g=document.getElementById('ccGhostImg');if(g)g.classList.toggle('on',window.__ghost&&(n===6||n===7));},n);
       await p.waitForTimeout(1500);await p.screenshot({path:OUT.replace(/\.mp4$/,'')+`-${n}.png`,clip:box});}
     await b.close();return;}
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cc-frames-'));
@@ -100,7 +107,7 @@ const T0=HOOK?HOOK_DUR+0.2:LEAD;   // 본편 녹음이 시작하는 시각
     const hk=!HOOK?'':f/FPS>=HOOK_DUR?'gone':f/FPS>=HOOK_DUR-0.3?'out':'';while(n<starts.length&&t>=starts[n])n++;
     await p.evaluate(({n,go,dt,hk})=>{
       const h=document.getElementById('ccHook');if(h){if(hk==='gone')h.remove();else h.classList.toggle('out',hk==='out');}
-      if(go){state.story.cc=n;renderConcept();const g=document.getElementById('ccGhostImg');if(g)g.classList.toggle('on',n===6||n===7);}
+      if(go){state.story.cc=n;renderConcept();const g=document.getElementById('ccGhostImg');if(g)g.classList.toggle('on',window.__ghost&&(n===6||n===7));}
       window.__seen=window.__seen||new WeakSet();
       for(const a of document.getAnimations()){   // 애니메이션을 멈추고 한 프레임씩 직접 넘긴다
         // 스크립트로 멈춘 CSS 애니메이션은 클래스가 빠져도 크롬이 안 지운다(2장면 흔들림이 끝까지 남음). 더 안 걸려 있으면 지운다.
@@ -115,7 +122,7 @@ const T0=HOOK?HOOK_DUR+0.2:LEAD;   // 본편 녹음이 시작하는 시각
   await b.close();
   console.log('\n프레임 완료, 인코딩 중…');
   execFileSync(ffmpeg,['-y','-loglevel','error','-framerate',String(FPS),'-i',path.join(dir,'%05d.jpg'),
-    '-i',CC('dw-all.mp3'),...(HOOK?['-i',CC('boom.mp3'),'-i',CC('hook.mp3')]:[]),'-vf','scale=1080:1920:flags=lanczos,format=yuv420p',
+    '-i',CC(`${CID}-all.mp3`),...(HOOK?['-i',CC('boom.mp3'),'-i',CC('hook.mp3')]:[]),'-vf','scale=1080:1920:flags=lanczos,format=yuv420p',
     '-c:v','libx264','-preset','medium','-crf','18','-r',String(FPS),'-c:a','aac','-b:a','192k','-ar','48000',
     ...(HOOK?['-filter_complex',`[1]adelay=${Math.round(T0*1000)}:all=1[m];[2]volume=0.7[b];[3]adelay=${Math.round(VOICE_AT*1000)}:all=1[h];[m][b][h]amix=inputs=3:normalize=0:duration=longest,alimiter=limit=0.9:level=disabled,apad[a]`,'-map','0:v','-map','[a]']
             :['-af',`adelay=${Math.round(LEAD*1000)}:all=1,apad`]),'-t',String(N/FPS),'-movflags','+faststart',OUT],{stdio:'inherit'});
