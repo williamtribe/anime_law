@@ -98,6 +98,12 @@ svg.graph{width:100%;max-width:560px;display:block;margin:0 auto}
 .minelist h3{font-size:15px;margin:0 0 6px}
 .minelist .row{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:4px 0;font-size:14px}
 .minelist .row>button:first-child{flex:1;min-width:0;text-align:left;border:0;background:none;color:inherit;font:inherit;cursor:pointer;padding:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.brl{margin-top:8px;border-left:3px solid var(--line);padding:2px 0 2px 10px;white-space:normal}
+.brl .brl-h{display:block;font-size:12px;color:var(--muted)}
+div.brl>p{margin:2px 0 0;max-height:240px;overflow:auto;font:19px/1.5 "Apple Braille","Segoe UI Symbol","Noto Sans Symbols 2",sans-serif;white-space:pre-wrap;word-break:break-all;letter-spacing:1px;color:var(--ink)}
+.gtext{margin-top:8px;font-size:14px}
+.gtext summary{cursor:pointer;color:var(--muted)}
+.gtext #gtextBody>p{white-space:pre-wrap;margin:6px 0 0;line-height:1.6}
 .ex .quote{border-left:3px solid var(--line);padding-left:10px;color:var(--ink)}
 .fix{font-size:13px;color:var(--muted);border-top:1px dashed var(--line);padding-top:8px;margin-top:6px}
 .roles{display:grid;gap:8px}
@@ -285,7 +291,7 @@ body.bk-docked main{container-type:inline-size}
   <p class="lead">아는 사람을 A, B, C, D 자리에 앉히고, 사실을 켜고 끄며 결론이 어떻게 바뀌는지 보세요.</p>
   <p class="toshorts"><a href="shorts.html">쇼츠로 외우기 →</a> <span>노트필기로 만든 한 장짜리 카드를 위로 넘기며 외워요.</span></p>
   <div class="acct" id="acct" hidden></div>
-  <div class="toolbar"><button class="btn" id="introBtn">처음이라면 · 개관</button><button class="btn" id="layoutBtn" aria-expanded="false" aria-controls="layout">화면 배치</button><button class="btn" id="ragBtn" hidden>질문 자료 관리</button></div>
+  <div class="toolbar"><button class="btn" id="introBtn">처음이라면 · 개관</button><button class="btn" id="layoutBtn" aria-expanded="false" aria-controls="layout">화면 배치</button><button class="btn" id="brlBtn" aria-pressed="false">점자 함께 보기</button><button class="btn" id="ragBtn" hidden>질문 자료 관리</button></div>
   <div class="layout" id="layout" hidden>
     <strong>열 개수</strong>
     <div class="seg" id="layoutCols" role="group" aria-label="열 개수"></div>
@@ -305,6 +311,7 @@ body.bk-docked main{container-type:inline-size}
       <div class="legend" id="legend"><span class="lg-claim" data-k="claim">채권</span><span class="lg-real" data-k="real">물권적 청구권·담보</span><span class="lg-act" data-k="act">대위 행사</span><span class="lg-direct" data-k="direct">직접 청구</span><span class="lg-dead" data-k="dead">인정 안 됨</span></div>
       <div class="facts" id="facts"></div>
       <div class="verdict" id="verdict" aria-live="polite"></div>
+      <details class="gtext" id="gtext"><summary>관계도를 글로 읽기</summary><div id="gtextBody"></div></details>
     </section>
 
     <section data-panel="ex" aria-labelledby="h-ex">
@@ -5626,11 +5633,26 @@ function el(tag,a,p){const e=document.createElementNS(NS,tag);for(const k in a)e
 function renderGraph(){
   const sc=curScene(),f=facts(sc);
   $('meta').textContent=sc.cases;
-  const lg={claim:'채권',real:'물권적 청구권·담보',act:'대위 행사',direct:'직접 청구',dead:'인정 안 됨',...(curUnit().legend||{})};
+  const lg={...LG_DEF,...(curUnit().legend||{})};
   $('legend').querySelectorAll('span').forEach(x=>x.textContent=lg[x.dataset.k]);
   drawGraph($('graph'),sc,f,1,'');
   renderVerdict($('verdict'),sc,f);
+  // 그림을 볼 수 없는 사람도 같은 구조를 읽을 수 있게: 화면 낭독기용 이름과 "관계도를 글로 읽기"
+  const gt=graphText(sc,f),gb=$('gtextBody');
+  $('graph').setAttribute('aria-label','당사자 관계도. '+gt.replace(/\n/g,'. '));
+  gb.innerHTML='';const gp=document.createElement('p');gp.textContent=gt;gb.appendChild(gp);
+  if(brlOn) gb.appendChild(brlBlock(gt));
   if(storyOn()) renderStory();
+}
+const LG_DEF={claim:'채권',real:'물권적 청구권·담보',act:'대위 행사',direct:'직접 청구',dead:'인정 안 됨'};
+const VTAG={ok:'인용·가능',kak:'각하',gi:'기각',note:'참고'};
+// 관계도를 문장으로: 당사자, 화살표마다 "누가 → 누구에게: 라벨(선의 뜻)", 결론
+function graphText(sc,f){
+  const roles=val(sc.roles,f),lg={...LG_DEF,...(curUnit().legend||{})},v=sc.judge(f);
+  const out=['당사자: '+Object.keys(roles).map(k=>`${k} ${nameOf(k)}(${fill(roles[k])})`).join(', ')];
+  val(sc.edges,f).forEach(e=>{const l=fill(e.label||'').replace(/\n/g,' ').trim();out.push(`${nameOf(e.a)} → ${nameOf(e.b)}: ${l||'(이름 없는 선)'} (${lg[e.kind]})`);});
+  out.push(`결론(${VTAG[v.tone]}): ${fill(v.head)}. ${fill(v.body)}`.replace(/\.\. /,'. ').trim());
+  return out.join('\n');
 }
 // z: 크기 배율(스토리 화면은 크게), id: 같은 문서 안 svg끼리 marker·clipPath id가 겹치지 않게 붙이는 접두어
 function drawGraph(svg,sc,f,z,id){
@@ -5668,7 +5690,7 @@ function renderVerdict(box,sc,f){
   const v=sc.judge(f);
   const base=box.dataset.base||(box.dataset.base=box.className);   // 스토리 칸의 st-verdict 등을 지키려고
   box.className=base+' v-'+v.tone;box.innerHTML='';
-  const tag=document.createElement('span');tag.className='tag';tag.textContent={ok:'인용·가능',kak:'각하',gi:'기각',note:'참고'}[v.tone];
+  const tag=document.createElement('span');tag.className='tag';tag.textContent=VTAG[v.tone];
   const h=document.createElement('strong');h.textContent=fill(v.head);
   const b=document.createElement('div');b.textContent=fill(v.body);
   box.append(tag,h,b);
@@ -5684,6 +5706,10 @@ function renderEx(){
   const html=exHTML(txt);
   let fix='';const sf=val(ex.sfix,f);if(state.level==='s'&&sf) fix=`<p class="fix">바로잡기: ${esc(fill(sf))}</p>`;
   $('ex').innerHTML=html+fix;
+  if(brlOn&&txt){
+    const plain=fill(txt).split(/\n\s*\n/).map(p=>p.trim().replace(/^\[([^\]]+)\]\s*/,'$1: ')).join('\n')+(fix?'\n바로잡기: '+fill(sf):'');
+    $('ex').appendChild(brlBlock(plain));
+  }
   renderExEdit(sc,f);
 }
 function exHTML(txt){
@@ -5743,6 +5769,78 @@ $('rotate').onclick=()=>{
   save();renderAll();
 };
 $('resetCast').onclick=()=>{delete state.pick[curScene().id];save();renderAll();};
+
+/* ---------- 점자: braillify(2024 개정 한국 점자 규정)를 jsDelivr에서 필요할 때만 불러와 이 기기에서 바꾼다 ---------- */
+// "점자 함께 보기"를 켜면 설명·관계도 글·결론·판결요지·판시사항·Claude 답 아래에 유니코드 점자(⠁⠃…)가 붙는다.
+// 판례 패널에서는 점자 프린터·점자정보단말기용 BRF 파일(한 줄 40칸, 한 쪽 25줄)로도 받는다. 글은 서버로 보내지 않는다.
+const BRL_LIB='https://cdn.jsdelivr.net/npm/braillify@2.2.0/pkg/';
+const BRL_DROP=/[`●■★]/g;   // braillify가 바꾸지 못하는 글자
+const BRF_ASCII=" A1B'K2L@CIF/MSP\"E3H9O6R^DJG>NTQ,*5<-U8V.%[$+X!&;:4\\0Z7(_?W]#Y)=";   // 6점 → 북미 점자 ASCII(BRF)
+let brlOn=false;try{brlOn=localStorage.getItem('cc-brl')==='1';}catch(e){}
+let brlLib=null,brlLoading=null;const brlCache=new Map();
+function brlLoad(){
+  if(brlLib) return Promise.resolve(brlLib);
+  return brlLoading||(brlLoading=(async()=>{
+    const bg=await import(BRL_LIB+'index_bg.js'),imp={'./index_bg.js':bg};
+    let inst;
+    try{({instance:inst}=await WebAssembly.instantiateStreaming(fetch(BRL_LIB+'index_bg.wasm'),imp));}
+    catch(e){({instance:inst}=await WebAssembly.instantiate(await (await fetch(BRL_LIB+'index_bg.wasm')).arrayBuffer(),imp));}
+    bg.__wbg_set_wasm(inst.exports);
+    return brlLib=bg;
+  })().catch(e=>{brlLoading=null;throw e;}));
+}
+function brlLine(s){
+  try{return brlLib.translateToUnicode(s);}catch(e){}
+  // 바꾸지 못하는 글자가 섞이면 낱말마다 바꾸고, 그래도 안 되는 낱말은 글자마다 바꿔 그 글자만 뺀다
+  return s.split(' ').map(w=>{try{return brlLib.translateToUnicode(w);}catch(e){
+    return [...w].map(c=>{try{return brlLib.translateToUnicode(c);}catch(e){return '';}}).join('');}}).join('⠀');
+}
+function brlText(t){
+  t=String(t||'').replace(BRL_DROP,'').replace(/[ \t ]+/g,' ').replace(/\n{2,}/g,'\n').trim();
+  if(brlCache.has(t)) return brlCache.get(t);
+  const out=t.split('\n').map(l=>l.trim()?brlLine(l.trim()):'').join('\n');
+  if(brlCache.size>300) brlCache.clear();
+  brlCache.set(t,out);return out;
+}
+// 글 아래에 붙일 점자 칸. 변환기를 처음 불러오는 동안은 안내를 보여 준다.
+function brlBlock(text){
+  const d=document.createElement('div');d.className='brl';
+  const h=document.createElement('span');h.className='brl-h';h.textContent='점자';
+  const p=document.createElement('p');
+  if(brlLib) p.textContent=brlText(text);
+  else{p.textContent='점자로 바꾸는 중이에요…';brlLoad().then(()=>{p.textContent=brlText(text);}).catch(()=>{p.textContent='점자 변환기를 불러오지 못했어요. 연결을 확인해 주세요.';});}
+  d.append(h,p);return d;
+}
+// 유니코드 점자 → BRF. 낱말이 줄을 넘으면 다음 줄로, 한 낱말이 40칸보다 길면 잘라서 넘긴다.
+function brfOf(uni,W=40,H=25){
+  const lines=[];
+  for(const para of uni.split('\n')){
+    let cur='';
+    for(let w of para.split('⠀')){
+      while(w.length>W){if(cur){lines.push(cur);cur='';}lines.push(w.slice(0,W));w=w.slice(W);}
+      if(!cur) cur=w;else if(cur.length+1+w.length<=W) cur+='⠀'+w;else{lines.push(cur);cur=w;}
+    }
+    lines.push(cur);
+  }
+  const asc=lines.map(l=>[...l].map(c=>{const n=c.codePointAt(0)-0x2800;return n>=0&&n<64?BRF_ASCII[n]:' ';}).join('').replace(/\s+$/,''));
+  const pages=[];for(let i=0;i<asc.length;i+=H) pages.push(asc.slice(i,i+H).join('\r\n'));
+  return pages.join('\r\n\f');
+}
+async function brfDownload(name,text){
+  try{await brlLoad();}catch(e){alert('점자 변환기를 불러오지 못했어요. 연결을 확인해 주세요.');return;}
+  const url=URL.createObjectURL(new Blob([brfOf(brlText(text))],{type:'text/plain'}));
+  const a=document.createElement('a');a.href=url;a.download=name+'.brf';document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function renderBrlBtn(){const b=$('brlBtn');b.setAttribute('aria-pressed',String(brlOn));b.textContent=brlOn?'점자 끄기':'점자 함께 보기';
+  b.title=brlOn?'':'처음 켤 때 점자 변환기(약 2MB)를 받아요';}
+$('brlBtn').onclick=()=>{
+  brlOn=!brlOn;try{localStorage.setItem('cc-brl',brlOn?'1':'0');}catch(e){}
+  renderBrlBtn();if(brlOn) brlLoad().catch(()=>{});
+  caseUI.drawn=null;renderAll();renderFindBox();
+};
+renderBrlBtn();
+const answerText=t=>{const i=t.lastIndexOf('\n출처:');return (i<0?t:t.slice(0,i)).trim();};
 
 /* ---------- 화면 배치 ---------- */
 function applyLayout(){
@@ -6324,9 +6422,18 @@ function renderCaseBody(){
   [['판결요지',d.summary,true,''],['판시사항',d.holding,false,''],['전문',d.text,false,'full']].forEach(([t,txt,open,cls])=>{
     if(!txt) return;
     const dt=document.createElement('details');dt.open=open;const s=document.createElement('summary');s.textContent=t;
-    const p=document.createElement('p');p.textContent=txt;if(cls)p.className=cls;dt.append(s,p);box.appendChild(dt);});
+    const p=document.createElement('p');p.textContent=txt;if(cls)p.className=cls;dt.append(s,p);
+    if(brlOn&&!cls) dt.appendChild(brlBlock(txt));   // 전문은 너무 길어 점자 파일로만
+    box.appendChild(dt);});
   const chat=caseUI.chat[no]||[];
-  chat.forEach(m=>{const e=document.createElement('div');e.className=m.role==='user'?'q':'a';if(m.role==='user')e.textContent=m.content;else caseAnswer(e,m.content);$('caseChat').appendChild(e);});
+  chat.forEach(m=>{const e=document.createElement('div');e.className=m.role==='user'?'q':'a';if(m.role==='user')e.textContent=m.content;else{caseAnswer(e,m.content);if(brlOn&&m.content)e.appendChild(brlBlock(answerText(m.content)));}$('caseChat').appendChild(e);});
+  if(brlOn){
+    const b=document.createElement('button');b.className='lv';b.type='button';b.textContent='점자 파일(BRF) 받기';
+    b.title='점자 프린터나 점자정보단말기에서 열 수 있어요';
+    b.onclick=()=>brfDownload(d.no,[`${d.court} ${d.date} ${d.no} ${d.kind}`,d.name,'판결요지',d.summary,'판시사항',d.holding,
+      ...chat.filter(m=>m.content).map(m=>(m.role==='user'?'질문: ':'답: ')+answerText(m.content)),'전문',d.text].filter(Boolean).join('\n'));
+    const row=document.createElement('div');row.className='row';row.appendChild(b);box.appendChild(row);
+  }
   if(CFG&&!user){note('로그인하면 이 판결문에 대해 질문할 수 있어요. 답은 Claude가 판결문을 읽고 만들어요.');return;}
   CASE_QUICK.forEach(q=>{const b=document.createElement('button');b.className='lv';b.textContent=q;b.disabled=caseUI.busy;b.onclick=()=>askCase(q);$('caseQuick').appendChild(b);});
   $('caseForm').hidden=false;$('caseSend').disabled=caseUI.busy;
@@ -6543,7 +6650,7 @@ function renderFindBox(){
   const a=document.createElement('a');a.href=d.url;a.target='_blank';a.rel='noopener';a.textContent='법제처에서 보기';sub.appendChild(a);
   box.append(h,sub);
   const det=(t,open,fill)=>{const dt=document.createElement('details');dt.open=open;const s=document.createElement('summary');s.textContent=t;dt.appendChild(s);fill(dt);box.appendChild(dt);};
-  if(d.summary) det('판결요지',true,dt=>{const p=document.createElement('p');p.textContent=d.summary;dt.appendChild(p);});
+  if(d.summary) det('판결요지',true,dt=>{const p=document.createElement('p');p.textContent=d.summary;dt.appendChild(p);if(brlOn)dt.appendChild(brlBlock(d.summary));});
   if(d.statutes.length) det(`참조조문 ${d.statutes.length}개`,false,dt=>d.statutes.forEach(s=>{
     const p=document.createElement('p');p.className='law';const b=document.createElement('b');b.textContent=s.label+(s.title?`(${s.title})`:'');
     p.append(b,'\n'+(s.text||'조문을 가져오지 못했어요.')+(s.old&&s.text?'\n※ 현행 조문이에요. 판결은 옛 법을 적용했어요.':''));dt.appendChild(p);}));
