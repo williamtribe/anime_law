@@ -6,7 +6,7 @@
 <폴더>/script.json의 장면마다 그림(<폴더>/img/…)·제목(head)·자막(cap, |는 줄바꿈)·녹음 글(say, 없으면 cap)을 둔다.
 - 녹음: ELEVENLABS_API_KEY가 있으면 Adam(eleven_multilingual_v2, stability 0.45·similarity 0.8), 없거나 --draft면 macOS say(Yuna)로
   타이밍만 맞춘 초안을 만든다. <폴더>/audio/<id>.mp3에 두고, 글이 바뀐 장면만 다시 만든다.
-- 그림이 없으면 "짤 자리" 칸에 hint와 파일 이름을 보여 준다. img가 목록이면 나란히 놓고, bar:[x,y,w,h](그림 비율, 그림마다 다르면 목록의 목록)면 눈 작대기를 그린다.
+- 그림이 없으면 "짤 자리" 칸에 hint와 파일 이름을 보여 준다. img가 목록이면 나란히 놓고(seq:true면 장면 동안 한 장씩 넘긴다), bar:[x,y,w,h](그림 비율, 그림마다 다르면 목록의 목록)면 눈 작대기를 그린다.
 - hook:true면 boom 소리와 번쩍·흔들림으로 시작한다. shake:true면 장면 시작에 흔든다. card는 그림 대신 큰 글자 칸이다.
 - 릴스는 위(약 280px)·아래(약 220px)와 오른쪽 아래 아이콘이 가려서 내용을 가운데로 모은다. --stills면 장면마다 PNG만 찍는다.
 --fetch면 <폴더>/images.json({파일: {url, crop?:[좌,위,우,아래](비율)}})에서 없는 짤을 받아 자른다(다른 컴퓨터·클라우드에서 같은 짤을 쓰려고).
@@ -154,8 +154,13 @@ def visual(s):
     if s.get('card'):
         return card(s, w, h)
     names = s['img'] if isinstance(s['img'], list) else [s['img']]
+    if s.get('seq'):   # 한 장씩 넘길 그림들
+        return [tiles_of(s, [nm], w, h, k) for k, nm in enumerate(names)]
+    return tiles_of(s, names, w, h)
+
+def tiles_of(s, names, w, h, k0=0):
     n = len(names); gap = 30; cw = (w - gap * (n - 1)) // n
-    tiles = [load_img(s, nm, cw, h, k) for k, nm in enumerate(names)]
+    tiles = [load_img(s, nm, cw, h, k0 + k) for k, nm in enumerate(names)]
     out = Image.new('RGBA', (w, h), (0, 0, 0, 0))
     for i, t in enumerate(tiles):
         out.alpha_composite(t, (i * (cw + gap) + (cw - t.width) // 2, (h - t.height) // 2))
@@ -163,10 +168,9 @@ def visual(s):
 
 def text_layer(s, hook):
     im = Image.new('RGBA', (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
-    head = s.get('head') or SPEC['title']
-    hf = F(96 if hook else 64, 'Heavy' if hook else 'ExtraBold')
-    d.text((W / 2, HEAD_Y), head, font=hf, anchor='mm', fill=TXT if s.get('head') else SUB,
-           stroke_width=8 if hook else 0, stroke_fill=(0, 0, 0))
+    if s.get('head'):
+        hf = F(96 if hook else 64, 'Heavy' if hook else 'ExtraBold')
+        d.text((W / 2, HEAD_Y), s['head'], font=hf, anchor='mm', fill=TXT, stroke_width=8 if hook else 0, stroke_fill=(0, 0, 0))
     cf = F(46, 'Bold'); lines = wrap(d, s['cap'], cf, CAP_X1 - CAP_X0 - 60)
     lh = 66; bh = lh * len(lines) + 56
     d.rounded_rectangle((CAP_X0, CAP_Y, CAP_X1, CAP_Y + bh), 28, fill=(0, 0, 0, 150))
@@ -180,8 +184,11 @@ def ease(t):
 def frame(bg, scene, t, dur, idx, total_scenes):
     s, vis, txt = scene
     im = bg.copy().convert('RGBA')
+    tv = t
+    if isinstance(vis, list):   # seq: 장면을 n등분해 한 장씩
+        n = len(vis); j = min(n - 1, int(t / max(dur, 0.1) * n)); vis = vis[j]; tv = t - j * dur / n
     # 그림: 튀어나오며 들어오고 천천히 다가간다
-    k = ease(t / 0.35); z = (0.9 + 0.1 * k) * (1 + 0.05 * min(1, t / max(dur, 0.1)))
+    k = ease(tv / 0.35); z = (0.9 + 0.1 * k) * (1 + 0.05 * min(1, t / max(dur, 0.1)))
     v = vis.resize((max(1, int(vis.width * z)), max(1, int(vis.height * z))), Image.BILINEAR)
     if k < 1:
         a = v.getchannel('A').point(lambda p: int(p * k)); v.putalpha(a)
@@ -227,7 +234,7 @@ def main():
     out = os.path.abspath(arg('--out', os.path.join(DIR, 'reel.mp4')))
     if '--stills' in ARGS:
         for i, sc in enumerate(scenes):
-            frame(bg, sc, 2.0, 4.0, i, len(SC)).save(out.replace('.mp4', f'-{i + 1:02d}.png'))
+            frame(bg, sc, 2.5, 4.0, i, len(SC)).save(out.replace('.mp4', f'-{i + 1:02d}.png'))
         print('사진:', out.replace('.mp4', '-NN.png')); return
     starts, total, wav = make_audio()
     ends = starts[1:] + [total]
