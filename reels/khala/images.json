@@ -1,0 +1,59 @@
+{
+  "moon.jpg": {
+    "url": "https://img.newspim.com/news/2024/10/08/241008143112670_w.jpg",
+    "crop": [
+      0.243,
+      0.426,
+      0.757,
+      0.897
+    ]
+  },
+  "cho.jpg": {
+    "url": "https://img3.yna.co.kr/photo/yna/YH/2024/01/02/PYH2024010205850001300_P4.jpg",
+    "crop": [
+      0.367,
+      0.025,
+      0.65,
+      0.525
+    ]
+  },
+  "justice.jpg": {
+    "url": "http://img.etoday.co.kr/pto_db/2018/11/600/20181126093336_1274747_1200_1657.jpg"
+  },
+  "assimilate.jpg": {
+    "url": "https://static.wikia.nocookie.net/starcraft/images/d/dd/ZealotProbeHighTemplar_SC2-LotV_Cine1.jpg/revision/latest?cb=20150916084614"
+  },
+  "protoss.jpg": {
+    "url": "https://i.pinimg.com/originals/8e/4f/b5/8e4fb5241f3de534cb1e7fbba274157d.jpg"
+  },
+  "amon.jpg": {
+    "url": "https://i.ytimg.com/vi/G6CEapDnT7E/maxresdefault.jpg",
+    "crop": [
+      0,
+      0,
+      0.72,
+      0.76
+    ]
+  },
+  "darktemplar.jpg": {
+    "url": "https://i.ytimg.com/vi/VvzBiVWK0aA/hqdefault.jpg",
+    "crop": [
+      0.083,
+      0,
+      0.917,
+      0.74
+    ]
+  },
+  "pepe_think.jpg": {
+    "url": "https://i.kym-cdn.com/photos/images/original/002/139/744/c27.png"
+  },
+  "pepe_shock.jpg": {
+    "url": "https://i.kym-cdn.com/photos/images/original/002/165/977/616.png"
+  },
+  "news.jpg": {
+    "url": "https://img-s-msn-com.akamaized.net/tenant/amp/entityid/AA1X2kRu.img?w=1280&h=720&m=4&q=89"
+  },
+  "alliance.jpg": {
+    "url": "https://w0.peakpx.com/wallpaper/19/607/HD-wallpaper-starcraft-protoss-legacy-of-the-void.jpg"
+  }
+}
