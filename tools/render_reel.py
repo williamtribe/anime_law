@@ -6,9 +6,10 @@
 <폴더>/script.json의 장면마다 그림(<폴더>/img/…)·제목(head)·자막(cap, |는 줄바꿈)·녹음 글(say, 없으면 cap)을 둔다.
 - 녹음: ELEVENLABS_API_KEY가 있으면 Adam(eleven_multilingual_v2, stability 0.45·similarity 0.8), 없거나 --draft면 macOS say(Yuna)로
   타이밍만 맞춘 초안을 만든다. <폴더>/audio/<id>.mp3에 두고, 글이 바뀐 장면만 다시 만든다.
-- 그림이 없으면 "짤 자리" 칸에 hint와 파일 이름을 보여 준다. img가 목록이면 나란히 놓고, bar:[x,y,w,h](그림 비율)면 눈 작대기를 그린다.
+- 그림이 없으면 "짤 자리" 칸에 hint와 파일 이름을 보여 준다. img가 목록이면 나란히 놓고, bar:[x,y,w,h](그림 비율, 그림마다 다르면 목록의 목록)면 눈 작대기를 그린다.
 - hook:true면 boom 소리와 번쩍·흔들림으로 시작한다. shake:true면 장면 시작에 흔든다. card는 그림 대신 큰 글자 칸이다.
 - 릴스는 위(약 280px)·아래(약 220px)와 오른쪽 아래 아이콘이 가려서 내용을 가운데로 모은다. --stills면 장면마다 PNG만 찍는다.
+--fetch면 <폴더>/images.json({파일: {url, crop?:[좌,위,우,아래](비율)}})에서 없는 짤을 받아 자른다(다른 컴퓨터·클라우드에서 같은 짤을 쓰려고).
 저작권 있는 짤·실존 인물 사진은 <폴더>/img에만 두고(git 제외) 앱·사이트에 넣지 않는다.
 """
 import hashlib, json, math, os, shutil, subprocess, sys, urllib.request
@@ -122,14 +123,17 @@ def placeholder(w, h, s, name):
         d.text((w / 2, y), t, font=f, anchor='mm', fill=(255, 255, 255, 230 if i == 0 else 170)); y += 66 if i == 0 else 54
     return rounded(im, 36)
 
-def load_img(s, name, w, h):
+def load_img(s, name, w, h, k=0):
     p = os.path.join(DIR, 'img', name)
     if not os.path.exists(p):
         return placeholder(w, h, s, name)
     im = Image.open(p).convert('RGB')
     r = min(w / im.width, h / im.height); im = im.resize((max(1, int(im.width * r)), max(1, int(im.height * r))), Image.LANCZOS)
-    if s.get('bar'):   # 눈 작대기
-        x, y, bw, bh = s['bar']; ImageDraw.Draw(im).rectangle((im.width * x, im.height * y, im.width * (x + bw), im.height * (y + bh)), fill=(0, 0, 0))
+    bar = s.get('bar')
+    if bar and isinstance(bar[0], list):   # 그림마다 다른 작대기
+        bar = bar[k] if k < len(bar) else None
+    if bar:   # 눈 작대기
+        x, y, bw, bh = bar; ImageDraw.Draw(im).rectangle((im.width * x, im.height * y, im.width * (x + bw), im.height * (y + bh)), fill=(0, 0, 0))
     return rounded(im, 28)
 
 def card(s, w, h):
@@ -146,7 +150,7 @@ def visual(s):
         return card(s, w, h)
     names = s['img'] if isinstance(s['img'], list) else [s['img']]
     n = len(names); gap = 30; cw = (w - gap * (n - 1)) // n
-    tiles = [load_img(s, nm, cw, h) for nm in names]
+    tiles = [load_img(s, nm, cw, h, k) for k, nm in enumerate(names)]
     out = Image.new('RGBA', (w, h), (0, 0, 0, 0))
     for i, t in enumerate(tiles):
         out.alpha_composite(t, (i * (cw + gap) + (cw - t.width) // 2, (h - t.height) // 2))
@@ -194,7 +198,25 @@ def frame(bg, scene, t, dur, idx, total_scenes):
         im.alpha_composite(Image.new('RGBA', (W, H), (255, 255, 255, int(255 * (1 - t / 0.3)))))
     return im.convert('RGB')
 
+def fetch():
+    import io
+    os.makedirs(os.path.join(DIR, 'img'), exist_ok=True)
+    for name, v in json.load(open(os.path.join(DIR, 'images.json'), encoding='utf-8')).items():
+        dst = os.path.join(DIR, 'img', name)
+        if os.path.exists(dst):
+            continue
+        try:
+            raw = urllib.request.urlopen(urllib.request.Request(v['url'], headers={'User-Agent': 'Mozilla/5.0'}), timeout=30).read()
+            im = Image.open(io.BytesIO(raw)).convert('RGB')
+            if v.get('crop'):
+                l, t, r, b = v['crop']; im = im.crop((int(im.width * l), int(im.height * t), int(im.width * r), int(im.height * b)))
+            im.save(dst, quality=92); print('짤', name, im.size)
+        except Exception as e:
+            print('짤 못 받음', name, e)
+
 def main():
+    if '--fetch' in ARGS:
+        fetch()
     bg = background()
     scenes = [(s, visual(s), text_layer(s, s.get('hook'))) for s in SC]
     out = os.path.abspath(arg('--out', os.path.join(DIR, 'reel.mp4')))
