@@ -7,6 +7,7 @@
 - 녹음: ELEVENLABS_API_KEY가 있으면 Adam(eleven_multilingual_v2, stability 0.45·similarity 0.8), 없거나 --draft면 macOS say(Yuna)로
   타이밍만 맞춘 초안을 만든다. <폴더>/audio/<id>.mp3에 두고, 글이 바뀐 장면만 다시 만든다.
 - 그림이 없으면 "짤 자리" 칸에 hint와 파일 이름을 보여 준다. img가 목록이면 나란히 놓고(seq:true면 장면 동안 한 장씩 넘기고, stack:true면 위아래로 쌓는다), bar:[x,y,w,h](그림 비율, 그림마다 다르면 목록의 목록)면 눈 작대기를 그린다.
+- diag:[초, 초]면 그림 둘을 왼쪽 아래·오른쪽 위에 그 시각마다 띄운다(cap 없이 say만 읽는 첫 장면용, 진행 점·자막 없음).
 - hook:true면 boom 소리와 번쩍·흔들림으로 시작한다. cover:'heart'면 눈 가리개를 하트로, vs:{stability…}면 그 장면만 목소리 설정을 바꾼다. shake:true면 장면 시작에 흔든다. card는 그림 대신 큰 글자 칸이다.
 - 릴스는 위(약 280px)·아래(약 220px)와 오른쪽 아래 아이콘이 가려서 내용을 가운데로 모은다. --stills면 장면마다 PNG만 찍는다.
 --fetch면 <폴더>/images.json({파일: {url, crop?:[좌,위,우,아래](비율)}})에서 없는 짤을 받아 자른다(다른 컴퓨터·클라우드에서 같은 짤을 쓰려고).
@@ -138,9 +139,11 @@ def load_img(s, name, w, h, k=0):
     bar = s.get('bar')
     if bar and isinstance(bar[0], list):   # 그림마다 다른 작대기
         bar = bar[k] if k < len(bar) else None
-    if bar:   # 눈 가리개: 검은 작대기, cover:'heart'면 눈마다 하트
+    if bar:   # 가리개: 검은 작대기, cover:'heart'면 눈마다 하트, 'face'면 얼굴에 큰 하트 하나
         x, y, bw, bh = bar; d = ImageDraw.Draw(im)
-        if s.get('cover') == 'heart':
+        if s.get('cover') == 'face':
+            heart(d, im.width * (x + bw / 2), im.height * (y + bh / 2), im.width * bw / 2)
+        elif s.get('cover') == 'heart':
             r = im.width * bw * 0.2
             for cx in (x + bw * 0.25, x + bw * 0.75):
                 heart(d, im.width * cx, im.height * (y + bh / 2), r)
@@ -166,6 +169,8 @@ def visual(s):
     if s.get('card'):
         return card(s, w, h)
     names = s['img'] if isinstance(s['img'], list) else [s['img']]
+    if s.get('diag'):   # 왼쪽 아래·오른쪽 위에 하나씩(가운데는 비워 둔다)
+        return [load_img(s, nm, DIAG_SIZE, DIAG_SIZE, k) for k, nm in enumerate(names)]
     if s.get('seq'):   # 한 장씩 넘길 그림들
         return [tiles_of(s, [nm], w, h, k) for k, nm in enumerate(names)]
     return tiles_of(s, names, w, h)
@@ -189,6 +194,8 @@ def text_layer(s, hook):
     if s.get('head'):
         hf = F(96 if hook else 64, 'Heavy' if hook else 'ExtraBold')
         d.text((W / 2, HEAD_Y), s['head'], font=hf, anchor='mm', fill=TXT, stroke_width=8 if hook else 0, stroke_fill=(0, 0, 0))
+    if not s.get('cap'):   # 자막 없는 장면(녹음은 say)
+        return im
     cf = F(46, 'Bold'); lines = wrap(d, s['cap'], cf, CAP_X1 - CAP_X0 - 60)
     lh = 66; bh = lh * len(lines) + 56
     d.rounded_rectangle((CAP_X0, CAP_Y, CAP_X1, CAP_Y + bh), 28, fill=(0, 0, 0, 150))
@@ -199,9 +206,26 @@ def text_layer(s, hook):
 def ease(t):
     t = max(0.0, min(1.0, t)); return 1 - (1 - t) ** 3
 
+DIAG_SIZE, DIAG_AT = 420, [(290, 1300), (790, 620)]   # 칸 크기, 왼쪽 아래·오른쪽 위 가운데
+
+def pop(im, v, t, cx, cy, dx=0, dy=0):
+    k = ease(t / 0.35); z = 0.8 + 0.2 * k
+    v = v.resize((max(1, int(v.width * z)), max(1, int(v.height * z))), Image.BILINEAR)
+    if k < 1:
+        v.putalpha(v.getchannel('A').point(lambda p: int(p * k)))
+    im.alpha_composite(v, (int(cx - v.width / 2 + dx), int(cy - v.height / 2 + dy)))
+
 def frame(bg, scene, t, dur, idx, total_scenes):
     s, vis, txt = scene
     im = bg.copy().convert('RGBA')
+    if s.get('diag'):   # 그림마다 diag 초에 튀어나온다
+        dx = int(18 * math.sin(t * 90) * (1 - t / 0.6)) if s.get('hook') and t < 0.6 else 0
+        for v, (cx, cy), at in zip(vis, DIAG_AT, s['diag']):
+            if t >= at:
+                pop(im, v, t - at, cx, cy, dx)
+        if s.get('hook') and t < 0.3:
+            im.alpha_composite(Image.new('RGBA', (W, H), (255, 255, 255, int(255 * (1 - t / 0.3)))))
+        return im.convert('RGB')
     tv = t
     if isinstance(vis, list):   # seq: 장면을 n등분해 한 장씩
         n = len(vis); j = min(n - 1, int(t / max(dur, 0.1) * n)); vis = vis[j]; tv = t - j * dur / n
