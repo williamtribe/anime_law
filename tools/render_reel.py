@@ -6,7 +6,7 @@
 <폴더>/script.json의 장면마다 그림(<폴더>/img/…)·제목(head)·자막(cap, |는 줄바꿈)·녹음 글(say, 없으면 cap)을 둔다.
 - 녹음: ELEVENLABS_API_KEY가 있으면 Adam(eleven_multilingual_v2, stability 0.45·similarity 0.8), 없거나 --draft면 macOS say(Yuna)로
   타이밍만 맞춘 초안을 만든다. <폴더>/audio/<id>.mp3에 두고, 글이 바뀐 장면만 다시 만든다.
-- 그림이 없으면 "짤 자리" 칸에 hint와 파일 이름을 보여 준다. img가 목록이면 나란히 놓고(seq:true면 장면 동안 한 장씩 넘긴다), bar:[x,y,w,h](그림 비율, 그림마다 다르면 목록의 목록)면 눈 작대기를 그린다.
+- 그림이 없으면 "짤 자리" 칸에 hint와 파일 이름을 보여 준다. img가 목록이면 나란히 놓고(seq:true면 장면 동안 한 장씩 넘기고, stack:true면 위아래로 쌓는다), bar:[x,y,w,h](그림 비율, 그림마다 다르면 목록의 목록)면 눈 작대기를 그린다.
 - hook:true면 boom 소리와 번쩍·흔들림으로 시작한다. cover:'heart'면 눈 가리개를 하트로, vs:{stability…}면 그 장면만 목소리 설정을 바꾼다. shake:true면 장면 시작에 흔든다. card는 그림 대신 큰 글자 칸이다.
 - 릴스는 위(약 280px)·아래(약 220px)와 오른쪽 아래 아이콘이 가려서 내용을 가운데로 모은다. --stills면 장면마다 PNG만 찍는다.
 --fetch면 <폴더>/images.json({파일: {url, crop?:[좌,위,우,아래](비율)}})에서 없는 짤을 받아 자른다(다른 컴퓨터·클라우드에서 같은 짤을 쓰려고).
@@ -171,9 +171,15 @@ def visual(s):
     return tiles_of(s, names, w, h)
 
 def tiles_of(s, names, w, h, k0=0):
-    n = len(names); gap = 30; cw = (w - gap * (n - 1)) // n
+    n = len(names); gap = 30; out = Image.new('RGBA', (w, h), (0, 0, 0, 0))
+    if s.get('stack'):   # 위아래로 쌓기
+        tiles = [load_img(s, nm, w, (h - gap * (n - 1)) // n, k0 + k) for k, nm in enumerate(names)]
+        y = (h - sum(t.height for t in tiles) - gap * (n - 1)) // 2
+        for t in tiles:
+            out.alpha_composite(t, ((w - t.width) // 2, y)); y += t.height + gap
+        return out
+    cw = (w - gap * (n - 1)) // n
     tiles = [load_img(s, nm, cw, h, k0 + k) for k, nm in enumerate(names)]
-    out = Image.new('RGBA', (w, h), (0, 0, 0, 0))
     for i, t in enumerate(tiles):
         out.alpha_composite(t, (i * (cw + gap) + (cw - t.width) // 2, (h - t.height) // 2))
     return out
