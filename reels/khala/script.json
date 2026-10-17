@@ -114,7 +114,8 @@
       "id": "pepe0",
       "img": "pepe_sweat.jpg",
       "hint": "식은땀 흘리는 페페",
-      "cap": "아니에요.|그건 정말 위험한 생각이에요."
+      "cap": "아니에요.|그건 정말 위험한 생각이에요.",
+      "audio": "pepe0.take1x.mp3"
     },
     {
       "id": "pepe2",
