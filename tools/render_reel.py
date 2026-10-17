@@ -17,7 +17,12 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 W, H, FPS, RATE = 1080, 1920, 30, 48000
 FONT = '/System/Library/Fonts/AppleSDGothicNeo.ttc'
-F = lambda size, w='Bold': ImageFont.truetype(FONT, size, index={'Medium': 2, 'Bold': 6, 'ExtraBold': 14, 'Heavy': 16}[w])
+# 맥이 아니면 REEL_FONT_DIR의 Pretendard-{Medium,Bold,ExtraBold,Black}.otf를 쓴다
+FONT_DIR = os.environ.get('REEL_FONT_DIR')
+def F(size, w='Bold'):
+    if FONT_DIR or not os.path.exists(FONT):
+        return ImageFont.truetype(os.path.join(FONT_DIR or '.', f'Pretendard-{"Black" if w == "Heavy" else w}.otf'), size)
+    return ImageFont.truetype(FONT, size, index={'Medium': 2, 'Bold': 6, 'ExtraBold': 14, 'Heavy': 16}[w])
 ARGS = sys.argv[1:]
 DIR = os.path.abspath(next((a for a in ARGS if not a.startswith('--')), 'reels/khala'))
 arg = lambda k, d=None: ARGS[ARGS.index(k) + 1] if k in ARGS else d
