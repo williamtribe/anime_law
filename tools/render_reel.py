@@ -6,7 +6,7 @@
 <폴더>/script.json의 장면마다 그림(<폴더>/img/…)·제목(head)·자막(cap, |는 줄바꿈)·녹음 글(say, 없으면 cap)을 둔다.
 - 녹음: ELEVENLABS_API_KEY가 있으면 Adam(eleven_multilingual_v2, stability 0.45·similarity 0.8), 없거나 --draft면 macOS say(Yuna)로
   타이밍만 맞춘 초안을 만든다. <폴더>/audio/<id>.mp3에 두고, 글이 바뀐 장면만 다시 만든다.
-- 그림이 없으면 "짤 자리" 칸에 hint와 파일 이름을 보여 준다. img가 목록이면 나란히 놓고(seq:true면 장면 동안 한 장씩 넘기고, stack:true면 위아래로 쌓는다), bar:[x,y,w,h](그림 비율, 그림마다 다르면 목록의 목록)면 눈 작대기를 그린다.
+- 그림이 없으면 "짤 자리" 칸에 hint와 파일 이름을 보여 준다. img가 목록이면 나란히 놓고(seq:true면 장면 동안 한 장씩 넘기고(seq_at:[0, 초, …]면 그 시각마다), stack:true면 위아래로 쌓는다), bar:[x,y,w,h](그림 비율, 그림마다 다르면 목록의 목록)면 눈 작대기를 그린다.
 - diag:[초, 초]면 그림 둘을 왼쪽 아래·오른쪽 위에 그 시각마다 띄운다(cap 없이 say만 읽는 첫 장면용, 진행 점·자막 없음).
 - audio:'파일.mp3'면 새로 녹음하지 않고 <폴더>/audio/의 그 파일을 쓴다.
 - 대본의 vs(예: {"speed": 1.15})는 모든 장면에, 장면의 vs·gain(dB)은 그 장면에만 쓴다.
@@ -195,6 +195,25 @@ def tiles_of(s, names, w, h, k0=0):
         out.alpha_composite(t, (i * (cw + gap) + (cw - t.width) // 2, (h - t.height) // 2))
     return out
 
+# 한자는 Pretendard에 없어서 따로 그린다(맥 글꼴에는 있다)
+HANJA = os.environ.get('REEL_HANJA_FONT', '/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc')
+is_hanja = lambda c: '\u4e00' <= c <= '\u9fff'
+
+def text_mixed(d, xy, t, font, fill):
+    if not any(map(is_hanja, t)) or not os.path.exists(HANJA) or not (FONT_DIR or not os.path.exists(FONT)):
+        d.text(xy, t, font=font, anchor='mm', fill=fill); return
+    hf = ImageFont.truetype(HANJA, font.size)
+    runs, cur = [], ''
+    for c in t:   # 한자·그 밖의 글자로 나눈 토막
+        if cur and is_hanja(c) != is_hanja(cur[-1]):
+            runs.append(cur); cur = ''
+        cur += c
+    runs.append(cur)
+    fonts = [hf if is_hanja(r[0]) else font for r in runs]
+    x = xy[0] - sum(d.textlength(r, font=f) for r, f in zip(runs, fonts)) / 2
+    for r, f in zip(runs, fonts):
+        d.text((x, xy[1]), r, font=f, anchor='lm', fill=fill); x += d.textlength(r, font=f)
+
 def text_layer(s, hook):
     im = Image.new('RGBA', (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
     if s.get('head'):
@@ -206,7 +225,7 @@ def text_layer(s, hook):
     lh = 66; bh = lh * len(lines) + 56
     d.rounded_rectangle((CAP_X0, CAP_Y, CAP_X1, CAP_Y + bh), 28, fill=(0, 0, 0, 150))
     for i, t in enumerate(lines):
-        d.text(((CAP_X0 + CAP_X1) / 2, CAP_Y + 28 + lh * i + lh / 2), t, font=cf, anchor='mm', fill=TXT)
+        text_mixed(d, ((CAP_X0 + CAP_X1) / 2, CAP_Y + 28 + lh * i + lh / 2), t, cf, TXT)
     return im
 
 def ease(t):
@@ -234,7 +253,12 @@ def frame(bg, scene, t, dur, idx, total_scenes):
         return im.convert('RGB')
     tv = t
     if isinstance(vis, list):   # seq: 장면을 n등분해 한 장씩
-        n = len(vis); j = min(n - 1, int(t / max(dur, 0.1) * n)); vis = vis[j]; tv = t - j * dur / n
+        n = len(vis)
+        if s.get('seq_at'):   # 그림마다 바뀌는 시각(장면 녹음 기준 초)
+            at = s['seq_at']; j = max(i for i in range(n) if t >= at[i]); tv = t - at[j]
+        else:
+            j = min(n - 1, int(t / max(dur, 0.1) * n)); tv = t - j * dur / n
+        vis = vis[j]
     # 그림: 튀어나오며 들어오고 천천히 다가간다
     k = ease(tv / 0.35); z = (0.9 + 0.1 * k) * (1 + 0.05 * min(1, t / max(dur, 0.1)))
     v = vis.resize((max(1, int(vis.width * z)), max(1, int(vis.height * z))), Image.BILINEAR)
