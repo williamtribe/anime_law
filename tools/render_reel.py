@@ -1,0 +1,222 @@
+#!/usr/bin/env python3
+"""짤 + 내레이션 릴스(1080×1920 MP4)를 만든다. 앱 화면이 아니라 글·사진 슬라이드용이다.
+
+    ELEVENLABS_API_KEY=... python3 tools/render_reel.py reels/khala [--draft] [--stills] [--out reel.mp4]
+
+<폴더>/script.json의 장면마다 그림(<폴더>/img/…)·제목(head)·자막(cap, |는 줄바꿈)·녹음 글(say, 없으면 cap)을 둔다.
+- 녹음: ELEVENLABS_API_KEY가 있으면 Adam(eleven_multilingual_v2, stability 0.45·similarity 0.8), 없거나 --draft면 macOS say(Yuna)로
+  타이밍만 맞춘 초안을 만든다. <폴더>/audio/<id>.mp3에 두고, 글이 바뀐 장면만 다시 만든다.
+- 그림이 없으면 "짤 자리" 칸에 hint와 파일 이름을 보여 준다. img가 목록이면 나란히 놓고, bar:[x,y,w,h](그림 비율)면 눈 작대기를 그린다.
+- hook:true면 boom 소리와 번쩍·흔들림으로 시작한다. shake:true면 장면 시작에 흔든다. card는 그림 대신 큰 글자 칸이다.
+- 릴스는 위(약 280px)·아래(약 220px)와 오른쪽 아래 아이콘이 가려서 내용을 가운데로 모은다. --stills면 장면마다 PNG만 찍는다.
+저작권 있는 짤·실존 인물 사진은 <폴더>/img에만 두고(git 제외) 앱·사이트에 넣지 않는다.
+"""
+import hashlib, json, math, os, shutil, subprocess, sys, urllib.request
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+W, H, FPS, RATE = 1080, 1920, 30, 48000
+FONT = '/System/Library/Fonts/AppleSDGothicNeo.ttc'
+F = lambda size, w='Bold': ImageFont.truetype(FONT, size, index={'Medium': 2, 'Bold': 6, 'ExtraBold': 14, 'Heavy': 16}[w])
+ARGS = sys.argv[1:]
+DIR = os.path.abspath(next((a for a in ARGS if not a.startswith('--')), 'reels/khala'))
+arg = lambda k, d=None: ARGS[ARGS.index(k) + 1] if k in ARGS else d
+SPEC = json.load(open(os.path.join(DIR, 'script.json'), encoding='utf-8'))
+SC = SPEC['scenes']
+GAP, LEAD, HOLD = SPEC.get('gap', 0.35), 0.6, 1.2
+FF = shutil.which('ffmpeg') or sys.exit('ffmpeg가 없어요.')
+
+def say_text(s):
+    return s.get('say') or s['cap'].replace('|', ' ')
+
+# ---------- 녹음
+def pcm_of(path):
+    return subprocess.run([FF, '-loglevel', 'error', '-i', path, '-f', 's16le', '-ac', '2', '-ar', str(RATE), '-'],
+                          capture_output=True, check=True).stdout
+
+def make_audio():
+    key = None if '--draft' in ARGS else os.environ.get('ELEVENLABS_API_KEY')
+    kind = 'adam' if key else 'draft'
+    if not key:
+        print('ELEVENLABS_API_KEY가 없거나 --draft라서 macOS 목소리로 초안을 만들어요.')
+    adir = os.path.join(DIR, 'audio'); os.makedirs(adir, exist_ok=True)
+    for s in SC:
+        text = say_text(s)
+        sig = hashlib.sha1(f'{kind}:{SPEC.get("voice")}:{text}'.encode()).hexdigest()[:12]
+        mp3, sigf = os.path.join(adir, s['id'] + '.mp3'), os.path.join(adir, s['id'] + '.sig')
+        if os.path.exists(mp3) and os.path.exists(sigf) and open(sigf).read() == sig:
+            continue
+        if key:
+            body = {'text': text, 'model_id': 'eleven_multilingual_v2', 'voice_settings': {'stability': 0.45, 'similarity_boost': 0.8}}
+            req = urllib.request.Request(f'https://api.elevenlabs.io/v1/text-to-speech/{SPEC["voice"]}?output_format=pcm_48000',
+                data=json.dumps(body).encode(), headers={'xi-api-key': key, 'Content-Type': 'application/json', 'Accept': 'audio/pcm'})
+            with urllib.request.urlopen(req) as r:
+                raw = r.read()
+            subprocess.run([FF, '-y', '-loglevel', 'error', '-f', 's16le', '-ar', str(RATE), '-ac', '1', '-i', '-',
+                            '-ac', '2', '-ar', str(RATE), '-b:a', '192k', mp3], input=raw, check=True)
+        else:
+            aiff = mp3[:-4] + '.aiff'
+            subprocess.run(['say', '-v', 'Yuna', '-r', '200', '-o', aiff, text], check=True)
+            subprocess.run([FF, '-y', '-loglevel', 'error', '-i', aiff, '-ac', '2', '-ar', str(RATE), '-b:a', '192k', mp3], check=True)
+            os.remove(aiff)
+        open(sigf, 'w').write(sig)
+        print(f'{s["id"]}.mp3', text)
+    # 이어 붙이기: 처음 LEAD초 쉼(hook이면 boom이 여기서 터진다), 장면 사이 GAP초
+    pcm, starts = b'\0' * (int(RATE * LEAD) * 4), []
+    for s in SC:
+        starts.append(len(pcm) / (RATE * 4))
+        pcm += pcm_of(os.path.join(adir, s['id'] + '.mp3')) + b'\0' * (int(RATE * GAP) * 4)
+    pcm += b'\0' * (int(RATE * HOLD) * 4)
+    total = len(pcm) / (RATE * 4)
+    boom = os.path.join(DIR, SPEC['boom']) if SPEC.get('boom') and SC[0].get('hook') else None
+    allmp3 = os.path.join(adir, 'all.wav')
+    if boom and os.path.exists(boom):
+        b = bytearray(pcm_of(boom)); import array
+        a, bb = array.array('h', pcm), array.array('h', bytes(b))
+        for i in range(min(len(a), len(bb))):
+            a[i] = max(-32768, min(32767, a[i] + int(bb[i] * 0.6)))
+        pcm = a.tobytes()
+    subprocess.run([FF, '-y', '-loglevel', 'error', '-f', 's16le', '-ar', str(RATE), '-ac', '2', '-i', '-', allmp3], input=pcm, check=True)
+    starts[0] = 0.0   # 첫 장면은 처음부터 보여 준다
+    return starts, total, allmp3
+
+# ---------- 그림
+BG_TOP, BG_BOT = (12, 14, 30), (38, 22, 64)   # 칼라 같은 남보라
+TXT, SUB, ACC = (255, 255, 255), (190, 196, 230), (120, 200, 255)
+IMG_BOX = (70, 470, 1010, 1210)   # 그림 칸(좌,위,우,아래)
+CAP_Y, CAP_X0, CAP_X1 = 1260, 80, 1000   # 자막
+HEAD_Y = 330
+
+def background():
+    g = Image.new('RGB', (1, H))
+    for y in range(H):
+        t = y / (H - 1); g.putpixel((0, y), tuple(int(BG_TOP[i] + (BG_BOT[i] - BG_TOP[i]) * t) for i in range(3)))
+    bg = g.resize((W, H))
+    glow = Image.new('L', (W, H), 0); ImageDraw.Draw(glow).ellipse((90, 520, 990, 1300), fill=70)
+    return Image.composite(Image.new('RGB', (W, H), (90, 150, 255)), bg, glow.filter(ImageFilter.GaussianBlur(160)))
+
+def wrap(draw, text, font, width):
+    out = []
+    for para in text.split('|'):
+        line = ''
+        for word in para.split(' '):
+            t = (line + ' ' + word).strip()
+            if draw.textlength(t, font=font) <= width or not line:
+                line = t
+            else:
+                out.append(line); line = word
+        out.append(line)
+    return out
+
+def rounded(im, r):
+    m = Image.new('L', im.size, 0); ImageDraw.Draw(m).rounded_rectangle((0, 0, *im.size), r, fill=255)
+    im = im.convert('RGBA'); im.putalpha(Image.composite(im.getchannel('A'), m, m)); return im
+
+def placeholder(w, h, s, name):
+    im = Image.new('RGBA', (w, h), (255, 255, 255, 18)); d = ImageDraw.Draw(im)
+    d.rounded_rectangle((2, 2, w - 3, h - 3), 36, outline=(255, 255, 255, 110), width=4)
+    f1, f2 = F(44, 'ExtraBold'), F(34, 'Medium')
+    lines = ['짤 자리'] + wrap(d, s.get('hint', ''), f2, w - 80) + [f'img/{name}']
+    y = h / 2 - len(lines) * 30
+    for i, t in enumerate(lines):
+        f = f1 if i == 0 else f2
+        d.text((w / 2, y), t, font=f, anchor='mm', fill=(255, 255, 255, 230 if i == 0 else 170)); y += 66 if i == 0 else 54
+    return rounded(im, 36)
+
+def load_img(s, name, w, h):
+    p = os.path.join(DIR, 'img', name)
+    if not os.path.exists(p):
+        return placeholder(w, h, s, name)
+    im = Image.open(p).convert('RGB')
+    r = min(w / im.width, h / im.height); im = im.resize((max(1, int(im.width * r)), max(1, int(im.height * r))), Image.LANCZOS)
+    if s.get('bar'):   # 눈 작대기
+        x, y, bw, bh = s['bar']; ImageDraw.Draw(im).rectangle((im.width * x, im.height * y, im.width * (x + bw), im.height * (y + bh)), fill=(0, 0, 0))
+    return rounded(im, 28)
+
+def card(s, w, h):
+    im = Image.new('RGBA', (w, h), (255, 255, 255, 22)); d = ImageDraw.Draw(im)
+    lines = s['card'].split('\n'); f = F(78 if len(lines) <= 2 else 60, 'ExtraBold')
+    step = f.size * 1.6; y = h / 2 - step * (len(lines) - 1) / 2
+    for t in lines:
+        d.text((w / 2, y), t, font=f, anchor='mm', fill=ACC if len(lines) <= 2 else TXT); y += step
+    return rounded(im, 36)
+
+def visual(s):
+    x0, y0, x1, y1 = IMG_BOX; w, h = x1 - x0, y1 - y0
+    if s.get('card'):
+        return card(s, w, h)
+    names = s['img'] if isinstance(s['img'], list) else [s['img']]
+    n = len(names); gap = 30; cw = (w - gap * (n - 1)) // n
+    tiles = [load_img(s, nm, cw, h) for nm in names]
+    out = Image.new('RGBA', (w, h), (0, 0, 0, 0))
+    for i, t in enumerate(tiles):
+        out.alpha_composite(t, (i * (cw + gap) + (cw - t.width) // 2, (h - t.height) // 2))
+    return out
+
+def text_layer(s, hook):
+    im = Image.new('RGBA', (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    head = s.get('head') or SPEC['title']
+    hf = F(96 if hook else 64, 'Heavy' if hook else 'ExtraBold')
+    d.text((W / 2, HEAD_Y), head, font=hf, anchor='mm', fill=TXT if s.get('head') else SUB,
+           stroke_width=8 if hook else 0, stroke_fill=(0, 0, 0))
+    cf = F(46, 'Bold'); lines = wrap(d, s['cap'], cf, CAP_X1 - CAP_X0 - 60)
+    lh = 66; bh = lh * len(lines) + 56
+    d.rounded_rectangle((CAP_X0, CAP_Y, CAP_X1, CAP_Y + bh), 28, fill=(0, 0, 0, 150))
+    for i, t in enumerate(lines):
+        d.text(((CAP_X0 + CAP_X1) / 2, CAP_Y + 28 + lh * i + lh / 2), t, font=cf, anchor='mm', fill=TXT)
+    return im
+
+def ease(t):
+    t = max(0.0, min(1.0, t)); return 1 - (1 - t) ** 3
+
+def frame(bg, scene, t, dur, idx, total_scenes):
+    s, vis, txt = scene
+    im = bg.copy().convert('RGBA')
+    # 그림: 튀어나오며 들어오고 천천히 다가간다
+    k = ease(t / 0.35); z = (0.9 + 0.1 * k) * (1 + 0.05 * min(1, t / max(dur, 0.1)))
+    v = vis.resize((max(1, int(vis.width * z)), max(1, int(vis.height * z))), Image.BILINEAR)
+    if k < 1:
+        a = v.getchannel('A').point(lambda p: int(p * k)); v.putalpha(a)
+    cx, cy = (IMG_BOX[0] + IMG_BOX[2]) // 2, (IMG_BOX[1] + IMG_BOX[3]) // 2
+    dx = dy = 0
+    if (s.get('shake') or s.get('hook')) and t < 0.6:
+        dx, dy = int(18 * math.sin(t * 90) * (1 - t / 0.6)), int(10 * math.cos(t * 70) * (1 - t / 0.6))
+    im.alpha_composite(v, (cx - v.width // 2 + dx, cy - v.height // 2 + dy))
+    ta = ease(t / 0.25)
+    if ta < 1:
+        tl = txt.copy(); tl.putalpha(tl.getchannel('A').point(lambda p: int(p * ta))); im.alpha_composite(tl, (dx, dy))
+    else:
+        im.alpha_composite(txt, (dx, dy))
+    d = ImageDraw.Draw(im)   # 진행 점
+    for i in range(total_scenes):
+        x = W / 2 + (i - (total_scenes - 1) / 2) * 26
+        d.ellipse((x - 6, 1700 - 6, x + 6, 1700 + 6), fill=(255, 255, 255, 230 if i == idx else 70))
+    if s.get('hook') and t < 0.3:   # 번쩍
+        im.alpha_composite(Image.new('RGBA', (W, H), (255, 255, 255, int(255 * (1 - t / 0.3)))))
+    return im.convert('RGB')
+
+def main():
+    bg = background()
+    scenes = [(s, visual(s), text_layer(s, s.get('hook'))) for s in SC]
+    out = os.path.abspath(arg('--out', os.path.join(DIR, 'reel.mp4')))
+    if '--stills' in ARGS:
+        for i, sc in enumerate(scenes):
+            frame(bg, sc, 2.0, 4.0, i, len(SC)).save(out.replace('.mp4', f'-{i + 1:02d}.png'))
+        print('사진:', out.replace('.mp4', '-NN.png')); return
+    starts, total, wav = make_audio()
+    ends = starts[1:] + [total]
+    n = int(total * FPS)
+    p = subprocess.Popen([FF, '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-',
+                          '-i', wav, '-c:v', 'libx264', '-preset', 'medium', '-crf', '19', '-pix_fmt', 'yuv420p',
+                          '-c:a', 'aac', '-b:a', '192k', '-ar', str(RATE), '-shortest', '-movflags', '+faststart', out], stdin=subprocess.PIPE)
+    i = 0
+    for f in range(n):
+        t = f / FPS
+        while i < len(SC) - 1 and t >= starts[i + 1]:
+            i += 1
+        p.stdin.write(frame(bg, scenes[i], t - starts[i], ends[i] - starts[i], i, len(SC)).tobytes())
+        if f % 300 == 0:
+            print(f'{f}/{n}', end=' ', flush=True)
+    p.stdin.close(); p.wait()
+    print('\n완료:', out, f'{total:.1f}초')
+
+main()
