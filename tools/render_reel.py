@@ -8,6 +8,7 @@
   타이밍만 맞춘 초안을 만든다. <폴더>/audio/<id>.mp3에 두고, 글이 바뀐 장면만 다시 만든다.
 - 그림이 없으면 "짤 자리" 칸에 hint와 파일 이름을 보여 준다. img가 목록이면 나란히 놓고(seq:true면 장면 동안 한 장씩 넘기고, stack:true면 위아래로 쌓는다), bar:[x,y,w,h](그림 비율, 그림마다 다르면 목록의 목록)면 눈 작대기를 그린다.
 - diag:[초, 초]면 그림 둘을 왼쪽 아래·오른쪽 위에 그 시각마다 띄운다(cap 없이 say만 읽는 첫 장면용, 진행 점·자막 없음).
+- 대본의 vs(예: {"speed": 1.15})는 모든 장면에, 장면의 vs·gain(dB)은 그 장면에만 쓴다.
 - hook:true면 boom 소리와 번쩍·흔들림으로 시작한다. cover:'heart'면 눈 가리개를 하트로, vs:{stability…}면 그 장면만 목소리 설정을 바꾼다. shake:true면 장면 시작에 흔든다. card는 그림 대신 큰 글자 칸이다.
 - 릴스는 위(약 280px)·아래(약 220px)와 오른쪽 아래 아이콘이 가려서 내용을 가운데로 모은다. --stills면 장면마다 PNG만 찍는다.
 --fetch면 <폴더>/images.json({파일: {url, crop?:[좌,위,우,아래](비율)}})에서 없는 짤을 받아 자른다(다른 컴퓨터·클라우드에서 같은 짤을 쓰려고).
@@ -48,8 +49,10 @@ def make_audio():
     adir = os.path.join(DIR, 'audio'); os.makedirs(adir, exist_ok=True)
     for s in SC:
         text = say_text(s)
-        vs = {'stability': 0.45, 'similarity_boost': 0.8, **s.get('vs', {})}   # 장면마다 vs로 덮어쓴다
-        sig = hashlib.sha1(f'{kind}:{SPEC.get("voice")}:{text}{":" + json.dumps(s["vs"]) if s.get("vs") else ""}'.encode()).hexdigest()[:12]
+        # 목소리 설정: 기본값 ← 대본 전체 vs ← 장면 vs(speed는 0.7~1.2). gain은 장면 소리 크기(dB)
+        vs = {'stability': 0.45, 'similarity_boost': 0.8, **SPEC.get('vs', {}), **s.get('vs', {})}; gain = s.get('gain', 0)
+        extra = json.dumps({**SPEC.get('vs', {}), **s.get('vs', {})}, sort_keys=True) if (SPEC.get('vs') or s.get('vs')) else ''
+        sig = hashlib.sha1(f'{kind}:{SPEC.get("voice")}:{text}{":" + extra if extra else ""}{f":g{gain}" if gain else ""}'.encode()).hexdigest()[:12]
         mp3, sigf = os.path.join(adir, s['id'] + '.mp3'), os.path.join(adir, s['id'] + '.sig')
         if os.path.exists(mp3) and os.path.exists(sigf) and open(sigf).read() == sig:
             continue
@@ -60,7 +63,7 @@ def make_audio():
             with urllib.request.urlopen(req) as r:
                 raw = r.read()
             subprocess.run([FF, '-y', '-loglevel', 'error', '-f', 's16le', '-ar', str(RATE), '-ac', '1', '-i', '-',
-                            '-ac', '2', '-ar', str(RATE), '-b:a', '192k', mp3], input=raw, check=True)
+                            '-af', f'volume={gain}dB,alimiter=limit=0.9', '-ac', '2', '-ar', str(RATE), '-b:a', '192k', mp3], input=raw, check=True)
         else:
             aiff = mp3[:-4] + '.aiff'
             subprocess.run(['say', '-v', 'Yuna', '-r', '200', '-o', aiff, text], check=True)
