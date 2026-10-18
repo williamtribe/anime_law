@@ -10,7 +10,7 @@
 - diag:[초, 초]면 그림 둘을 왼쪽 아래·오른쪽 위에 그 시각마다 띄운다(cap 없이 say만 읽는 첫 장면용, 진행 점·자막 없음).
 - audio:'파일.mp3'면 새로 녹음하지 않고 <폴더>/audio/의 그 파일을 쓴다.
 - 대본의 vs(예: {"speed": 1.15})는 모든 장면에, 장면의 vs·gain(dB)은 그 장면에만 쓴다.
-- hook:true면 boom 소리와 번쩍·흔들림으로 시작한다. cover:'heart'면 눈 가리개를 하트로, vs:{stability…}면 그 장면만 목소리 설정을 바꾼다. shake:true면 장면 시작에 흔든다. card는 그림 대신 큰 글자 칸이다.
+- hook:true면 boom 소리와 번쩍·흔들림으로 시작한다. cover:'heart'면 눈 가리개를 하트로, vs:{stability…}면 그 장면만 목소리 설정을 바꾼다. shake:true면 그림이 나올 때마다 흔든다. note는 그림 밑 작은 글(녹음 안 함). card는 그림 대신 큰 글자 칸이다.
 - 릴스는 위(약 280px)·아래(약 220px)와 오른쪽 아래 아이콘이 가려서 내용을 가운데로 모은다. --stills면 장면마다 PNG만 찍는다.
 --fetch면 <폴더>/images.json({파일: {url, crop?:[좌,위,우,아래](비율)}})에서 없는 짤을 받아 자른다(다른 컴퓨터·클라우드에서 같은 짤을 쓰려고).
 저작권 있는 짤·실존 인물 사진은 <폴더>/img에만 두고(git 제외) 앱·사이트에 넣지 않는다.
@@ -171,14 +171,14 @@ def card(s, w, h):
     return rounded(im, 36)
 
 def visual(s):
-    x0, y0, x1, y1 = IMG_BOX; w, h = x1 - x0, y1 - y0
+    x0, y0, x1, y1 = IMG_BOX; w, h = x1 - x0, y1 - y0 - (NOTE_H if s.get('note') else 0)
     if s.get('card'):
         return card(s, w, h)
     names = s['img'] if isinstance(s['img'], list) else [s['img']]
     if s.get('diag'):   # 왼쪽 아래·오른쪽 위에 하나씩(가운데는 비워 둔다)
         return [load_img(s, nm, DIAG_SIZE, DIAG_SIZE, k) for k, nm in enumerate(names)]
     if s.get('seq'):   # 한 장씩 넘길 그림들
-        return [tiles_of(s, [nm], w, h, k) for k, nm in enumerate(names)]
+        return [tiles_of(s, nm if isinstance(nm, list) else [nm], w, h, k) for k, nm in enumerate(names)]   # 목록이면 한 번에(stack)
     return tiles_of(s, names, w, h)
 
 def tiles_of(s, names, w, h, k0=0):
@@ -214,8 +214,13 @@ def text_mixed(d, xy, t, font, fill):
     for r, f in zip(runs, fonts):
         d.text((x, xy[1]), r, font=f, anchor='lm', fill=fill); x += d.textlength(r, font=f)
 
+NOTE_H = 90   # note: 그림 밑 작은 글 자리
+
 def text_layer(s, hook):
     im = Image.new('RGBA', (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    if s.get('note'):   # 녹음하지 않는 작은 글(그림 바로 밑)
+        d.text((W / 2, IMG_BOX[3] - NOTE_H / 2 + 6), s['note'], font=F(38, 'Bold'), anchor='mm', fill=(255, 236, 170),
+               stroke_width=4, stroke_fill=(0, 0, 0))
     if s.get('head'):
         hf = F(96 if hook else 64, 'Heavy' if hook else 'ExtraBold')
         d.text((W / 2, HEAD_Y), s['head'], font=hf, anchor='mm', fill=TXT, stroke_width=8 if hook else 0, stroke_fill=(0, 0, 0))
@@ -231,7 +236,7 @@ def text_layer(s, hook):
 def ease(t):
     t = max(0.0, min(1.0, t)); return 1 - (1 - t) ** 3
 
-DIAG_SIZE, DIAG_AT = 420, [(290, 1300), (790, 620)]   # 칸 크기, 왼쪽 아래·오른쪽 위 가운데
+DIAG_SIZE, DIAG_AT = 360, [(280, 1150), (800, 770)]   # 칸 크기, 왼쪽 아래·오른쪽 위 가운데(위아래는 글자 효과 자리)
 
 def pop(im, v, t, cx, cy, dx=0, dy=0):
     k = ease(t / 0.35); z = 0.8 + 0.2 * k
@@ -264,10 +269,12 @@ def frame(bg, scene, t, dur, idx, total_scenes):
     v = vis.resize((max(1, int(vis.width * z)), max(1, int(vis.height * z))), Image.BILINEAR)
     if k < 1:
         a = v.getchannel('A').point(lambda p: int(p * k)); v.putalpha(a)
-    cx, cy = (IMG_BOX[0] + IMG_BOX[2]) // 2, (IMG_BOX[1] + IMG_BOX[3]) // 2
+    cx, cy = (IMG_BOX[0] + IMG_BOX[2]) // 2, (IMG_BOX[1] + IMG_BOX[3] - (NOTE_H if s.get('note') else 0)) // 2
     dx = dy = 0
-    if (s.get('shake') or s.get('hook')) and t < 0.6:
+    if s.get('hook') and t < 0.6:
         dx, dy = int(18 * math.sin(t * 90) * (1 - t / 0.6)), int(10 * math.cos(t * 70) * (1 - t / 0.6))
+    elif s.get('shake') and tv < 0.8:   # 그림이 나올 때마다 세게 흔든다
+        dx, dy = int(40 * math.sin(tv * 80) * (1 - tv / 0.8)), int(22 * math.cos(tv * 65) * (1 - tv / 0.8))
     im.alpha_composite(v, (cx - v.width // 2 + dx, cy - v.height // 2 + dy))
     ta = ease(t / 0.25)
     if ta < 1:
