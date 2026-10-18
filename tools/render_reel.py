@@ -249,7 +249,7 @@ DIAG_SIZE, DIAG_AT = 360, [(280, 1150), (800, 770)]   # 칸 크기, 왼쪽 아�
 
 def pop(im, v, t, cx, cy, dx=0, dy=0):
     k = ease(t / 0.35); z = 0.8 + 0.2 * k
-    v = v.resize((max(1, int(v.width * z)), max(1, int(v.height * z))), Image.BILINEAR)
+    v = v.resize((max(1, int(v.width * z)), max(1, int(v.height * z))), Image.BICUBIC)
     if k < 1:
         v.putalpha(v.getchannel('A').point(lambda p: int(p * k)))
     im.alpha_composite(v, (int(cx - v.width / 2 + dx), int(cy - v.height / 2 + dy)))
@@ -275,7 +275,7 @@ def frame(bg, scene, t, dur, idx, total_scenes):
         vis = vis[j]
     # 그림: 튀어나오며 들어오고 천천히 다가간다
     k = ease(tv / 0.35); z = (0.9 + 0.1 * k) * (1 + 0.05 * min(1, t / max(dur, 0.1)))
-    v = vis.resize((max(1, int(vis.width * z)), max(1, int(vis.height * z))), Image.BILINEAR)
+    v = vis.resize((max(1, int(vis.width * z)), max(1, int(vis.height * z))), Image.BICUBIC)
     if k < 1:
         a = v.getchannel('A').point(lambda p: int(p * k)); v.putalpha(a)
     cx, cy = (IMG_BOX[0] + IMG_BOX[2]) // 2, (IMG_BOX[1] + IMG_BOX[3] - (NOTE_H if s.get('note') else 0)) // 2
@@ -340,7 +340,7 @@ def main():
     ends = starts[1:] + [total]
     n = int(total * FPS)
     p = subprocess.Popen([FF, '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-',
-                          '-i', wav, '-c:v', 'libx264', '-preset', 'medium', '-crf', '19', '-pix_fmt', 'yuv420p',
+                          '-i', wav, '-c:v', 'libx264', '-preset', 'slow', '-crf', '15', '-tune', 'stillimage', '-pix_fmt', 'yuv420p',
                           '-c:a', 'aac', '-b:a', '192k', '-ar', str(RATE), '-shortest', '-movflags', '+faststart', out], stdin=subprocess.PIPE)
     i = 0
     for f in range(n):
