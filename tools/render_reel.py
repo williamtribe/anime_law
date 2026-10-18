@@ -9,6 +9,7 @@
 - 그림이 없으면 "짤 자리" 칸에 hint와 파일 이름을 보여 준다. img가 목록이면 나란히 놓고(seq:true면 장면 동안 한 장씩 넘기고(seq_at:[0, 초, …]면 그 시각마다), stack:true면 위아래로 쌓는다), bar:[x,y,w,h](그림 비율, 그림마다 다르면 목록의 목록)면 눈 작대기를 그린다.
 - diag:[초, 초]면 그림 둘을 왼쪽 아래·오른쪽 위에 그 시각마다 띄운다(cap 없이 say만 읽는 첫 장면용, 진행 점·자막 없음).
 - audio:'파일.mp3'면 새로 녹음하지 않고 <폴더>/audio/의 그 파일을 쓴다.
+- seq_on:[낱말, …]이면 녹음의 글자별 시각(ElevenLabs with-timestamps)에서 그 낱말이 시작될 때 다음 그림으로 넘긴다.
 - 대본·장면의 tempo(예: 1.12)는 녹음을 음높이 그대로 빨리 감는다(ElevenLabs speed 1.2 위로).
 - 대본의 vs(예: {"speed": 1.15})는 모든 장면에, 장면의 vs·gain(dB)은 그 장면에만 쓴다.
 - hook:true면 boom 소리와 번쩍·흔들림으로 시작한다. cover:'heart'면 눈 가리개를 하트로, vs:{stability…}면 그 장면만 목소리 설정을 바꾼다. shake:true면 그림이 나올 때마다 흔든다. note는 그림 밑 작은 글(녹음 안 함). card는 그림 대신 큰 글자 칸이다.
@@ -16,7 +17,7 @@
 --fetch면 <폴더>/images.json({파일: {url, crop?:[좌,위,우,아래](비율)}})에서 없는 짤을 받아 자른다(다른 컴퓨터·클라우드에서 같은 짤을 쓰려고).
 저작권 있는 짤·실존 인물 사진은 <폴더>/img에만 두고(git 제외) 앱·사이트에 넣지 않는다.
 """
-import hashlib, json, math, os, shutil, subprocess, sys, urllib.request
+import base64, hashlib, json, math, os, shutil, subprocess, sys, urllib.request
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 W, H, FPS, RATE = 1080, 1920, 30, 48000
@@ -66,10 +67,13 @@ def make_audio():
             continue
         if key:
             body = {'text': text, 'model_id': 'eleven_multilingual_v2', 'voice_settings': vs}
-            req = urllib.request.Request(f'https://api.elevenlabs.io/v1/text-to-speech/{SPEC["voice"]}?output_format=pcm_48000',
-                data=json.dumps(body).encode(), headers={'xi-api-key': key, 'Content-Type': 'application/json', 'Accept': 'audio/pcm'})
+            # with-timestamps: 글자마다 시작 시각도 받아 seq_on에 쓴다(<id>.align.json)
+            req = urllib.request.Request(f'https://api.elevenlabs.io/v1/text-to-speech/{SPEC["voice"]}/with-timestamps?output_format=pcm_48000',
+                data=json.dumps(body).encode(), headers={'xi-api-key': key, 'Content-Type': 'application/json'})
             with urllib.request.urlopen(req) as r:
-                raw = r.read()
+                res = json.load(r)
+            raw = base64.b64decode(res['audio_base64'])
+            json.dump(res.get('alignment'), open(os.path.join(adir, s['id'] + '.align.json'), 'w'), ensure_ascii=False)
             subprocess.run([FF, '-y', '-loglevel', 'error', '-f', 's16le', '-ar', str(RATE), '-ac', '1', '-i', '-',
                             '-af', f'volume={gain}dB,alimiter=limit=0.9', '-ac', '2', '-ar', str(RATE), '-b:a', '192k', mp3], input=raw, check=True)
         else:
@@ -321,6 +325,18 @@ def main():
             frame(bg, sc, 2.5, 4.0, i, len(SC)).save(out.replace('.mp4', f'-{i + 1:02d}.png'))
         print('사진:', out.replace('.mp4', '-NN.png')); return
     starts, total, wav = make_audio()
+    for s in SC:   # seq_on: 그 낱말을 말하기 시작할 때 다음 그림으로
+        if s.get('seq_on'):
+            al = os.path.join(DIR, 'audio', s['id'] + '.align.json')
+            if not os.path.exists(al):
+                print('정렬 정보가 없어 seq_on을 못 써요:', s['id']); continue
+            a = json.load(open(al)); chars = ''.join(a['characters']); at, i = [0.0], 0
+            for w in s['seq_on']:
+                i = chars.find(w, i)
+                if i < 0:
+                    sys.exit(f'{s["id"]}: "{w}"를 녹음 글에서 못 찾았어요.')
+                at.append(max(0.0, a['character_start_times_seconds'][i] - 0.12))
+            s['seq_at'] = at
     ends = starts[1:] + [total]
     n = int(total * FPS)
     p = subprocess.Popen([FF, '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-',
