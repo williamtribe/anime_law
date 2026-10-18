@@ -10,6 +10,9 @@
 - diag:[초, 초]면 그림 둘을 왼쪽 아래·오른쪽 위에 그 시각마다 띄운다(cap 없이 say만 읽는 첫 장면용, 진행 점·자막 없음).
 - audio:'파일.mp3'면 새로 녹음하지 않고 <폴더>/audio/의 그 파일을 쓴다.
 - seq_on:[낱말, …]이면 녹음의 글자별 시각(ElevenLabs with-timestamps)에서 그 낱말이 시작될 때 다음 그림으로 넘긴다.
+- 자막의 *낱말*은 노란색으로 강조한다. punch_on:[낱말]이면 그 낱말에서 화면을 순간 확대·번쩍한다.
+- 효과음: 대본의 sfx {이름: [ElevenLabs 효과음 설명, 초]}로 audio/sfx_<이름>.mp3를 만든다. trans_sfx는 장면이 바뀔 때마다,
+  장면의 sfx [[이름, 낱말|null, 크기]]는 그 낱말을 말할 때 섞는다.
 - 대본·장면의 tempo(예: 1.12)는 녹음을 음높이 그대로 빨리 감는다(ElevenLabs speed 1.2 위로).
 - 대본의 vs(예: {"speed": 1.15})는 모든 장면에, 장면의 vs·gain(dB)은 그 장면에만 쓴다.
 - hook:true면 boom 소리와 번쩍·흔들림으로 시작한다. cover:'heart'면 눈 가리개를 하트로, vs:{stability…}면 그 장면만 목소리 설정을 바꾼다. shake:true면 그림이 나올 때마다 흔든다. note는 그림 밑 작은 글(녹음 안 함). card는 그림 대신 큰 글자 칸이다.
@@ -36,8 +39,8 @@ SC = SPEC['scenes']
 GAP, LEAD, HOLD = SPEC.get('gap', 0.35), 0.6, 1.2
 FF = shutil.which('ffmpeg') or sys.exit('ffmpeg가 없어요.')
 
-def say_text(s):
-    return s.get('say') or s['cap'].replace('|', ' ')
+def say_text(s):   # 자막의 |는 줄바꿈, *낱말*은 노란 강조(읽을 때는 뺀다)
+    return s.get('say') or s['cap'].replace('|', ' ').replace('*', '')
 
 # ---------- 녹음
 def pcm_of(path, tempo=1):
@@ -98,9 +101,41 @@ def make_audio():
         for i in range(min(len(a), len(bb))):
             a[i] = max(-32768, min(32767, a[i] + int(bb[i] * 0.6)))
         pcm = a.tobytes()
-    subprocess.run([FF, '-y', '-loglevel', 'error', '-f', 's16le', '-ar', str(RATE), '-ac', '2', '-i', '-', allmp3], input=pcm, check=True)
-    starts[0] = 0.0   # 첫 장면은 처음부터 보여 준다
-    return starts, total, allmp3
+    return starts, total, pcm, allmp3
+
+# ---------- 효과음(ElevenLabs sound-generation, <폴더>/audio/sfx_<이름>.mp3)
+def sfx_file(name):
+    f = os.path.join(DIR, 'audio', f'sfx_{name}.mp3')
+    if not os.path.exists(f):
+        prompt, dur = SPEC['sfx'][name]
+        req = urllib.request.Request('https://api.elevenlabs.io/v1/sound-generation',
+            data=json.dumps({'text': prompt, 'duration_seconds': dur, 'prompt_influence': 0.5}).encode(),
+            headers={'xi-api-key': os.environ['ELEVENLABS_API_KEY'], 'Content-Type': 'application/json'})
+        with urllib.request.urlopen(req) as r:
+            open(f, 'wb').write(r.read())
+        print('효과음', name, prompt)
+    return f
+
+def mix(pcm, path, at, vol):
+    import array
+    a, b = array.array('h', pcm), array.array('h', pcm_of(path))
+    o = max(0, int(at * RATE)) * 2
+    for i in range(min(len(b), len(a) - o)):
+        a[o + i] = max(-32768, min(32767, a[o + i] + int(b[i] * vol)))
+    return a.tobytes()
+
+def word_times(s, words):
+    """녹음의 글자별 시각(원래 녹음 기준 초)에서 낱말마다 시작 시각을 찾는다. 정렬 정보가 없으면 None."""
+    al = os.path.join(DIR, 'audio', s['id'] + '.align.json')
+    if not os.path.exists(al):
+        return None
+    a = json.load(open(al)); chars = ''.join(a['characters']); out, i = [], 0
+    for w in words:
+        i = chars.find(w, i)
+        if i < 0:
+            sys.exit(f'{s["id"]}: "{w}"를 녹음 글에서 못 찾았어요.')
+        out.append(a['character_start_times_seconds'][i])
+    return out
 
 # ---------- 그림
 BG_TOP, BG_BOT = (12, 14, 30), (38, 22, 64)   # 칼라 같은 남보라
@@ -208,20 +243,27 @@ def tiles_of(s, names, w, h, k0=0):
 HANJA = os.environ.get('REEL_HANJA_FONT', '/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc')
 is_hanja = lambda c: '\u4e00' <= c <= '\u9fff'
 
-def text_mixed(d, xy, t, font, fill):
-    if not any(map(is_hanja, t)) or not os.path.exists(HANJA) or not (FONT_DIR or not os.path.exists(FONT)):
-        d.text(xy, t, font=font, anchor='mm', fill=fill); return
-    hf = ImageFont.truetype(HANJA, font.size)
-    runs, cur = [], ''
-    for c in t:   # 한자·그 밖의 글자로 나눈 토막
-        if cur and is_hanja(c) != is_hanja(cur[-1]):
-            runs.append(cur); cur = ''
-        cur += c
-    runs.append(cur)
-    fonts = [hf if is_hanja(r[0]) else font for r in runs]
-    x = xy[0] - sum(d.textlength(r, font=f) for r, f in zip(runs, fonts)) / 2
-    for r, f in zip(runs, fonts):
-        d.text((x, xy[1]), r, font=f, anchor='lm', fill=fill); x += d.textlength(r, font=f)
+HL = (255, 214, 102)   # *강조* 색
+
+def text_mixed(d, xy, t, font, fill, hl=False):
+    """가운데 맞춰 한 줄을 그린다. *로 강조를 켜고 끄며, 줄이 끝날 때의 강조 상태를 돌려준다(다음 줄로 이어짐)."""
+    use_hanja = os.path.exists(HANJA) and (FONT_DIR or not os.path.exists(FONT))
+    hf = ImageFont.truetype(HANJA, font.size) if use_hanja and any(map(is_hanja, t)) else None
+    runs, cur, curk = [], '', None   # (글, 한자?, 강조?)
+    for c in t:
+        if c == '*':
+            hl = not hl; continue
+        k = (bool(hf) and is_hanja(c), hl)
+        if cur and k != curk:
+            runs.append((cur, *curk)); cur = ''
+        cur, curk = cur + c, k
+    if cur:
+        runs.append((cur, *curk))
+    fnt = lambda r: hf if r[1] else font
+    x = xy[0] - sum(d.textlength(r[0], font=fnt(r)) for r in runs) / 2
+    for r in runs:
+        d.text((x, xy[1]), r[0], font=fnt(r), anchor='lm', fill=HL if r[2] else fill); x += d.textlength(r[0], font=fnt(r))
+    return hl
 
 NOTE_H = 90   # note: 그림 밑 작은 글 자리
 
@@ -238,8 +280,9 @@ def text_layer(s, hook):
     cf = F(46, 'Bold'); lines = wrap(d, s['cap'], cf, CAP_X1 - CAP_X0 - 60)
     lh = 66; bh = lh * len(lines) + 56
     d.rounded_rectangle((CAP_X0, CAP_Y, CAP_X1, CAP_Y + bh), 28, fill=(0, 0, 0, 150))
+    hl = False
     for i, t in enumerate(lines):
-        text_mixed(d, ((CAP_X0 + CAP_X1) / 2, CAP_Y + 28 + lh * i + lh / 2), t, cf, TXT)
+        hl = text_mixed(d, ((CAP_X0 + CAP_X1) / 2, CAP_Y + 28 + lh * i + lh / 2), t, cf, TXT, hl)
     return im
 
 def ease(t):
@@ -275,6 +318,8 @@ def frame(bg, scene, t, dur, idx, total_scenes):
         vis = vis[j]
     # 그림: 튀어나오며 들어오고 천천히 다가간다
     k = ease(tv / 0.35); z = (0.9 + 0.1 * k) * (1 + 0.05 * min(1, t / max(dur, 0.1)))
+    pk = max([1 - (t - p) / 0.35 for p in s.get('_punch', []) if 0 <= t - p < 0.35] or [0])   # punch_on
+    z *= 1 + 0.1 * pk
     v = vis.resize((max(1, int(vis.width * z)), max(1, int(vis.height * z))), Image.BICUBIC)
     if k < 1:
         a = v.getchannel('A').point(lambda p: int(p * k)); v.putalpha(a)
@@ -294,6 +339,8 @@ def frame(bg, scene, t, dur, idx, total_scenes):
     for i in range(total_scenes):
         x = W / 2 + (i - (total_scenes - 1) / 2) * 26
         d.ellipse((x - 6, 1700 - 6, x + 6, 1700 + 6), fill=(255, 255, 255, 230 if i == idx else 70))
+    if pk > 0:   # punch_on 번쩍
+        im.alpha_composite(Image.new('RGBA', (W, H), (255, 255, 255, int(70 * pk))))
     if s.get('hook') and t < 0.3:   # 번쩍
         im.alpha_composite(Image.new('RGBA', (W, H), (255, 255, 255, int(255 * (1 - t / 0.3)))))
     return im.convert('RGB')
@@ -324,19 +371,24 @@ def main():
         for i, sc in enumerate(scenes):
             frame(bg, sc, 2.5, 4.0, i, len(SC)).save(out.replace('.mp4', f'-{i + 1:02d}.png'))
         print('사진:', out.replace('.mp4', '-NN.png')); return
-    starts, total, wav = make_audio()
-    for s in SC:   # seq_on: 그 낱말을 말하기 시작할 때 다음 그림으로
-        if s.get('seq_on'):
-            al = os.path.join(DIR, 'audio', s['id'] + '.align.json')
-            if not os.path.exists(al):
-                print('정렬 정보가 없어 seq_on을 못 써요:', s['id']); continue
-            a = json.load(open(al)); chars = ''.join(a['characters']); at, i = [0.0], 0
-            for w in s['seq_on']:
-                i = chars.find(w, i)
-                if i < 0:
-                    sys.exit(f'{s["id"]}: "{w}"를 녹음 글에서 못 찾았어요.')
-                at.append(max(0.0, a['character_start_times_seconds'][i] - 0.12))
-            s['seq_at'] = at
+    starts, total, pcm, wav = make_audio()
+    for k, s in enumerate(SC):
+        if s.get('seq_on'):   # 그 낱말을 말하기 시작할 때 다음 그림으로
+            ts = word_times(s, s['seq_on'])
+            if ts is None:
+                print('정렬 정보가 없어 seq_on을 못 써요:', s['id'])
+            else:
+                s['seq_at'] = [0.0] + [max(0.0, x - 0.12) for x in ts]
+        if s.get('punch_on'):   # 그 낱말에서 화면을 순간 확대·번쩍(장면 기준 초)
+            s['_punch'] = [x / tempo_of(s) for x in (word_times(s, s['punch_on']) or [])]
+        if k and SPEC.get('trans_sfx'):   # 장면이 바뀔 때마다 휙
+            pcm = mix(pcm, sfx_file(SPEC['trans_sfx']), starts[k] - 0.18, SPEC.get('trans_vol', 0.25))
+        for e in s.get('sfx', []):   # [이름, 낱말|null, 소리 크기?]
+            at = (word_times(s, [e[1]]) or [0])[0] / tempo_of(s) if e[1] else 0
+            pcm = mix(pcm, sfx_file(e[0]), starts[k] + at - 0.05, e[2] if len(e) > 2 else 0.5)
+    subprocess.run([FF, '-y', '-loglevel', 'error', '-f', 's16le', '-ar', str(RATE), '-ac', '2', '-i', '-', '-af', 'alimiter=limit=0.9', wav],
+                   input=pcm, check=True)
+    starts[0] = 0.0   # 첫 장면은 처음부터 보여 준다
     ends = starts[1:] + [total]
     n = int(total * FPS)
     p = subprocess.Popen([FF, '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-',
