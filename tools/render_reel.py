@@ -9,6 +9,7 @@
 - 그림이 없으면 "짤 자리" 칸에 hint와 파일 이름을 보여 준다. img가 목록이면 나란히 놓고(seq:true면 장면 동안 한 장씩 넘기고(seq_at:[0, 초, …]면 그 시각마다), stack:true면 위아래로 쌓는다), bar:[x,y,w,h](그림 비율, 그림마다 다르면 목록의 목록)면 눈 작대기를 그린다.
 - diag:[초, 초]면 그림 둘을 왼쪽 아래·오른쪽 위에 그 시각마다 띄운다(cap 없이 say만 읽는 첫 장면용, 진행 점·자막 없음).
 - audio:'파일.mp3'면 새로 녹음하지 않고 <폴더>/audio/의 그 파일을 쓴다.
+- 대본·장면의 tempo(예: 1.12)는 녹음을 음높이 그대로 빨리 감는다(ElevenLabs speed 1.2 위로).
 - 대본의 vs(예: {"speed": 1.15})는 모든 장면에, 장면의 vs·gain(dB)은 그 장면에만 쓴다.
 - hook:true면 boom 소리와 번쩍·흔들림으로 시작한다. cover:'heart'면 눈 가리개를 하트로, vs:{stability…}면 그 장면만 목소리 설정을 바꾼다. shake:true면 그림이 나올 때마다 흔든다. note는 그림 밑 작은 글(녹음 안 함). card는 그림 대신 큰 글자 칸이다.
 - 릴스는 위(약 280px)·아래(약 220px)와 오른쪽 아래 아이콘이 가려서 내용을 가운데로 모은다. --stills면 장면마다 PNG만 찍는다.
@@ -38,9 +39,13 @@ def say_text(s):
     return s.get('say') or s['cap'].replace('|', ' ')
 
 # ---------- 녹음
-def pcm_of(path):
-    return subprocess.run([FF, '-loglevel', 'error', '-i', path, '-f', 's16le', '-ac', '2', '-ar', str(RATE), '-'],
+def pcm_of(path, tempo=1):
+    af = ['-af', f'atempo={tempo}'] if tempo != 1 else []
+    return subprocess.run([FF, '-loglevel', 'error', '-i', path, *af, '-f', 's16le', '-ac', '2', '-ar', str(RATE), '-'],
                           capture_output=True, check=True).stdout
+
+# 녹음 뒤에 음높이 그대로 빨리 감기(ElevenLabs speed는 1.2까지라서). seq_at·diag는 원래 녹음 기준 초로 적는다
+tempo_of = lambda s: s.get('tempo', SPEC.get('tempo', 1))
 
 def make_audio():
     key = None if '--draft' in ARGS else os.environ.get('ELEVENLABS_API_KEY')
@@ -78,7 +83,7 @@ def make_audio():
     pcm, starts = b'\0' * (int(RATE * LEAD) * 4), []
     for s in SC:
         starts.append(len(pcm) / (RATE * 4))
-        pcm += pcm_of(os.path.join(adir, s['id'] + '.mp3')) + b'\0' * (int(RATE * GAP) * 4)
+        pcm += pcm_of(os.path.join(adir, s['id'] + '.mp3'), tempo_of(s)) + b'\0' * (int(RATE * GAP) * 4)
     pcm += b'\0' * (int(RATE * HOLD) * 4)
     total = len(pcm) / (RATE * 4)
     boom = os.path.join(DIR, SPEC['boom']) if SPEC.get('boom') and SC[0].get('hook') else None
@@ -250,7 +255,7 @@ def frame(bg, scene, t, dur, idx, total_scenes):
     im = bg.copy().convert('RGBA')
     if s.get('diag'):   # 그림마다 diag 초에 튀어나온다
         dx = int(18 * math.sin(t * 90) * (1 - t / 0.6)) if s.get('hook') and t < 0.6 else 0
-        for v, (cx, cy), at in zip(vis, DIAG_AT, s['diag']):
+        for v, (cx, cy), at in zip(vis, DIAG_AT, [a / tempo_of(s) for a in s['diag']]):
             if t >= at:
                 pop(im, v, t - at, cx, cy, dx)
         if s.get('hook') and t < 0.3:
@@ -260,7 +265,7 @@ def frame(bg, scene, t, dur, idx, total_scenes):
     if isinstance(vis, list):   # seq: 장면을 n등분해 한 장씩
         n = len(vis)
         if s.get('seq_at'):   # 그림마다 바뀌는 시각(장면 녹음 기준 초)
-            at = s['seq_at']; j = max(i for i in range(n) if t >= at[i]); tv = t - at[j]
+            at = [a / tempo_of(s) for a in s['seq_at']]; j = max(i for i in range(n) if t >= at[i]); tv = t - at[j]
         else:
             j = min(n - 1, int(t / max(dur, 0.1) * n)); tv = t - j * dur / n
         vis = vis[j]
