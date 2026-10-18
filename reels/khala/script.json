@@ -118,9 +118,9 @@
     {
       "id": "amon",
       "img": [
-        "amon1.jpg",
-        "amon2.jpg",
-        "amon3.jpg"
+        "amon_ruin.jpg",
+        "amon_zap.jpg",
+        "artanis.jpg"
       ],
       "seq": true,
       "hint": "아몬에게 먹히는 프로토스(붉은 짤 셋, 사용자가 올린 것)",
@@ -151,8 +151,8 @@
     {
       "id": "judgedanger",
       "img": [
-        "amon1.jpg",
-        "amon2.jpg",
+        "amon_ruin.jpg",
+        "amon_zap.jpg",
         "b1984.jpg"
       ],
       "seq": true,
@@ -231,7 +231,7 @@
       "id": "distort",
       "img": [
         "news.jpg",
-        "fiery.jpg",
+        "amon_zap.jpg",
         "artanis.jpg"
       ],
       "hint": "법왜곡죄 뉴스(짧게), 아몬에게 먹히는 프로토스, 지배당한 아르타니스",
