@@ -140,8 +140,9 @@ def word_times(s, words):
 # ---------- 그림
 BG_TOP, BG_BOT = (12, 14, 30), (38, 22, 64)   # 칼라 같은 남보라
 TXT, SUB, ACC = (255, 255, 255), (190, 196, 230), (120, 200, 255)
-IMG_BOX = (70, 470, 1010, 1210)   # 그림 칸(좌,위,우,아래)
-CAP_Y, CAP_X0, CAP_X1 = 1260, 80, 1000   # 자막
+# 인스타 릴스는 좌우를 약 48px씩 잘라 보여 주고, 오른쪽 아래(x>905, y 1220~1850)에 버튼, y>1700에 아이디·글이 덮인다
+IMG_BOX = (100, 470, 980, 1200)   # 그림 칸(좌,위,우,아래)
+CAP_Y, CAP_X0, CAP_X1 = 1250, 80, 880   # 자막(오른쪽 버튼을 피해 왼쪽으로)
 HEAD_Y = 330
 
 def background():
@@ -277,8 +278,8 @@ def text_layer(s, hook):
         d.text((W / 2, HEAD_Y), s['head'], font=hf, anchor='mm', fill=TXT, stroke_width=8 if hook else 0, stroke_fill=(0, 0, 0))
     if not s.get('cap'):   # 자막 없는 장면(녹음은 say)
         return im
-    cf = F(46, 'Bold'); lines = wrap(d, s['cap'], cf, CAP_X1 - CAP_X0 - 60)
-    lh = 66; bh = lh * len(lines) + 56
+    cf = F(43, 'Bold'); lines = wrap(d, s['cap'], cf, CAP_X1 - CAP_X0 - 50)
+    lh = 62; bh = lh * len(lines) + 56
     d.rounded_rectangle((CAP_X0, CAP_Y, CAP_X1, CAP_Y + bh), 28, fill=(0, 0, 0, 150))
     hl = False
     for i, t in enumerate(lines):
@@ -335,8 +336,8 @@ def frame(bg, scene, t, dur, idx, total_scenes):
         tl = txt.copy(); tl.putalpha(tl.getchannel('A').point(lambda p: int(p * ta))); im.alpha_composite(tl, (dx, dy))
     else:
         im.alpha_composite(txt, (dx, dy))
-    d = ImageDraw.Draw(im)   # 진행 점
-    for i in range(total_scenes):
+    d = ImageDraw.Draw(im)   # 진행 점(dots:false면 안 그린다. 릴스에서는 아이디 줄과 겹친다)
+    for i in range(total_scenes if SPEC.get('dots', True) else 0):
         x = W / 2 + (i - (total_scenes - 1) / 2) * 26
         d.ellipse((x - 6, 1700 - 6, x + 6, 1700 + 6), fill=(255, 255, 255, 230 if i == idx else 70))
     if pk > 0:   # punch_on 번쩍
