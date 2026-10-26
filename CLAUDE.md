@@ -89,8 +89,8 @@
 
 ## 제약
 - 공개 서비스라 `SEED`와 화면에 실존 인물 사진·실제 기업 로고·저작권 있는 캐릭터 이미지를 넣지 않는다. 예전 커밋에는 남아 있으니 **저장소를 공개로 바꾸기 전에 git 기록에서 지워야 한다**(Cloudflare는 현재 파일만 배포하므로 비공개 저장소 배포는 괜찮다).
-- 예전 기본 인물 13명(지인 사진·기업 로고·캐릭터)은 Supabase `cast_people`(사진은 `img` 열의 data URL)에만 둔다. `tools/private_cast.py`가 git 기록(edce8bf)에서 꺼내 SQL을 만든다. 이 사진들을 `index.html`이나 `dist/`에 다시 넣지 않는다. 예외: 링크 미리보기·아이콘(`assets/og.jpg`, `assets/favicon.png`, `assets/apple-touch-icon.png`)은 사용자 결정으로 레제건설 이미지를 쓴다.
-  - `tier='login'`(11명)은 로그인하지 않은 방문자도 누구나, `tier='secret'`(조준한·김근형)은 `private_members` 이메일이 `unlock_private()` 비밀번호를 통과한 뒤에만 RLS로 보인다. `loadPrivateSeeds()`가 로그인 전후 모두 불러와 기본 인물로 바꾸고, 못 받으면 가상 인물 `SEED`를 쓴다.
+- 예전 기본 인물 12명(지인 사진·기업 로고·캐릭터)은 Supabase `cast_people`(사진은 `img` 열의 data URL)에만 둔다. `tools/private_cast.py`가 git 기록(edce8bf)에서 꺼내 SQL을 만든다. 이 사진들을 `index.html`이나 `dist/`에 다시 넣지 않는다. 예외: 링크 미리보기·아이콘(`assets/og.jpg`, `assets/favicon.png`, `assets/apple-touch-icon.png`)은 사용자 결정으로 레제건설 이미지를 쓴다.
+  - `tier='login'`(11명)은 로그인하지 않은 방문자도 누구나, `tier='secret'`(김근형)은 `private_members` 이메일이 `unlock_private()` 비밀번호를 통과한 뒤에만 RLS로 보인다. `loadPrivateSeeds()`가 로그인 전후 모두 불러와 기본 인물로 바꾸고, 못 받으면 가상 인물 `SEED`를 쓴다.
   - 허용 이메일과 비밀번호는 저장소·문서에 쓰지 않는다(DB의 `private_members`, `private_secret` 해시에만 있다).
 - Supabase 프로젝트는 `izoecepefqptejxhweuh`(서울)이다. 스키마를 바꾸면 `supabase/schema.sql`도 함께 고친다.
 - 사용자 사진은 비공개 버킷 `avatars/<user_id>/`에만 두고, RLS로 본인만 읽는다. 새 테이블·버킷을 만들면 반드시 RLS 정책을 함께 둔다.

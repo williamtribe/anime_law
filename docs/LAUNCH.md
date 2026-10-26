@@ -15,9 +15,9 @@
    - anon 키는 브라우저에 공개되는 키라 괜찮다. `service_role` 키는 절대 앱에 넣지 않는다.
 
 ## 1-1. 로그인한 사람의 기본 인물(cast_people)
-예전 기본 인물 13명(지인 사진, 기업 로고, 캐릭터 이미지)은 공개 빌드에 넣지 않고 Supabase `cast_people` 테이블에 둔다. 사진은 160px JPEG data URL로 `img` 열에 들어간다.
+예전 기본 인물 12명(지인 사진, 기업 로고, 캐릭터 이미지)은 공개 빌드에 넣지 않고 Supabase `cast_people` 테이블에 둔다. 사진은 160px JPEG data URL로 `img` 열에 들어간다.
 - `tier='login'`(11명): 로그인하지 않은 방문자도 누구나 기본 인물로 본다.
-- `tier='secret'`(조준한·김근형): `private_members`에 있는 이메일로 로그인한 뒤, 화면 위 "비공개 인물 비밀번호"를 통과해야 본다. 비밀번호는 `private_secret`에 bcrypt 해시로만 있고, 15분에 5번 틀리면 잠긴다.
+- `tier='secret'`(김근형): `private_members`에 있는 이메일로 로그인한 뒤, 화면 위 "비공개 인물 비밀번호"를 통과해야 본다. 비밀번호는 `private_secret`에 bcrypt 해시로만 있고, 15분에 5번 틀리면 잠긴다.
 - 서버에서 못 받으면(설정 없음·오프라인) 가상 인물(SEED)이 나온다.
 
 다시 넣거나 고칠 때(현재 프로젝트 `izoecepefqptejxhweuh`에는 이미 들어가 있다):

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""예전 기본 인물 13명을 git 기록에서 꺼내 Supabase cast_people에 넣는 SQL을 만든다.
+"""예전 기본 인물 중 12명(조준한은 뺐다)을 git 기록에서 꺼내 Supabase cast_people에 넣는 SQL을 만든다.
 
 사진은 저장소 파일이나 배포 빌드에 다시 넣지 않는다. 출력 SQL을 Supabase SQL Editor(또는 MCP execute_sql)에서 실행한다.
   python3 tools/private_cast.py --list          # 목록만
@@ -11,14 +11,15 @@ from PIL import Image
 
 COMMIT = 'edce8bf'          # 가상 인물로 바꾸기 직전의 main
 SIZE, QUALITY = 160, 80     # 관계도 원은 지름 80px라 2배 화면에도 충분하다
-SECRET = {'seed-jh', 'seed-kg'}   # 조준한·김근형: 허용 이메일 + 비밀번호
+SECRET = {'seed-kg'}   # 김근형: 허용 이메일 + 비밀번호
+DROP = {'seed-jh'}     # 조준한: 더 넣지 않는다(DB에서도 지웠다)
 # 예전 autoAssign의 NEUTRAL 순서(피해자 자리는 덴지부터) 뒤에 태그 인물
 ORDER = ['seed-dj','seed-yj','seed-sk','seed-sw','seed-cs','seed-kg','seed-rj','seed-mm',
-         'seed-jh','seed-mk','seed-wr','seed-rz','seed-ds']
+         'seed-mk','seed-wr','seed-rz','seed-ds']
 
 html = subprocess.run(['git', 'show', f'{COMMIT}:index.html'], capture_output=True, text=True, check=True).stdout
 rx = r'\{id:"(seed-[a-z]+)", name:"([^"]+)", (?:tag:"([a-z]+)", )?img:"data:image/jpeg;base64,([^"]+)"\}'
-people = sorted(re.findall(rx, html), key=lambda p: ORDER.index(p[0]))
+people = sorted([p for p in re.findall(rx, html) if p[0] not in DROP], key=lambda p: ORDER.index(p[0]))
 if len(people) != len(ORDER):
     sys.exit(f'{COMMIT}에서 {len(people)}명만 찾았어요.')
 
