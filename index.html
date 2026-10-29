@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>판례 캐스팅 — 책임재산의 보전</title>
+<title>판례 캐스팅 — 채권총론</title>
 <meta name="description" content="판례 속 당사자 자리에 아는 사람을 앉히고 사실을 바꾸면 결론이 바뀌어요. 채권자대위·채권자취소 변리사 민법 학습 앱.">
 <meta name="robots" content="noai, noimageai">
 <meta property="og:type" content="website">
@@ -43,9 +43,24 @@ h1{font:700 clamp(26px,6vw,38px)/1.2 "Gowun Batang","Nanum Myeongjo",serif;margi
 .lead{color:var(--muted);margin:0 0 18px;max-width:62ch}
 h2{font:700 19px/1.35 "Gowun Batang","Nanum Myeongjo",serif;margin:0 0 10px}
 button,select,input{font:inherit;color:inherit}
-.units{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
-.unit{border:1px solid var(--ink);background:transparent;border-radius:999px;padding:6px 14px;cursor:pointer}
+.units{display:grid;gap:8px;margin-bottom:14px}
+.toc-row{display:grid;grid-template-columns:44px minmax(0,1fr);align-items:start}
+.toc-row>div{display:flex;gap:8px;flex-wrap:wrap}
+.toc-lv{color:var(--muted);font-size:12px;padding-top:8px}
+.unit{border:1px solid var(--ink);background:transparent;border-radius:999px;padding:6px 14px;cursor:pointer;line-height:1.35}
+.unit small{color:var(--muted);font-size:12px;margin-left:5px}
 .unit[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
+.unit[aria-pressed="true"] small{color:inherit;opacity:.75}
+.toc-row.sub .unit{border-color:var(--line);padding:4px 11px;font-size:14px}
+.toc-row.sub .unit[aria-pressed="true"]{border-color:var(--ink)}
+.toc-all summary{cursor:pointer;color:var(--muted);font-size:13px;width:max-content}
+.toc-all ol{margin:6px 0 0;padding-left:14px;font-size:14px;list-style:none}
+.toc-all ol ol{margin:2px 0 6px}
+.toc-all li{margin:2px 0}
+.toc-all button{border:0;background:none;padding:0;color:var(--ink);cursor:pointer;text-align:left;font:inherit;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+.toc-all button[aria-current="true"]{font-weight:700;text-decoration-color:var(--ink)}
+.toc-all .toc-sc{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:13px;color:var(--muted)}
+.toc-all .toc-sc button{color:var(--muted)}
 .grid{display:grid;gap:18px}
 @media(min-width:900px){.grid{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}}
 section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
@@ -287,7 +302,7 @@ body.bk-docked main{container-type:inline-size}
 </head>
 <body>
 <main>
-  <h1>판례 캐스팅 · 채권자대위·취소</h1>
+  <h1>판례 캐스팅 · 채권총론</h1>
   <p class="lead">아는 사람을 A, B, C, D 자리에 앉히고, 사실을 켜고 끄며 결론이 어떻게 바뀌는지 보세요.</p>
   <p class="toshorts"><a href="shorts.html">쇼츠로 외우기 →</a> <span>노트필기로 만든 한 장짜리 카드를 위로 넘기며 외워요.</span></p>
   <div class="acct" id="acct" hidden></div>
@@ -300,7 +315,7 @@ body.bk-docked main{container-type:inline-size}
     <div class="row"><button class="btn" id="layoutReset">기본 배치로</button></div>
     <p class="note">좁은 화면에서는 항상 한 줄로 보여요. 3단은 넓은 화면에서 쓰기 좋아요.</p>
   </div>
-  <div class="units" id="units" role="group" aria-label="단원"></div>
+  <nav class="units" id="units" aria-label="목차"></nav>
 
   <div class="grid">
     <section data-panel="scene" aria-labelledby="h-scene">
@@ -8396,11 +8411,48 @@ function dbPut(p){return new Promise(res=>{if(!db)return res(false);try{const t=
 function dbDel(id){return new Promise(res=>{if(!db)return res(false);try{const t=db.transaction('people','readwrite');t.objectStore('people').delete(id);t.oncomplete=()=>res(true);t.onerror=()=>res(false);}catch(e){res(false);}});}
 
 /* ---------- 렌더 ---------- */
+// 목차: 편 › 단원 › 소단원(UNITS). 소단원은 id 앞글자로 단원을 정한다. 채권각론이 생기면 BOOKS에 편을 더한다.
+const BOOKS=[{id:'gen',title:'채권총론',chapters:[
+  {id:'dw',title:'채권자대위권',pages:'56–71쪽',test:u=>!/^(fr|as|du|pm|mu)\d/.test(u.id)&&!u.mine},
+  {id:'fr',title:'채권자취소권',pages:'71–109쪽',test:u=>/^fr\d/.test(u.id)},
+  {id:'as',title:'채권양도',pages:'111–129쪽',test:u=>/^as\d/.test(u.id)},
+  {id:'du',title:'채무인수',pages:'130–137쪽',test:u=>/^du\d/.test(u.id)},
+  {id:'pm',title:'변제',pages:'138–160쪽',test:u=>/^pm\d/.test(u.id)},
+  {id:'mu',title:'수인의 채권관계',pages:'184–218쪽',test:u=>/^mu\d/.test(u.id)}]},
+  {id:'mine',title:'내가 찾은 판례',chapters:[{id:'mine',title:'내가 찾은 판례',test:u=>u.mine}]}];
+function tocTree(){return BOOKS.map(b=>({...b,chapters:b.chapters.map(c=>({...c,units:UNITS.filter(c.test)})).filter(c=>c.units.length)})).filter(b=>b.chapters.length);}
+function unitShort(u){return u.title.replace(/^(취소|양도|인수|변제|수인)\s+/,'');}
+function goUnit(id,scene){state.unit=id;if(scene)state.scene[id]=scene;save();renderAll();}
 function renderUnits(){
-  const box=$('units');box.innerHTML='';
-  UNITS.forEach(u=>{const b=document.createElement('button');b.className='unit';b.textContent=u.title;
-    b.setAttribute('aria-pressed',String(u.id===curUnit().id));
-    b.onclick=()=>{state.unit=u.id;save();renderAll();};box.appendChild(b);});
+  const box=$('units'),tree=tocTree(),cu=curUnit();
+  const book=tree.find(b=>b.chapters.some(c=>c.units.includes(cu)))||tree[0];
+  const chap=book.chapters.find(c=>c.units.includes(cu))||book.chapters[0];
+  state.lastUnit=state.lastUnit||{};state.lastUnit[chap.id]=cu.id;   // 단원을 다시 누르면 마지막에 본 소단원으로
+  const pill=(label,small,on,go)=>{const b=document.createElement('button');b.className='unit';b.textContent=label;
+    if(small){const m=document.createElement('small');m.textContent=small;b.append(m);}
+    b.setAttribute('aria-pressed',String(on));b.onclick=go;return b;};
+  const row=(lv,cls,items)=>{const r=document.createElement('div');r.className='toc-row'+(cls?' '+cls:'');r.setAttribute('role','group');r.setAttribute('aria-label',lv);
+    const l=document.createElement('span');l.className='toc-lv';l.textContent=lv;const w=document.createElement('div');w.append(...items);r.append(l,w);return r;};
+  const enter=c=>{const last=state.lastUnit&&state.lastUnit[c.id];goUnit(c.units.some(u=>u.id===last)?last:c.units[0].id);};
+  box.innerHTML='';
+  box.append(row('편','',tree.map(b=>pill(b.title,'',b===book,()=>enter(b.chapters[0])))));
+  if(book.chapters.length>1) box.append(row('단원','',book.chapters.map(c=>pill(c.title,c.pages,c===chap,()=>enter(c)))));
+  box.append(row(book.chapters.length>1?'소단원':'단원','sub',chap.units.map(u=>pill(unitShort(u),'',u===cu,()=>goUnit(u.id)))));
+  // 전체 목차: 장면까지 한눈에 보고 바로 들어간다
+  const all=document.createElement('details');all.className='toc-all';all.open=!!state.tocOpen;
+  all.ontoggle=()=>{state.tocOpen=all.open;save();};
+  all.innerHTML='<summary>전체 목차 펼치기</summary>';
+  const ol=document.createElement('ol');
+  tree.forEach(b=>b.chapters.forEach(c=>{const li=document.createElement('li');
+    li.innerHTML=`<strong></strong> <small style="color:var(--muted)"></small>`;li.querySelector('strong').textContent=c.title;li.querySelector('small').textContent=c.pages||'';
+    const ul=document.createElement('ol');
+    c.units.forEach(u=>{const ui=document.createElement('li');const ub=document.createElement('button');ub.textContent=unitShort(u);
+      if(u===cu)ub.setAttribute('aria-current','true');ub.onclick=()=>goUnit(u.id);
+      const sc=document.createElement('div');sc.className='toc-sc';
+      if(u.scenes.length>1)u.scenes.forEach(x=>{const sb=document.createElement('button');sb.textContent=x.title;sb.onclick=()=>goUnit(u.id,x.id);sc.append(sb);});
+      ui.append(ub,sc);ul.append(ui);});
+    li.append(ul);ol.append(li);}));
+  all.append(ol);box.append(all);
 }
 function renderScenes(){
   const u=curUnit(),box=$('scenes');box.innerHTML='';
