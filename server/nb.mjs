@@ -37,18 +37,40 @@ export const RULES = `- 근거는 판결문 문단 번호([d1-20])와 판결문 
 
 export const client = env => new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
 
-// 구조화 출력 한 번. 노트 글은 캐시한다(같은 노트로 여러 번 물으면 싸고 빠르다).
-export async function structured(c, { system, note, user, schema, effort = 'medium', max_tokens = 16000, messages }) {
-  const msg = await c.beta.messages.stream({
-    model: MODEL, max_tokens,
-    betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
-    output_config: { effort, format: { type: 'json_schema', schema } },
-    system: [{ type: 'text', text: system }, ...(note ? [{ type: 'text', text: note, cache_control: { type: 'ephemeral' } }] : [])],
-    messages: messages || [{ role: 'user', content: user }]
-  }).finalMessage();
-  if (msg.stop_reason === 'refusal') throw new Error('이 요청에는 답할 수 없어요.');
-  if (msg.stop_reason === 'max_tokens') throw new Error('답이 길어져 끊겼어요. 다시 해 주세요.');
-  return JSON.parse(msg.content.filter(b => b.type === 'text').map(b => b.text).join(''));
+// Claude가 돌려준 오류 문구(400 등의 이유)
+export const errDetail = e => (e && e.error && e.error.error && e.error.error.message) || (e && e.message) || '';
+const lastJson = text => {
+  const m = [...text.matchAll(/```json\s*([\s\S]*?)```/g)].pop();
+  return JSON.parse(m ? m[1] : text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
+};
+
+// 구조화 출력. 노트 글은 캐시한다(같은 노트로 여러 번 물으면 싸고 빠르다).
+// 요청이 400으로 거절되면 ① 대체 모델 기능(fallbacks) 없이 ② 구조화 출력 없이(JSON을 글로 쓰게 하고 읽기) 차례로 다시 시도한다.
+// 시도마다 실패 이유는 tries에 남겨 화면의 작업 기록에 보여 준다.
+export async function structured(c, { system, note, user, schema, effort = 'medium', max_tokens = 16000, messages, tries = [] }) {
+  const sys = [{ type: 'text', text: system }, ...(note ? [{ type: 'text', text: note, cache_control: { type: 'ephemeral' } }] : [])];
+  const msgs = messages || [{ role: 'user', content: user }];
+  const read = msg => {
+    if (msg.stop_reason === 'refusal') throw new Error('이 요청에는 답할 수 없어요.');
+    if (msg.stop_reason === 'max_tokens') throw new Error('답이 길어져 끊겼어요. 다시 해 주세요.');
+    return msg.content.filter(b => b.type === 'text').map(b => b.text).join('');
+  };
+  const attempts = [
+    ['구조화 출력 + 대체 모델', () => c.beta.messages.stream({ model: MODEL, max_tokens, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default', output_config: { effort, format: { type: 'json_schema', schema } }, system: sys, messages: msgs }).finalMessage().then(m => JSON.parse(read(m)))],
+    ['구조화 출력', () => c.messages.stream({ model: MODEL, max_tokens, output_config: { effort, format: { type: 'json_schema', schema } }, system: sys, messages: msgs }).finalMessage().then(m => JSON.parse(read(m)))],
+    ['JSON 글', () => c.messages.stream({ model: MODEL, max_tokens, output_config: { effort }, system: [...sys, { type: 'text', text: `답은 아래 JSON 스키마에 맞는 JSON 하나만 \`\`\`json 블록으로 써요.\n${JSON.stringify(schema)}` }], messages: msgs }).finalMessage().then(m => lastJson(read(m)))]
+  ];
+  let last;
+  for (const [name, run] of attempts) {
+    try { const r = await run(); if (tries.length) tries.push(`${name}: 성공`); return r; }
+    catch (e) {
+      last = e;
+      const status = e && e.status;
+      tries.push(`${name}: ${status ? `오류 ${status} ` : ''}${errDetail(e).slice(0, 200)}`);
+      if (status !== 400 && !(e instanceof SyntaxError)) throw e;   // 400(요청 꼴 문제)과 JSON 읽기 실패만 다음 방법으로
+    }
+  }
+  throw last;
 }
 
 const obj = (props, req = Object.keys(props)) => ({ type: 'object', additionalProperties: false, required: req, properties: props });
@@ -93,7 +115,7 @@ note에는 판정 이유를 한 줄로 해요체로 써요.`,
 export function apiError(e) {
   if (e instanceof Anthropic.AuthenticationError) return '서버의 Claude API 키가 올바르지 않아요.';
   if (e instanceof Anthropic.RateLimitError) return '지금 요청이 많아요. 잠시 뒤에 다시 해 주세요.';
-  if (e instanceof Anthropic.APIError) return `Claude API 오류(${e.status || '연결'})가 났어요.`;
+  if (e instanceof Anthropic.APIError) return `Claude API 오류(${e.status || '연결'})가 났어요: ${errDetail(e).slice(0, 300)}`;
   return e && e.message || '처리하는 중에 문제가 생겼어요.';
 }
 

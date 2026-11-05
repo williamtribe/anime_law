@@ -106,7 +106,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
       } catch (e) {
         if (e instanceof Anthropic.AuthenticationError) res = { error: '서버의 Claude API 키가 올바르지 않아요.' };
         else if (e instanceof Anthropic.RateLimitError) res = { error: '지금 요청이 많아요. 잠시 뒤에 다시 해 주세요.' };
-        else if (e instanceof Anthropic.APIError) res = { error: `Claude API 오류(${e.status || '연결'})가 났어요.` };
+        else if (e instanceof Anthropic.APIError) res = { error: `Claude API 오류(${e.status || '연결'})가 났어요: ${((e.error && e.error.error && e.error.error.message) || e.message || '').slice(0, 300)}` };
         else res = { error: e.message || '판결을 찾는 중에 문제가 생겼어요.' };
       } finally {
         clearInterval(beat);

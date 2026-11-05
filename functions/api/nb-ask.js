@@ -24,14 +24,14 @@ export async function onRequestPost({ request, env }) {
   while (history.length && history[0].role !== 'user') history.shift();
   while (history.length && history[history.length - 1].role !== 'assistant') history.pop();
   return slowJson(async () => {
-    const c = client(env);
-    const r = await structured(c, {
+    const c = client(env), tries = [];
+    const r = await structured(c, { tries,
       system: `판결문 노트의 질문 에이전트예요. 노트에 모인 판결문들과 판결문 밖 자료를 근거로 질문에 답해요.\n${LEVELS[level]}\n답은 문장 단위로 나눠 sentences에 담고, 문장마다 근거 번호를 cites에 넣어요. 근거가 필요 없는 연결 문장은 만들지 말고, 모든 문장이 근거를 갖게 써요.\n${RULES}`,
       note: noteText(note),
       messages: [...history, { role: 'user', content: `[질문]\n${q}` }],
       schema: SCHEMA
     });
     const sentences = await verify(c, note, (r.sentences || []).slice(0, 30).map(s => ({ text: String(s.text || '').slice(0, 600), cites: s.cites || [] })));
-    return { sentences, stats: { total: sentences.length, ok: sentences.filter(s => s.ok).length }, level };
+    return { sentences, stats: { total: sentences.length, ok: sentences.filter(s => s.ok).length }, level, tries };
   });
 }

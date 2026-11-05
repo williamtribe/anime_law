@@ -4,6 +4,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { CASE_NO, cachedCase, caseStatutes, json } from '../../server/law.mjs';
 import { requireUser } from '../../server/auth.mjs';
+import { structured, errDetail } from '../../server/nb.mjs';
 
 const MODEL = 'claude-opus-5-5';
 const KEY = no => `graph:v1:${no}`;
@@ -119,16 +120,6 @@ export async function onRequestPost({ request, env, waitUntil }) {
   if (!env.ANTHROPIC_API_KEY) return json({ error: '서버에 ANTHROPIC_API_KEY가 설정되지 않았어요.' }, 503);
 
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
-  const stream = client.beta.messages.stream({
-    model: MODEL,
-    max_tokens: 32000,
-    // 안전 분류기가 요청을 거절하면 Anthropic이 권장하는 모델로 서버에서 다시 시도한다.
-    betas: ['server-side-fallback-2026-07-01'],
-    fallbacks: 'default',
-    output_config: { effort: 'medium', format: { type: 'json_schema', schema: SCHEMA } },
-    system: SYSTEM,
-    messages: [{ role: 'user', content: caseBlock(c, statutes) + '\n\n이 판결을 관계도 장면으로 정리해 주세요.' }]
-  });
 
   const enc = new TextEncoder();
   const out = new ReadableStream({
@@ -136,19 +127,17 @@ export async function onRequestPost({ request, env, waitUntil }) {
       const beat = setInterval(() => { try { ctrl.enqueue(enc.encode(' ')); } catch (e) {} }, 8000);
       let res;
       try {
-        const msg = await stream.finalMessage();
-        if (msg.stop_reason === 'refusal') res = { error: '이 판결은 정리할 수 없어요. 다른 판결을 골라 주세요.' };
-        else if (msg.stop_reason === 'max_tokens') res = { error: '정리가 길어져 끊겼어요. 다시 해 주세요.' };
-        else {
-          const text = msg.content.filter(b => b.type === 'text').map(b => b.text).join('');
-          const spec = tidy(JSON.parse(text));
+        // 구조화 출력 → 400이면 대체 모델 없이 → 그래도 400이면 JSON 글로(server/nb.mjs의 structured)
+        const raw = await structured(client, { system: SYSTEM, user: caseBlock(c, statutes) + '\n\n이 판결을 관계도 장면으로 정리해 주세요.', schema: SCHEMA, effort: 'medium', max_tokens: 32000 });
+        {
+          const spec = tidy(raw);
           res = { no, case: meta(c), statutes, spec };
           if (kv) try { await kv.put(KEY(no), JSON.stringify({ spec, at: new Date().toISOString() })); } catch (e) {}   // 한도를 넘어도 이번 답은 그대로 보낸다
         }
       } catch (e) {
         if (e instanceof Anthropic.AuthenticationError) res = { error: '서버의 Claude API 키가 올바르지 않아요.' };
         else if (e instanceof Anthropic.RateLimitError) res = { error: '지금 요청이 많아요. 잠시 뒤에 다시 해 주세요.' };
-        else if (e instanceof Anthropic.APIError) res = { error: `Claude API 오류(${e.status || '연결'})가 났어요.` };
+        else if (e instanceof Anthropic.APIError) res = { error: `Claude API 오류(${e.status || '연결'})가 났어요: ${errDetail(e).slice(0, 300)}` };
         else res = { error: e instanceof SyntaxError ? '정리 결과를 읽지 못했어요. 다시 해 주세요.' : (e.message || '관계도를 만드는 중에 문제가 생겼어요.') };
       } finally {
         clearInterval(beat);
@@ -156,7 +145,6 @@ export async function onRequestPost({ request, env, waitUntil }) {
         ctrl.close();
       }
     },
-    cancel() { stream.abort(); }
   });
   return new Response(out, { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
 }
