@@ -2,8 +2,9 @@
 // 사건번호로 검색(lawSearch.do, nb=)해 판례일련번호를 얻고, 본문(lawService.do)을 받는다.
 const DRF = 'https://www.law.go.kr/DRF';
 // 사건번호 꼴: 2016다1045 · 89다카35421 · 2012마712 · 2022스613 · 2020후10087(특허) …
-// 사건 부호 목록은 index.html의 CASE_RE와 함께 고친다.
-export const CASE_KINDS = '다카|다|나|가합|가단|가소|재다|마|스|므|르|브|느|두|누|구합|구단|도|노|고합|고단|그|라|카합|카단|카|후|허';
+// 사건 부호 목록(CASE_KINDS)은 jd-core.mjs에 있고, index.html의 CASE_RE와 함께 고친다.
+import { CASE_KINDS } from '../jd-core.mjs';   // 사건 부호는 판결문 엔진과 한 곳에서 관리한다
+export { CASE_KINDS };
 export const CASE_NO = new RegExp(`^\\d{2,4}(${CASE_KINDS})\\d{1,7}$`);
 
 const clean = s => String(s || '')
@@ -96,14 +97,17 @@ const arr = x => x == null ? [] : Array.isArray(x) ? x : [x];
 const firstNo = s => String(s || '').split(/[,\s]+/).find(x => CASE_NO.test(x)) || '';
 
 // 판례 찾기: 사건번호면 그 번호로, 아니면 대법원 판례에서 사건명 → 본문 순으로 찾는다.
-export async function searchCases(q, oc, origin) {
+// opts.cite: 이 사건번호를 본문에 적은 판결(인용·언급한 판결)을 모든 법원에서 찾는다. 공개 판례끼리만 잡힌다.
+export async function searchCases(q, oc, origin, opts = {}) {
   const base = { OC: oc, target: 'prec', type: 'JSON', display: '20' };
   const run = async extra => {
     const s = await drf('lawSearch.do', { ...base, ...extra }, origin);
     return arr(s && s.PrecSearch && s.PrecSearch.prec);
   };
   let list;
-  if (CASE_NO.test(q)) list = await run({ nb: q });
+  if (opts.cite) {
+    list = (await run({ query: q, search: '2', display: '50' })).filter(p => !String(p['사건번호'] || '').replace(/\s/g, '').split(',').includes(q));
+  } else if (CASE_NO.test(q)) list = await run({ nb: q });
   else {
     list = await run({ query: q, org: '400201' });
     if (!list.length) list = await run({ query: q, org: '400201', search: '2' });

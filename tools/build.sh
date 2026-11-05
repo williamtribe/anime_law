@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 node tools/check_scenes.js
 rm -rf dist && mkdir -p dist/vendor
-cp index.html privacy.html shorts.html judgment.html dist/
+cp index.html privacy.html shorts.html judgment.html notebook.html jd-core.mjs dist/
 cp vendor/supabase-*.js dist/vendor/
 cp -r assets dist/
 if [ -n "${SUPABASE_URL:-}" ] && [ -n "${SUPABASE_ANON_KEY:-}" ]; then

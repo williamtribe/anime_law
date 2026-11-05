@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>판결문 노트 — 판례 캐스팅</title>
+<meta name="description" content="판결문을 올리거나 사건번호·사건 설명으로 찾으면, 판결문을 나누고 서로 잇고 연대기로 세워 보여 줘요.">
+<meta name="robots" content="noai, noimageai">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="판례 캐스팅">
+<meta property="og:title" content="판결문 노트 — 판례 캐스팅">
+<meta property="og:description" content="판결문을 나누고, 서로 잇고, 연대기로 세워요.">
+<meta property="og:image" content="https://anime-law.pages.dev/assets/og.jpg">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=IBM+Plex+Sans+KR:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#F7F8F6;--card:#FFFFFF;--ink:#1D2433;--muted:#5E6572;--line:#D9DCD6;
+  --accent:#0E6E66;--mark:#FFF1B8;--note-bg:#ECEEF2;--warn:#8A5A12;--bad:#B03A2E;--ok:#0E6E66;
+  --crim:#B03A2E;--civ:#3B4A8C;--con:#8A5A12;--adm:#0E6E66;--etc:#5E6572;
+  box-sizing:border-box;color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --paper:#13161C;--card:#1B1F27;--ink:#E8EAEE;--muted:#9AA1AC;--line:#2C313A;
+  --accent:#4FB7AA;--mark:#4A4224;--note-bg:#252A33;--warn:#D9A55A;--bad:#E07A6C;--ok:#4FB7AA;
+  --crim:#E07A6C;--civ:#93A2E6;--con:#D9A55A;--adm:#4FB7AA;--etc:#9AA1AC;color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --paper:#13161C;--card:#1B1F27;--ink:#E8EAEE;--muted:#9AA1AC;--line:#2C313A;
+  --accent:#4FB7AA;--mark:#4A4224;--note-bg:#252A33;--warn:#D9A55A;--bad:#E07A6C;--ok:#4FB7AA;
+  --crim:#E07A6C;--civ:#93A2E6;--con:#D9A55A;--adm:#4FB7AA;--etc:#9AA1AC;color-scheme:dark;}
+*,*::before,*::after{box-sizing:inherit}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.65 "IBM Plex Sans KR",system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+main{max-width:1400px;margin:0 auto;padding:16px 16px 40px}
+h1{font:700 clamp(24px,5vw,32px)/1.2 "Gowun Batang","Nanum Myeongjo",serif;margin:0 0 4px}
+h2{font:700 17px/1.35 "Gowun Batang",serif;margin:0 0 8px}
+h3{font:600 15px/1.4 inherit;margin:0 0 6px}
+button,input,textarea{font:inherit;color:inherit}
+a{color:var(--accent)}
+.track{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:0 0 16px}
+.track a{padding:8px 14px;text-decoration:none;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px}
+.track a[aria-current="page"]{color:var(--ink);border-bottom-color:var(--ink);font-weight:600}
+.lead{color:var(--muted);margin:0 0 16px;max-width:72ch}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;min-width:0}
+.btn{border:1px solid var(--ink);background:transparent;border-radius:10px;padding:6px 12px;cursor:pointer;line-height:1.4}
+.btn.solid{background:var(--ink);color:var(--paper)}
+.btn:disabled{opacity:.45;cursor:default}
+.lv{border:1px solid var(--line);background:transparent;border-radius:8px;padding:3px 9px;cursor:pointer;font-size:13.5px;line-height:1.5}
+.lv[aria-pressed="true"]{border-color:var(--ink);background:var(--ink);color:var(--paper)}
+.note{font-size:13px;color:var(--muted);margin:6px 0 0}
+input[type=text],textarea{width:100%;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--card)}
+textarea{min-height:76px;resize:vertical}
+/* 시작 화면 */
+.start{display:grid;gap:12px}
+@media(min-width:900px){.start{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.start .card{display:flex;flex-direction:column;gap:8px}
+.start .card h2{margin:0}
+.drop{border:2px dashed var(--line);border-radius:12px;padding:18px;text-align:center;color:var(--muted);cursor:pointer;flex:1;display:flex;align-items:center;justify-content:center;min-height:110px}
+.drop.over{border-color:var(--accent);color:var(--ink)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.found{display:grid;gap:6px;margin-top:4px}
+.found .it{border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:14px}
+.found .it b{font-weight:600}
+.badge{display:inline-block;font-size:12px;border-radius:999px;padding:0 8px;margin-left:4px;border:1px solid currentColor}
+.badge.ok{color:var(--ok)}.badge.no{color:var(--warn)}.badge.bad{color:var(--bad)}
+.example{margin-top:12px}
+/* 작업 화면 */
+.work{display:grid;gap:12px;margin-top:12px}
+@media(min-width:1100px){.work{grid-template-columns:minmax(0,4fr) minmax(0,5fr) minmax(0,3fr);align-items:start}.work>section{position:sticky;top:10px;max-height:calc(100vh - 20px);overflow:auto}}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px}
+.lane{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:0}
+.lane.형사{background:var(--crim)}.lane.민사{background:var(--civ)}.lane.헌재{background:var(--con)}.lane.행정{background:var(--adm)}.lane.가사,.lane.특허,.lane.기타{background:var(--etc)}
+.doc .meta{font-size:12.5px;color:var(--muted);margin:0 0 6px;white-space:pre-wrap}
+.blk{border-radius:7px;padding:3px 7px;margin:1px -7px;scroll-margin:80px;font-size:14.5px;line-height:1.6;animation:blkIn .25s ease both}
+@keyframes blkIn{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.blk{animation:none}}
+.blk .bid{font-size:10.5px;color:var(--muted);margin-right:5px;font-variant-numeric:tabular-nums}
+.blk.h{font-weight:600;margin-top:8px}
+.blk.li{padding-left:20px;text-indent:-12px}
+.blk.src{font-size:12.5px;color:var(--muted)}
+.blk.sign{color:var(--muted);font-size:13px}
+.blk.hl{background:var(--mark)}
+.blk details summary{cursor:pointer;color:var(--warn);font-size:13.5px}
+.kindbar{display:flex;height:8px;border-radius:4px;overflow:hidden;margin:6px 0}
+.kindbar i{display:block}
+.dcard{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:8px;font-size:14px}
+.dcard .t{font-weight:600}
+.dcard .s{color:var(--muted);font-size:12.5px}
+svg.graph{width:100%;height:auto;display:block}
+.pair{font-size:13px;border-top:1px solid var(--line);padding:6px 0}
+.tl{list-style:none;margin:0;padding:0}
+.tl li{display:grid;grid-template-columns:96px minmax(0,1fr);gap:8px;padding:5px 0;border-top:1px solid var(--line);font-size:13.5px}
+.tl li.j{font-weight:600}
+.tl li .d{font-variant-numeric:tabular-nums;color:var(--muted)}
+.tl li button{border:0;background:none;padding:0;text-align:left;cursor:pointer;color:inherit;font:inherit}
+.tl li button:hover .x{text-decoration:underline}
+.tl .who{font-size:12px;color:var(--muted);margin-left:4px}
+.log{list-style:none;margin:0;padding:0;font-size:13px}
+.log li{border-top:1px solid var(--line);padding:5px 0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px;align-items:start}
+.log .k{font-size:11px;border-radius:5px;padding:0 5px;border:1px solid var(--line);white-space:nowrap}
+.log .k.코드{color:var(--ink)}.log .k.법제처{color:var(--civ)}.log .k.AI{color:var(--con)}.log .k.검사{color:var(--ok)}
+.log .fail{color:var(--bad)}.log .okk{color:var(--ok)}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <nav class="track" aria-label="학습 갈래"><a href="./">변리사 학습</a><a href="notebook.html" aria-current="page">판결문 학습</a></nav>
+  <div class="row" style="justify-content:space-between"><h1>판결문 노트</h1><div class="row"><button class="btn hidden" id="addMore">판결 더하기</button><button class="btn hidden" id="clearNb">노트 비우기</button></div></div>
+  <p class="lead">판결문을 올리거나, 사건번호를 넣거나, 사건을 설명하면 엔진이 판결문을 나누고(1), 서로 잇고(2), 연대기로 세워요(3). 모든 단계가 오른쪽 작업 기록에 남아요.</p>
+
+  <!-- 시작: 세 갈래 -->
+  <div class="start" id="start">
+    <section class="card" aria-labelledby="h-up">
+      <h2 id="h-up">판결문 올리기</h2>
+      <label class="drop" id="drop" for="pdf">PDF를 여기에 끌어다 놓거나 눌러서 고르세요<br>(여러 개 가능)</label>
+      <input type="file" id="pdf" accept="application/pdf" multiple class="hidden">
+      <p class="note">법원·엘박스·빅케이스에서 받은 판결문 PDF. 이 기기 안에서만 읽고 서버로 보내지 않아요.</p>
+    </section>
+    <section class="card" aria-labelledby="h-no">
+      <h2 id="h-no">사건번호로 가져오기</h2>
+      <form class="row" id="noForm"><input type="text" id="noQ" placeholder="예: 2020도6874, 2024헌나8" aria-label="사건번호"><button class="btn solid">가져오기</button></form>
+      <p class="note">법제처에 공개된 판례만 가져올 수 있어요. 공개되지 않은 판결이면 알려 드릴게요.</p>
+      <div class="found" id="noFound"></div>
+    </section>
+    <section class="card" aria-labelledby="h-desc">
+      <h2 id="h-desc">사건 설명하기</h2>
+      <form id="descForm" style="display:grid;gap:8px"><textarea id="descQ" maxlength="400" placeholder="예: 2008년 안산에서 등교하던 아이를 성폭행한 사건, 징역 12년" aria-label="사건 설명"></textarea><button class="btn solid">찾아 줘</button></form>
+      <p class="note" id="descNote">AI가 웹에서 사건번호 후보를 찾고, 법제처에서 하나씩 확인해요(로그인 필요). 법제처 낱말 검색 결과도 함께 보여 줘요.</p>
+      <div class="found" id="descFound"></div>
+    </section>
+  </div>
+  <p class="note example" id="exampleRow">예시로 시작: <button class="lv" id="exJodusun">조두순 사건 판결 5개 불러오기</button> <a href="judgment.html">조두순 사건 따라 읽기(사람이 쓴 설명)</a></p>
+
+  <!-- 작업 화면 -->
+  <div class="work hidden" id="work">
+    <section class="card" aria-labelledby="h-doc">
+      <h2 id="h-doc">판결문</h2>
+      <div class="tabs" id="docTabs" role="group" aria-label="판결문 고르기"></div>
+      <div class="doc" id="doc"></div>
+    </section>
+    <section class="card" aria-labelledby="h-eng">
+      <h2 id="h-eng">엔진</h2>
+      <div class="tabs" id="stageTabs" role="group" aria-label="단계">
+        <button class="lv" data-stage="1">1 나누기</button><button class="lv" data-stage="2">2 잇기</button><button class="lv" data-stage="3">3 연대기</button>
+      </div>
+      <div id="stage"></div>
+    </section>
+    <section class="card" aria-labelledby="h-log">
+      <h2 id="h-log">작업 기록</h2>
+      <p class="note" style="margin:0 0 6px">코드·법제처·AI가 한 일과 검사 결과예요. 다음 단계에서 이 칸에 질문하기가 들어와요.</p>
+      <ul class="log" id="log"></ul>
+    </section>
+  </div>
+</main>
+
+<script src="config.js"></script>
+<script type="module">
+import { parseText, lawGoText, linkDocs, eventsOf, laneOf } from './jd-core.mjs';
+
+/* ---------- 상태: 노트는 이 기기의 localStorage(cc-nb)에만 둔다 ---------- */
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const CFG=window.APP_CONFIG&&window.APP_CONFIG.supabaseUrl&&window.APP_CONFIG.supabaseAnonKey?window.APP_CONFIG:null;
+const PDFJS='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/';
+let nb={docs:[],log:[],tried:{}},cur='',stage='1',hl=new Set(),session=null,linkInfo=null;
+try{const s=JSON.parse(localStorage.getItem('cc-nb')||'null');if(s&&Array.isArray(s.docs))nb=Object.assign(nb,s);}catch(e){}
+function save(){try{localStorage.setItem('cc-nb',JSON.stringify(nb));}catch(e){log('코드','노트가 커서 이 기기에 저장하지 못했어요. 새로 고치면 사라져요.',false);}}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+/* ---------- 작업 기록 ---------- */
+// kind: 코드 | 법제처 | AI | 검사, ok: true/false/undefined
+function log(kind,msg,ok){nb.log.push({kind,msg,ok,t:Date.now()});if(nb.log.length>300)nb.log=nb.log.slice(-300);renderLog();save();}
+function renderLog(){
+  const ul=$('log');ul.innerHTML='';
+  nb.log.slice().reverse().forEach(l=>{const li=document.createElement('li');
+    li.innerHTML=`<span class="k ${esc(l.kind)}">${esc(l.kind)}</span><span class="${l.ok===false?'fail':l.ok===true?'okk':''}">${l.ok===true?'✓ ':l.ok===false?'✗ ':''}${esc(l.msg)}</span>`;ul.appendChild(li);});
+}
+
+/* ---------- 판결문 넣기: PDF(pdf.js) · 법제처 · 예시 묶음 ---------- */
+function loadScript(src){return new Promise((res,rej)=>{const e=document.createElement('script');e.src=src;e.onload=res;e.onerror=rej;document.head.appendChild(e);});}
+async function pdfText(file){
+  if(!window.pdfjsLib){await loadScript(PDFJS+'build/pdf.min.js');window.pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS+'build/pdf.worker.min.js';}
+  const pdf=await window.pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer()),cMapUrl:PDFJS+'cmaps/',cMapPacked:true}).promise;
+  const lines=[];
+  for(let p=1;p<=pdf.numPages;p++){
+    const tc=await(await pdf.getPage(p)).getTextContent();let line='';
+    for(const it of tc.items){line+=it.str;if(it.hasEOL){lines.push(line);line='';}}
+    if(line)lines.push(line);
+  }
+  return {text:lines.join('\n'),pages:pdf.numPages,chars:lines.join('').length};
+}
+const nextId=()=>'d'+(nb.docs.reduce((m,d)=>Math.max(m,+d.id.slice(1)),0)+1);
+const sameDoc=d=>nb.docs.find(x=>x.no&&x.no.replace(/\s/g,'')===d.no.replace(/\s/g,'')&&(x.court||'').slice(0,2)===(d.court||'').slice(0,2));
+
+// ① 나누기 쇼: 규칙으로 나눈 뒤 문단을 하나씩 보여 주고, 무엇을 얼마나 찾았는지 기록한다
+async function addDoc(doc,how){
+  const dup=sameDoc(doc);
+  if(dup){log('코드',`${doc.no}는 이미 노트에 있어요(${dup.id}).`);return dup;}
+  nb.docs.push(doc);cur=doc.id;
+  const c=k=>doc.blocks.filter(b=>b.kind===k).length;
+  log('코드',`${doc.id} ${doc.court} ${doc.date} ${doc.no} [${doc.crimes}] — ${how}. 주문·이유 등 칸 ${c('h')}개, 문단 ${c('p')+c('li')}개, 증거 목록 ${c('src')}개로 나눴어요.`,true);
+  const sens=doc.blocks.filter(b=>b.sens).length;
+  if(sens) log('검사',`범행·피해 내용이 자세한 문단 ${sens}개를 접어 두었어요.`,true);
+  if(!doc.no) log('검사',`${doc.id}의 사건번호를 첫 줄에서 읽지 못했어요. 판결문 첫 줄 형식을 확인해 주세요.`,false);
+  showWork();stage='1';renderAll(true);save();
+  await sleep(Math.min(1600,doc.blocks.length*18)+200);
+  await relink();
+  return doc;
+}
+async function addPdf(file){
+  log('코드',`${file.name} 읽는 중(pdf.js, 이 기기 안에서)`);
+  try{
+    const r=await pdfText(file);
+    log('코드',`${file.name}: ${r.pages}쪽, 글자 ${r.chars.toLocaleString()}자를 읽었어요.`,true);
+    const doc=parseText(r.text,{id:nextId(),pages:r.pages});
+    doc.from='pdf';doc.file=file.name;
+    return addDoc(doc,'올린 PDF');
+  }catch(e){log('코드',`${file.name}을 읽지 못했어요: ${e.message||e}`,false);}
+}
+async function getCase(no,court=''){
+  const r=await fetch(`/api/case?no=${encodeURIComponent(no)}${court?`&court=${encodeURIComponent(court)}`:''}`);
+  const isJson=(r.headers.get('content-type')||'').includes('json');
+  if(!isJson) return {error:'이 주소에서는 판례 서버(/api)가 꺼져 있어요. 배포된 사이트에서 써 보세요.'};
+  const d=await r.json();d.status=r.status;return d;
+}
+async function getDetc(no){
+  const r=await fetch(`/api/detc?no=${encodeURIComponent(no)}`);
+  if(!(r.headers.get('content-type')||'').includes('json')) return {error:'이 주소에서는 판례 서버(/api)가 꺼져 있어요.'};
+  const d=await r.json();d.status=r.status;return d;
+}
+// 사건번호로 가져오기. 공개 판례가 아니면 그렇다고 알린다.
+async function addByNo(no,court='',why='사건번호로 가져옴'){
+  no=no.replace(/\s/g,'');
+  const detc=/헌[가나다라마바사아]/.test(no);
+  log('법제처',`${no}${court?` (${court})`:''} 요청`);
+  const d=detc?await getDetc(no):await getCase(no,court);
+  if(d.error){
+    const notPublic=d.status===404;
+    log('법제처',notPublic?`${no}는 법제처에 공개되지 않은 판결이에요. 판결문 PDF를 올려 주세요.`:d.error,false);
+    return {error:d.error,notPublic,courts:d.courts};
+  }
+  const doc=parseText(lawGoText(d),{id:nextId(),paragraphLines:true});
+  doc.from='lawgo';doc.url=d.url;
+  log('법제처',`${no} ${d.court} ${d.date} 받았어요.`,true);
+  return addDoc(doc,why);
+}
+
+/* ---------- ② 잇기: 판결문 글로 잇고, 빠진 판결은 법제처에 요청한다 ---------- */
+let linking=false;
+async function relink(){
+  if(linking) return;linking=true;
+  try{
+    for(let round=0;round<4;round++){
+      linkInfo=linkDocs(nb.docs);
+      const newEdges=linkInfo.edges.filter(e=>!nb.tried['e:'+e.kind+e.from+e.to]);
+      for(const e of newEdges){nb.tried['e:'+e.kind+e.from+e.to]=1;log('코드',e.kind==='심급'?`심급을 이었어요: ${label(e.from)} → ${label(e.to)} (${e.why})`:`관련 사건을 이었어요: ${label(e.from)} → ${label(e.to)} 언급 (${e.at.join(', ')})`,true);}
+      const todo=linkInfo.missing.filter(m=>!nb.tried['m:'+m.no]);
+      if(!todo.length) break;
+      for(const m of todo){
+        nb.tried['m:'+m.no]=1;
+        log('코드',`${label(m.from)}가 가리키는 ${m.no}(${m.court||'법원 미상'})가 노트에 없어요. 법제처에 요청할게요.`);
+        const r=await addByNo(m.no,(m.court||'').replace(/\s/g,'').slice(0,2),`${label(m.from)}의 원심이라 자동으로 가져옴`);
+        if(r&&r.error) nb.tried['m:'+m.no]=r.notPublic?'not-public':'error';
+      }
+    }
+    linkInfo=linkDocs(nb.docs);
+    if(linkInfo.sameEvent.length&&nb.tried.se!==linkInfo.sameEvent.length){nb.tried.se=linkInfo.sameEvent.length;log('코드',`같은 날짜를 적은 다른 판결의 문단 쌍 ${linkInfo.sameEvent.length}개를 "같은 일" 후보로 냈어요(판정 전).`);}
+  }finally{linking=false;save();renderAll();}
+}
+async function findCiting(doc){
+  log('법제처',`${doc.no}를 본문에 적은 판결 찾는 중`);
+  const r=await fetch(`/api/search?q=${encodeURIComponent(doc.no)}&mode=cite`);
+  const d=(r.headers.get('content-type')||'').includes('json')?await r.json():{error:'판례 서버(/api)가 꺼져 있어요.'};
+  if(d.error){log('법제처',d.error,false);return [];}
+  const items=(d.items||[]).filter(x=>!nb.docs.some(y=>y.no===x.no));
+  log('법제처',`${doc.no}를 언급한 공개 판결 ${items.length}개를 찾았어요${items.length?'':'. 공개되지 않은 판결은 여기서 잡히지 않아요'}.`,true);
+  return items;
+}
+
+/* ---------- 이름: 사슬 안 자리(1심·2심·3심) ---------- */
+function roleOf(id){
+  const info=linkInfo||linkDocs(nb.docs),d=nb.docs.find(x=>x.id===id);if(!d)return id;
+  if(/헌/.test(d.no)) return '헌재';
+  const ch=info.chains.find(c=>c.includes(id)),lane=laneOf(d.no);
+  const missingBefore=info.missing.some(m=>ch&&m.from===ch[0])?1:0;   // 원심이 빠져 있으면 한 칸 밀린다
+  return ch?`${lane} ${ch.indexOf(id)+1+missingBefore}심`:lane;
+}
+const label=id=>{const d=nb.docs.find(x=>x.id===id);return d?`${id}(${roleOf(id)} ${d.no})`:id;};
+
+/* ---------- 화면 ---------- */
+function showWork(){$('work').classList.remove('hidden');$('start').classList.add('hidden');$('exampleRow').classList.add('hidden');$('addMore').classList.remove('hidden');$('clearNb').classList.remove('hidden');}
+function showStart(){$('start').classList.remove('hidden');$('exampleRow').classList.toggle('hidden',!!nb.docs.length);}
+function renderAll(anim){renderTabs();renderDoc(anim);renderStage();renderLog();}
+function renderTabs(){
+  const box=$('docTabs');box.innerHTML='';
+  nb.docs.slice().sort((a,b)=>(a.date>b.date?1:-1)).forEach(d=>{const b=document.createElement('button');b.className='lv';b.type='button';
+    b.innerHTML=`<span class="lane ${laneOf(d.no)}"></span>${esc(roleOf(d.id))} ${esc(d.no)}`;b.setAttribute('aria-pressed',String(d.id===cur));b.onclick=()=>{cur=d.id;renderTabs();renderDoc();};box.appendChild(b);});
+  const st=$('stageTabs');st.querySelectorAll('button').forEach(b=>{b.setAttribute('aria-pressed',String(b.dataset.stage===stage));b.onclick=()=>{stage=b.dataset.stage;renderStage();renderTabs();};});
+}
+function renderDoc(anim){
+  const d=nb.docs.find(x=>x.id===cur)||nb.docs[0],box=$('doc');box.innerHTML='';if(!d)return;cur=d.id;
+  const meta=document.createElement('p');meta.className='meta';
+  meta.textContent=`${d.court} ${d.date} 선고 ${d.no} 판결 [${d.crimes}] · ${d.from==='pdf'?'올린 PDF':d.from==='lawgo'?'법제처':'예시 묶음'}\n${d.meta.join(' · ')}`;box.appendChild(meta);
+  d.blocks.forEach((b,i)=>{const el=document.createElement('div');el.className=`blk ${b.kind}`+(hl.has(b.id)?' hl':'');el.id='b-'+b.id;
+    if(anim) el.style.animationDelay=Math.min(i*18,1600)+'ms';else el.style.animation='none';
+    const id=`<span class="bid">${b.id}</span>`;
+    el.innerHTML=b.sens?`${id}<details><summary>범행·피해 내용이 자세한 문단이에요. 펼쳐 읽기</summary>${esc(b.text)}</details>`:id+esc(b.text);
+    box.appendChild(el);});
+}
+function jump(bid){
+  const id=bid.split('-')[0];if(cur!==id){cur=id;renderTabs();renderDoc();}
+  hl=new Set([bid]);document.querySelectorAll('.blk.hl').forEach(e=>e.classList.remove('hl'));
+  const el=$('b-'+bid);if(!el)return;el.classList.add('hl');el.scrollIntoView({behavior:'smooth',block:'center'});
+}
+function renderStage(){const box=$('stage');box.innerHTML='';(stage==='1'?stage1:stage==='2'?stage2:stage3)(box);}
+
+// 1 나누기: 판결마다 무엇으로 나뉘었는지
+const KCOL={h:'var(--ink)',p:'var(--civ)',li:'var(--adm)',src:'var(--etc)',sign:'var(--line)'};
+function stage1(box){
+  box.insertAdjacentHTML('beforeend','<p class="note" style="margin:0 0 8px">판결문의 형식(주문·이유·가. 나. (1)…)을 규칙으로 나눠요. LLM은 쓰지 않아요. 색 띠는 칸 이름·문단·목록·증거·서명의 비율이에요.</p>');
+  nb.docs.forEach(d=>{const n=k=>d.blocks.filter(b=>b.kind===k).length,all=d.blocks.length||1;
+    const c=document.createElement('div');c.className='dcard';
+    c.innerHTML=`<div class="t"><span class="lane ${laneOf(d.no)}"></span>${esc(roleOf(d.id))} · ${esc(d.court)} ${esc(d.no)}</div><div class="s">${esc(d.date)} 선고 · ${esc(d.crimes)} · ${d.from==='pdf'?'올린 PDF':d.from==='lawgo'?'법제처':'예시 묶음'}</div>
+      <div class="kindbar">${['h','p','li','src','sign'].map(k=>`<i style="width:${100*n(k)/all}%;background:${KCOL[k]}"></i>`).join('')}</div>
+      <div class="s">칸 이름 ${n('h')} · 문단 ${n('p')} · 목록 ${n('li')} · 증거 ${n('src')} · 접은 문단 ${d.blocks.filter(b=>b.sens).length}</div>`;
+    c.onclick=()=>{cur=d.id;renderTabs();renderDoc();};c.style.cursor='pointer';box.appendChild(c);});
+}
+
+// 2 잇기: 심급 사슬을 줄마다, 언급은 점선, 빠진 판결은 빈 칸
+function stage2(box){
+  const info=linkInfo||linkDocs(nb.docs);
+  box.insertAdjacentHTML('beforeend','<p class="note" style="margin:0 0 8px">판결문의 당사자 칸("원심판결 …")과 본문의 사건번호로 이어요. 노트에 없는 판결은 법제처에 요청하고, 공개되지 않았으면 빈 칸으로 남겨요.</p>');
+  const W=560,colW=150,rowH=96,pad=14,rows=info.chains.map(c=>{const m=info.missing.find(x=>x.from===c[0]);return m?[{missing:m},...c]:c;});
+  const H=rows.length*rowH+pad;
+  const pos={};
+  let svg=`<svg class="graph" viewBox="0 0 ${W} ${H}" role="img" aria-label="판결 연결도"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1L9 5L1 9" fill="none" stroke="currentColor" stroke-width="1.6"/></marker></defs>`;
+  rows.forEach((r,ri)=>r.forEach((n,ci)=>{const x=pad+ci*(colW+30),y=pad+ri*rowH;
+    if(n.missing){const st=nb.tried['m:'+n.missing.no];pos['m'+n.missing.no]={x,y};
+      svg+=`<g><rect x="${x}" y="${y}" width="${colW}" height="62" rx="9" fill="none" stroke="var(--muted)" stroke-dasharray="5 4"/><text x="${x+10}" y="${y+22}" font-size="12.5" fill="var(--muted)">없는 판결 ${esc(n.missing.no)}</text><text x="${x+10}" y="${y+42}" font-size="11.5" fill="var(--warn)">${st==='not-public'?'법제처에 없음 · PDF 올리기':st==='error'?'요청 실패':'받아 오는 중…'}</text></g>`;return;}
+    const d=nb.docs.find(z=>z.id===n);pos[n]={x,y};const lane=laneOf(d.no);
+    svg+=`<g data-doc="${n}" style="cursor:pointer"><rect x="${x}" y="${y}" width="${colW}" height="62" rx="9" fill="var(--card)" stroke="var(--${lane==='형사'?'crim':lane==='민사'?'civ':lane==='헌재'?'con':'etc'})" stroke-width="1.6"/><text x="${x+10}" y="${y+20}" font-size="12" fill="var(--muted)">${esc(roleOf(n))}</text><text x="${x+10}" y="${y+38}" font-size="13.5" font-weight="600" fill="var(--ink)">${esc(d.no)}</text><text x="${x+10}" y="${y+54}" font-size="11.5" fill="var(--muted)">${esc(d.court.replace(/지방법원/,'지법').replace(/고등법원/,'고법').slice(0,10))} ${esc(d.date)}</text></g>`;}));
+  // 심급 화살표
+  rows.forEach(r=>{for(let i=0;i+1<r.length;i++){const a=r[i].missing?pos['m'+r[i].missing.no]:pos[r[i]],b=pos[r[i+1]];if(!a||!b)continue;
+    svg+=`<line x1="${a.x+colW}" y1="${a.y+31}" x2="${b.x-3}" y2="${b.y+31}" stroke="var(--ink)" stroke-width="1.5" color="var(--ink)" marker-end="url(#ar)" ${r[i].missing?'stroke-dasharray="5 4"':''}/>`;}});
+  // 언급(다른 줄 사이): 점선 곡선
+  info.edges.filter(e=>e.kind==='언급').forEach(e=>{const a=pos[e.from],b=pos[e.to];if(!a||!b)return;
+    const x1=a.x+colW/2,y1=a.y+(a.y>b.y?0:62),x2=b.x+colW/2,y2=b.y+(a.y>b.y?62:0),my=(y1+y2)/2;
+    svg+=`<path d="M${x1} ${y1} C ${x1} ${my}, ${x2} ${my}, ${x2} ${y2}" fill="none" stroke="var(--civ)" stroke-width="1.1" stroke-dasharray="3 4" color="var(--civ)" marker-end="url(#ar)" opacity=".75"/>`;});
+  svg+='</svg>';
+  box.insertAdjacentHTML('beforeend',svg);
+  box.querySelectorAll('[data-doc]').forEach(g=>g.onclick=()=>{cur=g.dataset.doc;renderTabs();renderDoc();});
+  // 근거 목록
+  const ev=document.createElement('div');ev.style.marginTop='8px';
+  ev.innerHTML=`<h3>이은 근거</h3>`+(info.edges.length?info.edges.map(e=>`<div class="pair">${e.kind==='심급'?'심급':'언급'} · ${esc(label(e.from))} → ${esc(label(e.to))} · ${e.at.length?e.at.map(b=>`<button class="lv" data-b="${b}">${b}</button>`).join(' '):esc(e.why)}</div>`).join(''):'<p class="note">아직 이어진 판결이 없어요.</p>');
+  box.appendChild(ev);
+  // 인용 판결 찾기
+  const cite=document.createElement('div');cite.style.marginTop='8px';
+  cite.innerHTML=`<h3>이 판결을 언급한 다른 판결 찾기</h3><div class="row" id="citeBtns">${nb.docs.map(d=>`<button class="lv" data-cite="${d.id}">${esc(d.no)}</button>`).join('')}</div><div class="found" id="citeFound"></div>`;
+  box.appendChild(cite);
+  cite.querySelectorAll('[data-cite]').forEach(b=>b.onclick=async()=>{b.disabled=true;const items=await findCiting(nb.docs.find(d=>d.id===b.dataset.cite));b.disabled=false;
+    const f=$('citeFound');f.innerHTML=items.length?'':'<p class="note">찾은 공개 판결이 없어요.</p>';
+    items.slice(0,10).forEach(x=>{const it=document.createElement('div');it.className='it';it.innerHTML=`<b>${esc(x.no)}</b> ${esc(x.court)} ${esc(x.date)}<br><span class="note">${esc(x.name.slice(0,80))}</span> `;
+      const a=document.createElement('button');a.className='lv';a.textContent='노트에 더하기';a.onclick=()=>{a.disabled=true;addByNo(x.no,'','언급한 판결이라 더함');};it.appendChild(a);f.appendChild(it);});});
+  // 같은 일 후보
+  if(info.sameEvent.length){const se=document.createElement('details');se.style.marginTop='8px';
+    se.innerHTML=`<summary>같은 날짜를 적은 문단 후보 ${info.sameEvent.length}개 (판정 전 · 날짜만 같은 엉뚱한 짝도 있어요)</summary>`+info.sameEvent.slice(0,60).map(p=>`<div class="pair">${esc(p.dates.map(k=>k.slice(0,4)+'. '+(+k.slice(4,6))+'. '+(+k.slice(6))+'.').join(', '))} · <button class="lv" data-b="${p.a}">${p.a}</button> ↔ <button class="lv" data-b="${p.b}">${p.b}</button></div>`).join('');
+    box.appendChild(se);}
+  box.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>jump(b.dataset.b));
+}
+
+// 3 연대기: 판결 선고와 판결문에 적힌 날짜를 시간 순서로. 판결문 문장을 그대로 꺼낸다.
+let showSens=false,onlyJ=false;
+function stage3(box){
+  const ev=eventsOf(nb.docs);
+  box.insertAdjacentHTML('beforeend',`<p class="note" style="margin:0 0 8px">판결 선고일과, 판결문 문단에 적힌 날짜를 시간 순서로 세웠어요. 글은 판결문 문장을 그대로 잘라 온 것이고, 누르면 그 문단으로 가요. 같은 날짜를 여러 판결이 적었으면 한데 모여요.</p>
+    <div class="row" style="margin-bottom:6px"><button class="lv" id="onlyJ" aria-pressed="${onlyJ}">판결 선고만</button><button class="lv" id="showSens" aria-pressed="${showSens}">접은 문단의 날짜도 보기</button><span class="note" style="margin:0">사건 ${ev.filter(e=>!e.judgment).length}개 · 판결 ${ev.filter(e=>e.judgment).length}개</span></div>`);
+  const ul=document.createElement('ul');ul.className='tl';
+  ev.filter(e=>(!onlyJ||e.judgment)&&(showSens||!e.sens)).forEach(e=>{const d=nb.docs.find(x=>x.id===e.doc),li=document.createElement('li');if(e.judgment)li.className='j';
+    li.innerHTML=`<span class="d">${esc(e.date)}</span><button type="button"><span class="lane ${laneOf(d.no)}"></span><span class="x">${esc(e.judgment?`${roleOf(d.id)} 선고 · ${d.court} ${d.no}`:e.sens?'(피해 관련 내용이 있는 문단)':e.text)}</span><span class="who">${esc(roleOf(d.id))} ${esc(e.block)}</span></button>`;
+    li.querySelector('button').onclick=()=>jump(e.block);ul.appendChild(li);});
+  box.appendChild(ul);
+  $('onlyJ').onclick=()=>{onlyJ=!onlyJ;renderStage();};$('showSens').onclick=()=>{showSens=!showSens;renderStage();};
+}
+
+/* ---------- 시작 화면 동작 ---------- */
+const drop=$('drop');
+['dragenter','dragover'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.add('over');}));
+['dragleave','drop'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.remove('over');}));
+drop.addEventListener('drop',e=>addFiles(e.dataTransfer.files));
+$('pdf').addEventListener('change',e=>{addFiles(e.target.files);e.target.value='';});
+async function addFiles(fs){for(const f of [...fs].filter(f=>/pdf$/i.test(f.type)||/\.pdf$/i.test(f.name))) await addPdf(f);}
+$('noForm').addEventListener('submit',async e=>{e.preventDefault();
+  const nos=$('noQ').value.split(/[,\s]+/).map(x=>x.trim()).filter(Boolean),box=$('noFound');box.innerHTML='';
+  for(const no of nos){const r=await addByNo(no);
+    if(r&&r.error){const it=document.createElement('div');it.className='it';
+      it.innerHTML=`<b>${esc(no)}</b> <span class="badge ${r.notPublic?'no':'bad'}">${r.notPublic?'공개 판례 아님':'오류'}</span><br><span class="note">${esc(r.notPublic?'법제처에 공개되지 않은 판결이에요. 법원 열람·엘박스·빅케이스에서 받은 PDF를 왼쪽에 올려 주세요.':r.error)}</span>`;
+      (r.courts||[]).forEach(c=>{const b=document.createElement('button');b.className='lv';b.textContent=c;b.onclick=()=>addByNo(no,c.replace(/\s/g,'').slice(0,4));it.appendChild(b);});
+      box.appendChild(it);}}
+});
+$('descForm').addEventListener('submit',async e=>{e.preventDefault();
+  const q=$('descQ').value.trim(),box=$('descFound');if(q.length<4)return;box.innerHTML='<p class="note">찾는 중이에요…</p>';
+  const parts=[];
+  // 법제처 낱말 검색(공개, 대법원)
+  const kw=fetch(`/api/search?q=${encodeURIComponent(q.slice(0,60))}`).then(r=>(r.headers.get('content-type')||'').includes('json')?r.json():{items:[]}).catch(()=>({items:[]}));
+  // AI 찾기(로그인)
+  let ai=null;
+  if(!CFG||session){
+    log('AI',`사건 설명으로 판결 찾는 중: "${q.slice(0,40)}${q.length>40?'…':''}"`);
+    const headers={'Content-Type':'application/json'};if(session)headers.Authorization='Bearer '+session.access_token;
+    ai=fetch('/api/find',{method:'POST',headers,body:JSON.stringify({description:q})}).then(async r=>{const t=await r.text();try{return JSON.parse(t);}catch(e){return {error:r.status===404||r.status===405?'판례 서버(/api)가 꺼져 있어요.':'결과를 읽지 못했어요.'};}}).catch(()=>({error:'연결이 끊겼어요.'}));
+  }else parts.push('<p class="note">로그인하면 AI가 웹에서 사건번호를 찾아 줘요. <a href="./">변리사 학습 화면</a> 위쪽에서 로그인할 수 있어요.</p>');
+  const [k,a]=await Promise.all([kw,ai]);
+  box.innerHTML=parts.join('');
+  if(a){
+    if(a.error){log('AI',a.error,false);box.insertAdjacentHTML('beforeend',`<p class="note">AI 찾기: ${esc(a.error)}</p>`);}
+    else{
+      const cs=a.candidates||[];
+      log('AI',`후보 ${cs.length}개를 찾았어요${a.note?` (${a.note})`:''}.`,true);
+      const pub=cs.filter(c=>c.check&&c.check.status==='public').length;
+      log('검사',`후보마다 사건번호 형식과 법제처 공개 여부를 확인했어요: 공개 ${pub}개, 그 밖 ${cs.length-pub}개.`,true);
+      box.insertAdjacentHTML('beforeend','<h3 style="margin:6px 0 0">AI가 찾은 후보</h3>');
+      cs.forEach(c=>{const st=c.check||{},it=document.createElement('div');it.className='it';
+        const badge=st.status==='public'?'<span class="badge ok">법제처 확인</span>':st.status==='not-public'?'<span class="badge no">공개 판례 아님</span>':`<span class="badge bad">${esc(st.status==='bad-format'?'형식 오류':st.status==='no-source'?'근거 없음':st.status==='ambiguous'?'법원 고르기':'확인 실패')}</span>`;
+        it.innerHTML=`<b>${esc(c.role?c.role+' ':'')}${esc(c.no)}</b> ${esc(c.court)} ${esc(c.date)} ${badge}${st.fromSearch===false?' <span class="badge bad">검색 결과에 없던 주소</span>':''}<br><span class="note">${esc(c.title)} — ${esc(c.why)}</span><br><span class="note">${esc(st.note||'')}</span><br>${(c.sources||[]).map(u=>`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(new URL(u).hostname)}</a>`).join(' · ')} `;
+        if(st.status==='public'){const b=document.createElement('button');b.className='lv';b.textContent='노트에 더하기';b.onclick=()=>{b.disabled=true;addByNo(c.no,(c.court||'').replace(/\s/g,'').slice(0,2),'AI가 찾고 법제처에서 확인해 더함');};it.appendChild(b);}
+        box.appendChild(it);});
+    }
+  }
+  const items=(k&&k.items)||[];
+  box.insertAdjacentHTML('beforeend',`<h3 style="margin:8px 0 0">법제처 낱말 검색(대법원)</h3>${items.length?'':'<p class="note">찾은 판례가 없어요. 설명보다 짧은 낱말이 잘 맞아요.</p>'}`);
+  items.slice(0,6).forEach(x=>{const it=document.createElement('div');it.className='it';it.innerHTML=`<b>${esc(x.no)}</b> ${esc(x.court)} ${esc(x.date)}<br><span class="note">${esc(x.name.slice(0,80))}</span> `;
+    const b=document.createElement('button');b.className='lv';b.textContent='노트에 더하기';b.onclick=()=>{b.disabled=true;addByNo(x.no,'','낱말 검색에서 더함');};it.appendChild(b);box.appendChild(it);});
+});
+$('exJodusun').onclick=async()=>{
+  log('코드','예시 묶음(조두순 사건) 불러오는 중');
+  const headers={};if(session)headers.Authorization='Bearer '+session.access_token;
+  const r=await fetch('/api/jd?set=jodusun',{headers});
+  const d=(r.headers.get('content-type')||'').includes('json')?await r.json():{error:'판례 서버(/api)가 꺼져 있어요.'};
+  if(d.error){log('코드',d.error,false);alert(d.error);return;}
+  for(const doc of d.docs){const x=JSON.parse(JSON.stringify(doc));x.id=nextId();x.blocks.forEach(b=>b.id=b.id.replace(/^d\d+/,x.id));x.from='set';await addDoc(x,'예시 묶음(빅케이스·엘박스 PDF를 나눠 둔 것)');}
+};
+$('addMore').onclick=()=>{showStart();$('start').scrollIntoView({behavior:'smooth'});};
+$('clearNb').onclick=()=>{if(!confirm('이 기기에 저장된 노트를 비울까요?'))return;nb={docs:[],log:[],tried:{}};linkInfo=null;save();$('work').classList.add('hidden');showStart();$('addMore').classList.add('hidden');$('clearNb').classList.add('hidden');};
+
+/* ---------- 시작 ---------- */
+try{localStorage.setItem('cc-track','jd');}catch(e){}
+if(nb.docs.length){showWork();cur=nb.docs[0].id;linkInfo=linkDocs(nb.docs);renderAll();}
+if(CFG){try{await loadScript('vendor/supabase-2.117.2.js');const sb=window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseAnonKey);({data:{session}}=await sb.auth.getSession());}catch(e){}}
+if(CFG&&!session) $('descNote').innerHTML='AI가 웹에서 사건번호 후보를 찾고 법제처에서 하나씩 확인해요. AI 찾기는 <a href="./">로그인</a>이 필요하고, 법제처 낱말 검색은 지금도 돼요.';
+</script>
+</body>
+</html>
