@@ -10518,8 +10518,8 @@ function qzBuild(){
   const by=new Map();
   qzShuffle(qzPool(range)).forEach(e=>{const k=range==='all'?e.ch.id:e.u.id;if(!by.has(k))by.set(k,[]);by.get(k).push(e);});
   const base=[...by.values()],lanes=qzShuffle(base.map(l=>l.slice())),qs=[];
-  // 장면이 적은 단원(기타 소멸사유 등)은 장면을 한 번 더 돌며 다른 사실 조합으로 채운다(최대 세 바퀴)
-  for(let round=0;round<3&&qs.length<n;round++){
+  // 장면이 적은 단원(기타 소멸사유 등)은 장면을 한 번 더 돌며 다른 사실 조합으로 채운다(최대 다섯 바퀴)
+  for(let round=0;round<5&&qs.length<n;round++){
     const ls=round?qzShuffle(base.map(l=>qzShuffle(l))):lanes;
     while(qs.length<n&&ls.some(l=>l.length))for(const l of ls){if(qs.length>=n)break;const e=l.shift();if(e){const q=qzMake(e);if(q&&qzOpen(q))qs.push(q);}}}
   qz.sets[range]={qs:qzShuffle(qs),i:0,ans:qs.map(()=>null)};qz.confirm=false;
