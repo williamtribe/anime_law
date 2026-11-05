@@ -276,6 +276,7 @@ async function findCiting(doc){
   const d=(r.headers.get('content-type')||'').includes('json')?await r.json():{error:'판례 서버(/api)가 꺼져 있어요.'};
   if(d.error){log('법제처',d.error,false);return [];}
   const items=(d.items||[]).filter(x=>!nb.docs.some(y=>y.no===x.no));
+  if(d.checked) log('검사',`법제처 본문 검색 후보 ${d.checked.searched}개 중 본문에 ${doc.no}가 실제로 적힌 판결 ${d.checked.verified}개만 남겼어요.`,true);
   log('법제처',`${doc.no}를 언급한 공개 판결 ${items.length}개를 찾았어요${items.length?'':'. 공개되지 않은 판결은 여기서 잡히지 않아요'}.`,true);
   return items;
 }
