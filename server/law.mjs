@@ -179,6 +179,10 @@ const detcBody = j => {
   for (const v of Object.values(j || {})) if (v && typeof v === 'object' && v['사건번호']) return v;
   return null;
 };
+// 헌재 결정문은 줄을 블록 태그나 문자 코드로 나눌 수 있어 그것도 줄바꿈으로 바꾼다.
+const cleanBlock = s => clean(String(s || '')
+  .replace(/\r\n?/g, '\n').replace(/&#1[03];|&#x0?[ad];/gi, '\n')
+  .replace(/<\/?(p|div|li|tr|h\d|table|ul|ol)\b[^>]*>/gi, '\n'));
 const detcItem = d => ({ id: String(d['헌재결정례일련번호'] || ''), no: nospace(d['사건번호']), date: ymd(d['종국일자']), name: clean(d['사건명']) });
 
 // 헌재 결정 찾기: 사건번호면 그 번호로(nb, 안 되면 본문 검색), 아니면 결정명 → 본문 순. 최근 결정부터.
@@ -195,16 +199,17 @@ export async function searchDetc(q, oc, origin) {
 }
 
 // 찾지 못하면 null. /api/case의 판결문과 같은 꼴로 돌려준다(court는 헌법재판소, summary는 결정요지).
-export async function fetchDetc(no, oc, origin) {
+export async function fetchDetc(no, oc, origin, raw = false) {
   const hit = (await searchDetc(no, oc, origin))[0];
   if (!hit) return null;
   const d = detcBody(await drf('lawService.do', { OC: oc, target: 'detc', type: 'JSON', ID: hit.id }, origin));
   if (!d) return null;
+  if (raw) return { no, id: hit.id, raw: Object.fromEntries(Object.entries(d).map(([k, v]) => [k, String(v).slice(0, 600)])) };   // 원문 모양 확인용
   return {
     no, id: hit.id, name: clean(d['사건명']), court: '헌법재판소', date: ymd(d['종국일자']),
     kind: clean(d['사건종류명']), bench: String(d['재판부구분코드']) === '430202' ? '지정재판부' : '전원재판부',
-    holding: clean(d['판시사항']), summary: clean(d['결정요지']), refs: clean(d['참조조문']),
-    refCases: clean(d['참조판례']), target: clean(d['심판대상조문']), text: clean(d['전문']),
+    holding: cleanBlock(d['판시사항']), summary: cleanBlock(d['결정요지']), refs: cleanBlock(d['참조조문']),
+    refCases: cleanBlock(d['참조판례']), target: cleanBlock(d['심판대상조문']), text: cleanBlock(d['전문']),
     url: `https://www.law.go.kr/detcInfoP.do?detcSeq=${encodeURIComponent(hit.id)}`
   };
 }
@@ -212,7 +217,7 @@ export async function fetchDetc(no, oc, origin) {
 // 같은 결정문을 하루 동안 엣지 캐시에 둔다.
 export async function cachedDetc(no, env, ctx) {
   if (!env.LAW_OC) throw new Error('서버에 법제처 OC(LAW_OC)가 없어요.');
-  const key = new Request(`https://detc-cache.invalid/v1/${encodeURIComponent(no)}`);
+  const key = new Request(`https://detc-cache.invalid/v2/${encodeURIComponent(no)}`);
   const cache = typeof caches !== 'undefined' && caches.default;
   if (cache) { const c = await cache.match(key); if (c) return c.json(); }
   const data = await fetchDetc(no, env.LAW_OC, ctx.origin);
