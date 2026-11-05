@@ -350,6 +350,9 @@ dialog.intro.qz{max-width:760px;background:var(--paper)}
 .qz-verdict{font-weight:600}
 .qz-verdict.ok{color:var(--ok-ink)}.qz-verdict.no{color:var(--pen)}
 .qz-sub{font-weight:600;font-size:14px}
+.qz-item{display:flex;flex-direction:column;gap:4px;padding:10px 0;border-top:1px dashed var(--line)}
+.qz-item>*{margin:0!important}
+.qz-item.mine .qz-sub::after{content:" · 내가 고른 보기";font-weight:400;color:var(--muted)}
 .qz-part{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:14px;color:var(--muted)}
 .qz-part .btn,.qz-sum .btn{height:30px;font-size:13px;padding:0 10px}
 .qz-nav{display:flex;justify-content:space-between;gap:10px}
@@ -10358,31 +10361,103 @@ function renderExEdit(sc,f){
   upd();
 }
 
-/* ---------- 퀴즈: 장면과 사실 조합을 무작위로 골라 결론을 묻는 객관식 ----------
-   보기는 정답(그 조합의 judge.head)과, 같은 장면에서 사실 하나둘이 바뀌면 나오는 다른 결론들이다.
-   그래서 오답마다 "그 결론은 어떤 사실일 때인지"를 보여 줄 수 있다. 같은 장면에 결론이 모자라면 같은 단원의 다른 장면에서 결론 종류(tone)가 다른 것으로 채운다.
-   문제 데이터를 따로 두지 않으니 장면을 고치거나 더하면 퀴즈에도 바로 반영된다.
-   화면: 범위 탭(전체·단원) › 번호 바로가기 칸(맞힘 형광펜·틀림 빨간 펜) › 문제 카드 › 이전·다음. 범위마다 세트와 푼 기록을 localStorage cc-qz에 따로 둔다. */
-const QZ_KEY='cc-qz',QZ_NUM=['①','②','③','④','⑤'];
+/* ---------- 퀴즈: 장면 데이터로 만드는 객관식 ----------
+   문제 데이터를 따로 두지 않는다. 장면을 고치거나 더하면 퀴즈에도 바로 반영된다. 유형은 셋이다.
+   · 옳은 것 / 옳지 않은 것(t:'s'): 같은 단원의 장면 4개에서 진술문을 하나씩 만든다. "사실이라면, 결론." 꼴이고 이름 대신 배역(채권자·채무자…)을 쓴다.
+     참인 진술은 그 사실 조합의 judge.head, 거짓 진술은 결정적 사실 하나만 바꿨을 때의 다른 결론이다. 뜻이 같은 결론이 거짓이 되지 않게 tone(인용·각하·기각)이 다른 것만 쓴다.
+     말하지 않은 사실은 기본값(def)이라는 뜻이 되도록, 기본값에서 0~2개만 바꾸고 기본값과 다른 사실과 결론을 바꾸는 사실을 모두 조건에 넣는다.
+   · 법원의 판단(t:'c'): 장면과 사실 조합을 무작위로 골라 결론을 묻는다. 오답은 같은 장면의 다른 결론(가장 가까운 조합), 모자라면 같은 단원의 다른 장면에서 tone이 다른 결론.
+   화면: 범위 탭(전체·단원) › 번호 칸(맞힘 형광펜·틀림 빨간 펜) › 문제 카드 › 이전·다음. 범위마다 세트와 기록을 localStorage cc-qz에 따로 둔다.
+   저장은 장면 id·사실 조합만 하고 열 때 qzOpen이 지금 장면 데이터로 풀어 쓴다. 풀 수 없는 세트는 버린다. */
+const QZ_KEY='cc-qz',QZ_NUM=['①','②','③','④','⑤'],QZ_TYPES=[['s',.35],['n',.35],['c',.30]];
 const qz={range:'all',n:10,sets:{},confirm:false};   // sets[범위]={qs:[문제],i:지금 번호,ans:[고른 보기 번호|null]}
 const qzPick=a=>a[Math.floor(Math.random()*a.length)];
 function qzShuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
 function qzCombo(sc){const f={};sc.facts.forEach(ft=>f[ft.k]=ft.radio?qzPick(ft.radio).v:Math.random()<.5);return f;}
+function qzDef(sc){const f={};sc.facts.forEach(ft=>f[ft.k]=ft.def);return f;}
 function qzVis(sc,f){return sc.facts.filter(ft=>!ft.show||ft.show(f));}
 function qzJudge(sc,f){try{const j=sc.judge(f);return j&&j.head&&VTAG[j.tone]?j:null;}catch(e){return null;}}
 // 보이는 사실 중 두 조합에서 값이 다른 것
 function qzDiff(sc,f,g){const vis=new Set([...qzVis(sc,f),...qzVis(sc,g)]);return sc.facts.filter(ft=>vis.has(ft)&&f[ft.k]!==g[ft.k]);}
-// 문제의 배역 이름은 장면 화면과 같은 규칙(autoAssign)으로 앉힌다. 인물 목록이 바뀌어도 맞도록 그릴 때마다 구한다.
+// 같은 결론 종류에 4글자 넘게 겹치는 결론은 뜻이 같을 수 있어 보기로 함께 쓰지 않는다("상계로 대항하지 못해요"·"원칙적으로 대항하지 못해요")
+function qzSameish(a,b){if(a.tone!==b.tone)return false;const x=a.head.replace(/\s/g,''),y=b.head.replace(/\s/g,'');
+  for(let i=0;i+4<=x.length;i++)if(y.includes(x.slice(i,i+4)))return true;return false;}
+// 사례형 문제의 배역 이름은 장면 화면과 같은 규칙(autoAssign)으로 앉힌다. 인물 목록이 바뀌어도 맞도록 열 때마다 구한다.
 function qzNames(u,sc,f){let a={};try{a=cast.length?autoAssign(u,sc,f):{};}catch(e){}
   const m={};for(const k of 'ABCD'){const p=cast.find(c=>c.id===a[k]);m[k]=p?p.name:k;}return m;}
+// 진술문의 배역 이름: 장면 roles(괄호·가운뎃점 뒤는 뺀다). 이름이 겹치면 뒤에 A·B를 붙인다.
+function qzRoleNames(sc,f){const r=val(sc.roles,f)||{},m={},seen={};
+  for(const k in r){let n=String(r[k]).replace(/\{[A-D]\}/g,'').replace(/\s*\(.*?\)\s*/g,'').split(/[·,]/)[0].trim()||k;if(seen[n])n=n+' '+k;seen[n]=1;m[k]=n;}return m;}
 function qzFill(s,nm){return String(s||'').replace(TOK,(x,k,p)=>{const n=nm[k]||k;return n+josa(n,p);});}
+const qzDedup=t=>t.replace(/(^|\s)((?:\S+ ){0,3}\S+?) \2(?=\S)/g,'$1$2').replace(/(^|\s)((?:\S+ ){0,3}\S+) \2(?=\s|$)/g,'$1$2');   // 배역 이름을 넣으면 생기는 "채무자 채무자와" 같은 겹침
 function qzChapter(u){for(const b of BOOKS)for(const c of b.chapters)if(c.test(u))return c;return null;}
 function qzRanges(){return [{id:'all',title:'채권총론 전체',pages:''},...BOOKS[0].chapters.filter(c=>UNITS.some(u=>!u.mine&&c.test(u)))];}
 function qzPool(range){const out=[];
   for(const u of UNITS){if(u.mine)continue;const ch=qzChapter(u);if(!ch||(range!=='all'&&ch.id!==range))continue;
     u.scenes.forEach(sc=>out.push({u,sc,ch}));}
   return out;}
-function qzMake({u,sc,ch}){
+function qzFind(uid,sid){const u=UNITS.find(x=>x.id===uid),sc=u&&u.scenes.find(x=>x.id===sid);return sc?{u,sc}:null;}
+
+/* 진술문: 사실 라벨 → 조건("…했다면"), 결론 head를 붙인다 */
+function qzSplitCase(l){const m=l.match(/\s*·\s*([^·]*\d{2,4}[가-힣]{1,3}\d+[^·]*)$/);return m?[l.slice(0,m.index).trim(),m[1].trim()]:[l.trim(),''];}
+// 다 앞 글자의 받침이 ㅆ(했다·있다)·ㄴ(한다·된다)·ㅄ(없다)이면 용언으로 보고 "면"을, 아니면(사해행위다) "라면"을 붙인다
+// 받침 없이 ㅡ로 끝나는 줄기(다르다·크다·쓰다)와 하다·되다도 용언이다
+function qzVerbish(t){const c=t.charCodeAt(t.length-2);if(c<0xAC00||c>0xD7A3)return false;const n=c-0xAC00,j=n%28,v=Math.floor(n/28)%21;
+  return j===20||j===4||j===18||(j===0&&v===18)||/[하되]다$/.test(t);}
+function qzIf(t){t=t.replace(/[.。]$/,'').trim();
+  if(/[?？]$|[나까]$/.test(t))return null;   // 질문 꼴은 조건이 되지 못한다
+  if(/아니다$/.test(t))return t.replace(/아니다$/,'아니라면');
+  if(/이다$/.test(t))return t.replace(/이다$/,'이라면');
+  if(/다$/.test(t))return qzVerbish(t)?t+'면':t.replace(/다$/,'라면');
+  return null;}
+// 체크하지 않은 사실의 부정. 깔끔하게 바꿀 수 있는 꼴만(있다↔없다, 했다·됐다), 나머지는 null(그 조합은 쓰지 않는다)
+function qzNeg(t){t=t.replace(/[.。]$/,'').trim();if(/[.。]\s/.test(t))return null;
+  if(/있다$/.test(t))return t.replace(/있다$/,'없다면');
+  if(/없다$/.test(t))return t.replace(/없다$/,'있다면');
+  if(/했다$/.test(t))return t.replace(/했다$/,'하지 않았다면');
+  if(/됐다$/.test(t))return t.replace(/됐다$/,'되지 않았다면');
+  return null;}
+function qzCond(ft,f,nm){
+  const lab=ft.radio?((ft.radio.find(o=>o.v===f[ft.k])||{}).label):ft.label;if(lab==null)return null;
+  const [t,c]=qzSplitCase(qzDedup(qzFill(lab,nm)));const x=ft.radio||f[ft.k]?qzIf(t):qzNeg(t);return x&&{t:x,c};}
+// 조건으로 쓸 사실: 선택지는 늘, 체크박스는 기본값과 다르거나 뒤집으면 결론이 바뀌는 것
+function qzKeys(sc,f,j){const d=qzDef(sc);
+  return qzVis(sc,f).filter(ft=>{if(ft.radio||f[ft.k]!==d[ft.k])return true;const k=qzJudge(sc,{...f,[ft.k]:!f[ft.k]});return k&&k.head!==j.head;});}
+// 진술문 글. g가 있으면 결론을 g의 결론으로 바꾼(거짓) 진술
+function qzStmt(sc,f,g){
+  const j=qzJudge(sc,f);if(!j||j.tone==='note')return null;
+  const nm=qzRoleNames(sc,f),conds=qzKeys(sc,f,j).map(ft=>qzCond(ft,f,nm));
+  if(!conds.length||conds.length>3||conds.some(c=>!c))return null;
+  const k=g?qzJudge(sc,g):j;if(!k)return null;
+  const cases=[...new Set(conds.map(c=>c.c).filter(Boolean))];
+  const text=`${conds.map(c=>c.t).join(', ')}, ${qzDedup(qzFill(k.head,nm))}`.replace(/[.。]$/,'')+'.'+(cases.length?` (${cases.join(', ')})`:'');
+  if(text.length>170)return null;
+  return {text,truth:qzFill(j.head,nm),body:qzFill(j.body,nm),ok:!g};
+}
+// 한 장면에서 진술 하나를 고른다. bad면 결정적 사실 하나를 바꿨을 때의 결론(tone이 다른 것)으로 거짓 진술을 만든다.
+function qzMakeStmt(sc,bad){
+  for(let t=0;t<10;t++){
+    const f=qzDef(sc);
+    for(let k=Math.floor(Math.random()*3);k>0;k--){const ft=qzPick(qzVis(sc,f));f[ft.k]=ft.radio?qzPick(ft.radio).v:!f[ft.k];}
+    const j=qzJudge(sc,f);if(!j||j.tone==='note'||!qzStmt(sc,f))continue;
+    if(!bad)return {f};
+    const alt=[];
+    qzVis(sc,f).forEach(ft=>(ft.radio?ft.radio.map(o=>o.v):[!f[ft.k]]).forEach(v=>{if(v===f[ft.k])return;const g={...f,[ft.k]:v},k=qzJudge(sc,g);if(k&&k.tone!==j.tone&&k.tone!=='note')alt.push(g);}));
+    const g=alt.length&&qzPick(alt);if(g&&qzStmt(sc,f,g))return {f,g};
+  }
+  return null;
+}
+function qzMakeS({ch},neg){
+  const pool=qzShuffle(qzPool(ch.id)),items=[],used=new Set(),want=Math.min(4,pool.length);
+  let odd=false;   // 정답이 될 진술(옳은 것 문제는 참 하나, 옳지 않은 것 문제는 거짓 하나)
+  for(const e of pool){if(items.length>=want)break;if(used.has(e.sc.id))continue;
+    // 첫 진술이 정답: 옳은 것 문제는 참, 옳지 않은 것 문제는 거짓. 나머지는 그 반대
+    const m=qzMakeStmt(e.sc,odd?!neg:neg);if(!m)continue;
+    used.add(e.sc.id);items.push({u:e.u.id,s:e.sc.id,f:m.f,...(m.g?{g:m.g}:{})});odd=true;}
+  if(items.length<3)return null;
+  return {t:'s',neg:neg?1:0,ch:ch.id,it:qzShuffle(items)};
+}
+function qzMakeC({u,sc}){
   for(let t=0;t<6;t++){
     const f=qzCombo(sc),j=qzJudge(sc,f);if(!j)continue;
     // 사실 하나만 바꾼 조합부터 보고, 무작위 조합으로 더 찾는다. 결론마다 지금 문제와 가장 가까운 조합을 남긴다.
@@ -10390,45 +10465,63 @@ function qzMake({u,sc,ch}){
     sc.facts.forEach(ft=>(ft.radio?ft.radio.map(o=>o.v):[!f[ft.k]]).forEach(v=>{if(v!==f[ft.k])near.push({...f,[ft.k]:v});}));
     for(let i=0;i<40;i++)near.push(qzCombo(sc));
     const alt=new Map();
-    for(const g of near){const k=qzJudge(sc,g);if(!k||k.head===j.head)continue;
-      const d=qzDiff(sc,f,g).length,o=alt.get(k.head);if(d&&(!o||d<o.d))alt.set(k.head,{g,d});}
-    const opts=qzShuffle([...alt.values()]).slice(0,3).map(a=>({g:a.g}));
-    const heads=new Set([j.head,...alt.keys()]);
-    // 모자라면 같은 단원의 다른 장면에서, 결론 종류가 다른 것만 가져온다(뜻이 같은 보기가 둘 생기지 않게)
+    for(const g of near){const k=qzJudge(sc,g);if(!k||k.head===j.head||qzSameish(k,j))continue;
+      const d=qzDiff(sc,f,g).length,o=alt.get(k.head);if(d&&(!o||d<o.d))alt.set(k.head,{g,d,k});}
+    const picked=[];
+    for(const a of qzShuffle([...alt.values()])){if(picked.length>=3)break;if(picked.some(p=>qzSameish(p.k,a.k)))continue;picked.push(a);}
+    const opts=picked.map(a=>({g:a.g})),heads=[j,...picked.map(a=>a.k)];
+    // 모자라면 같은 단원의 다른 장면에서, 결론 종류가 다른 것만 가져온다
+    const ch=qzChapter(u);
     const others=qzShuffle(UNITS.filter(x=>!x.mine&&qzChapter(x)===ch).flatMap(x=>x.scenes.filter(s=>s!==sc).map(s=>({u:x,sc:s}))));
     for(const o of others){if(opts.length>=3)break;
       const g=qzCombo(o.sc),k=qzJudge(o.sc,g);
-      if(!k||k.tone===j.tone||heads.has(k.head))continue;
-      heads.add(k.head);opts.push({fu:o.u.id,fs:o.sc.id,g});}
+      if(!k||k.tone===j.tone||heads.some(h=>h.head===k.head||qzSameish(h,k)))continue;
+      heads.push(k);opts.push({fu:o.u.id,fs:o.sc.id,g});}
     if(!opts.length)continue;
-    return {u:u.id,s:sc.id,f,o:qzShuffle([{ok:1},...opts])};
+    return {t:'c',u:u.id,s:sc.id,f,o:qzShuffle([{ok:1},...opts])};
   }
   return null;
 }
-// 저장된 문제(장면 id·사실 조합만)를 지금 장면 데이터로 풀어 쓴다. 장면이 바뀌어 풀 수 없으면 null.
+function qzMake(e){
+  let r=Math.random(),t='c';for(const [k,w] of QZ_TYPES){if(r<w){t=k;break;}r-=w;}
+  return (t!=='c'&&qzMakeS(e,t==='n'))||qzMakeC(e);
+}
+// 저장된 문제를 지금 장면 데이터로 풀어 쓴다. 풀 수 없으면 null.
 function qzOpen(d){
-  const u=UNITS.find(x=>x.id===d.u),sc=u&&u.scenes.find(x=>x.id===d.s);if(!sc)return null;
+  if(d.t==='s'){
+    const ch=BOOKS[0].chapters.find(c=>c.id===d.ch);if(!ch)return null;
+    const opts=[];
+    for(const x of d.it){const hit=qzFind(x.u,x.s);if(!hit)return null;const st=qzStmt(hit.sc,x.f,x.g);if(!st)return null;
+      opts.push({head:st.text,stmt:st,ok:d.neg?!st.ok:st.ok,u:hit.u,sc:hit.sc,f:x.f,ch:qzChapter(hit.u)});}
+    if(opts.filter(o=>o.ok).length!==1)return null;
+    return {t:'s',neg:!!d.neg,ch,opts};
+  }
+  const hit=qzFind(d.u,d.s);if(!hit)return null;const {u,sc}=hit;
   const j=qzJudge(sc,d.f);if(!j)return null;
   const nm=qzNames(u,sc,d.f),opts=[];
   for(const o of d.o){
-    if(o.ok){opts.push({ok:true,head:j.head,body:j.body,nm});continue;}
-    if(o.fs){const fu=UNITS.find(x=>x.id===o.fu),fs=fu&&fu.scenes.find(x=>x.id===o.fs),k=fs&&qzJudge(fs,o.g);
-      if(!k)return null;opts.push({head:k.head,body:k.body,from:{u:fu,sc:fs},nm:qzNames(fu,fs,o.g)});continue;}
-    const k=qzJudge(sc,o.g);if(!k||k.head===j.head)return null;opts.push({head:k.head,body:k.body,g:o.g,nm});
+    if(o.ok){opts.push({ok:true,head:qzFill(j.head,nm),body:j.body,nm});continue;}
+    if(o.fs){const fh=qzFind(o.fu,o.fs),k=fh&&qzJudge(fh.sc,o.g);if(!k)return null;
+      const fn=qzNames(fh.u,fh.sc,o.g);opts.push({head:qzFill(k.head,fn),body:k.body,from:fh,nm:fn});continue;}
+    const k=qzJudge(sc,o.g);if(!k||k.head===j.head)return null;opts.push({head:qzFill(k.head,nm),body:k.body,g:o.g,nm});
   }
-  return {u,sc,ch:qzChapter(u),f:d.f,nm,opts};
+  return {t:'c',u,sc,ch:qzChapter(u),f:d.f,nm,opts};
 }
-function qzSave(){try{localStorage.setItem(QZ_KEY,JSON.stringify({range:qz.range,n:qz.n,sets:qz.sets}));}catch(e){}}
+function qzSave(){try{localStorage.setItem(QZ_KEY,JSON.stringify({v:2,range:qz.range,n:qz.n,sets:qz.sets}));}catch(e){}}
 function qzLoad(){try{const s=JSON.parse(localStorage.getItem(QZ_KEY)||'null');if(!s)return;
   if(qzRanges().some(r=>r.id===s.range))qz.range=s.range;if([10,12,15].includes(s.n))qz.n=s.n;
+  if(s.v!==2)return;   // 예전 형식의 세트는 버린다
   for(const k in s.sets||{}){const v=s.sets[k];if(v&&Array.isArray(v.qs)&&v.qs.length&&v.qs.every(q=>qzOpen(q)))qz.sets[k]=v;}}catch(e){}}
 function qzBuild(){
   const range=qz.range,n=qz.n;
   // 단원(범위가 한 단원이면 소단원)별 줄을 돌아가며 뽑아 한 곳에 몰리지 않게 한다
   const by=new Map();
   qzShuffle(qzPool(range)).forEach(e=>{const k=range==='all'?e.ch.id:e.u.id;if(!by.has(k))by.set(k,[]);by.get(k).push(e);});
-  const lanes=qzShuffle([...by.values()]),qs=[];
-  while(qs.length<n&&lanes.some(l=>l.length))for(const l of lanes){if(qs.length>=n)break;const e=l.shift();if(e){const q=qzMake(e);if(q)qs.push(q);}}
+  const base=[...by.values()],lanes=qzShuffle(base.map(l=>l.slice())),qs=[];
+  // 장면이 적은 단원(기타 소멸사유 등)은 장면을 한 번 더 돌며 다른 사실 조합으로 채운다(최대 세 바퀴)
+  for(let round=0;round<3&&qs.length<n;round++){
+    const ls=round?qzShuffle(base.map(l=>qzShuffle(l))):lanes;
+    while(qs.length<n&&ls.some(l=>l.length))for(const l of ls){if(qs.length>=n)break;const e=l.shift();if(e){const q=qzMake(e);if(q&&qzOpen(q))qs.push(q);}}}
   qz.sets[range]={qs:qzShuffle(qs),i:0,ans:qs.map(()=>null)};qz.confirm=false;
   qzSave();qzRender();
 }
@@ -10442,10 +10535,12 @@ function qzFactLi(ft,f,nm){const li=qzEl('li');
   return li;}
 // 장면의 cases는 사건번호가 길게 이어지니 화면에는 교재 쪽만 붙인다
 function qzPages(sc){const m=String(sc.cases||'').match(/[\d–\-]+쪽/g);return m?m[m.length-1]:'';}
-function qzPartText(q){const pg=qzPages(q.sc);return `${q.ch.title} › ${unitShort(q.u)} › ${q.sc.title}`+(pg?` (${pg})`:'');}
+function qzPartOf(u,sc){const pg=qzPages(sc);return `${qzChapter(u).title} › ${unitShort(u)} › ${sc.title}`+(pg?` (${pg})`:'');}
 function qzClose(){if(quizDlg.close)quizDlg.close();else quizDlg.removeAttribute('open');}
-function qzGo(q){state.unit=q.u.id;state.scene[q.u.id]=q.sc.id;state.facts[q.sc.id]={...q.f};save();renderAll();qzClose();window.scrollTo({top:0});}
+function qzGo(u,sc,f){state.unit=u.id;state.scene[u.id]=sc.id;state.facts[sc.id]={...f};save();renderAll();qzClose();window.scrollTo({top:0});}
+function qzPartRow(u,sc,f,label){const r=qzEl('div','qz-part');r.append(qzEl('span','',(label||'관련 파트: ')+qzPartOf(u,sc)),qzBtn('btn','이 장면 열기',()=>qzGo(u,sc,f)));return r;}
 function qzStats(cur){let right=0,done=0;cur.ans.forEach((a,i)=>{if(a==null)return;done++;const q=qzOpen(cur.qs[i]);if(q&&q.opts[a].ok)right++;});return {right,done};}
+const QZ_KIND={s:'옳은 것',n:'옳지 않은 것',c:'사례'};
 function qzRender(){
   const tabs=$('qzTabs');tabs.innerHTML='';
   qzRanges().forEach(r=>{const b=qzBtn('',r.title,()=>{qz.range=r.id;qz.confirm=false;if(!qzCur())qzBuild();else{qzSave();qzRender();}});
@@ -10457,8 +10552,8 @@ function qzRender(){
     card.append(qzEl('p','','이 범위에서는 문제를 만들지 못했어요. 다른 범위를 골라 보세요.'));$('qzPrev').disabled=$('qzNext').disabled=true;return;}
   const N=cur.qs.length,i=Math.min(cur.i,N-1),st=qzStats(cur);
   // 점수와 번호 칸
-  const sc=$('qzScore');sc.innerHTML='';const bR=qzEl('b','',String(st.right));
-  sc.append(bR,document.createTextNode(` / ${st.done} 맞힘 · 전체 ${N}문항`));
+  const sc=$('qzScore');sc.innerHTML='';
+  sc.append(qzEl('b','',String(st.right)),document.createTextNode(` / ${st.done} 맞힘 · 전체 ${N}문항`));
   cur.qs.forEach((d,k)=>{const a=cur.ans[k],q=a!=null?qzOpen(d):null,c=a==null?'':(q&&q.opts[a].ok?'right':'wrong');
     const b=qzBtn('qz-num'+(c?' '+c:'')+(k===i?' cur':''),String(k+1),()=>{cur.i=k;qzSave();qzRender();});
     b.setAttribute('aria-label',`${k+1}번 문제${c==='right'?', 맞힘':c==='wrong'?', 틀림':''}`);if(k===i)b.setAttribute('aria-current','true');grid.append(b);});
@@ -10469,51 +10564,67 @@ function qzRender(){
   else if(st.done)rs.append(qzBtn('qz-link','이 세트 기록 지우기',()=>{qz.confirm=true;qzRender();}));
   // 문제 카드
   const q=qzOpen(cur.qs[i]),a=cur.ans[i],answered=a!=null;
-  card.append(qzEl('div','qz-head',`${q.ch.title} · ${unitShort(q.u)} · ${i+1} / ${N}`),qzEl('p','qz-prompt',q.sc.title));
-  const roles=val(q.sc.roles,q.f)||{};
-  card.append(qzEl('p','qz-who','등장: '+Object.keys(roles).map(k=>`${q.nm[k]}(${qzFill(roles[k],q.nm)})`).join(', ')));
-  const ul=qzEl('ul','qz-facts');qzVis(q.sc,q.f).forEach(ft=>ul.append(qzFactLi(ft,q.f,q.nm)));
-  card.append(ul,qzEl('p','qz-ask','이 사실관계에서 결론은?'));
+  if(q.t==='s'){
+    card.append(qzEl('div','qz-head',`${q.ch.title} · ${q.neg?'옳지 않은 것 고르기':'옳은 것 고르기'} · ${i+1} / ${N}`),
+      qzEl('p','qz-prompt',`${q.ch.title}에 관한 설명으로 ${q.neg?'옳지 않은':'옳은'} 것은?`),qzEl('p','qz-who','다툼이 있으면 판례에 따름'));
+  }else{
+    card.append(qzEl('div','qz-head',`${q.ch.title} · ${unitShort(q.u)} · 사례 · ${i+1} / ${N}`),qzEl('p','qz-prompt',q.sc.title));
+    const roles=val(q.sc.roles,q.f)||{};
+    card.append(qzEl('p','qz-who','등장: '+Object.keys(roles).map(k=>`${q.nm[k]}(${qzFill(roles[k],q.nm)})`).join(', ')));
+    const ul=qzEl('ul','qz-facts');qzVis(q.sc,q.f).forEach(ft=>ul.append(qzFactLi(ft,q.f,q.nm)));
+    card.append(ul,qzEl('p','qz-ask','이 사실관계에서 법원의 판단은?'));
+  }
   const ol=qzEl('ul','qz-opts');ol.setAttribute('aria-label','보기');
   q.opts.forEach((o,k)=>{const li=qzEl('li'),b=qzBtn('qz-opt',null,answered?null:()=>{cur.ans[i]=k;qzSave();qzRender();});
-    b.append(qzEl('span','k',QZ_NUM[k]),qzEl('span','',qzFill(o.head,o.nm)));
+    b.append(qzEl('span','k',QZ_NUM[k]),qzEl('span','',o.head));
     if(answered){b.disabled=true;if(o.ok)b.classList.add('correct');else if(k===a)b.classList.add('picked');}
     li.append(b);ol.append(li);});
   card.append(ol);
   if(answered){
     const pick=q.opts[a],ri=q.opts.findIndex(o=>o.ok),right=q.opts[ri],ex=qzEl('div','qz-exp');
-    if(pick.ok){ex.append(qzEl('span','qz-verdict ok','정답이에요!'),qzEl('p','',qzFill(right.body,q.nm)));}
-    else{
-      ex.append(qzEl('span','qz-verdict no',`아쉬워요. 정답은 ${QZ_NUM[ri]}이에요.`));
-      if(pick.from)ex.append(qzEl('p','',`고른 ${QZ_NUM[a]}는 다른 장면(${unitShort(pick.from.u)} › ${pick.from.sc.title})의 결론이에요. 이 사건과는 쟁점이 달라요.`));
-      else{ex.append(qzEl('p','',`고른 ${QZ_NUM[a]}는 사실이 이렇게 바뀌었을 때의 결론이에요.`));
-        const dl=qzEl('ul','qz-facts');qzDiff(q.sc,q.f,pick.g).forEach(ft=>dl.append(qzFactLi(ft,pick.g,q.nm)));ex.append(dl);
-        if(pick.body)ex.append(qzEl('p','',qzFill(pick.body,q.nm)));}
-      ex.append(qzEl('span','qz-sub',`정답 ${QZ_NUM[ri]}인 이유`),qzEl('p','',qzFill(right.body,q.nm)));}
-    const part=qzEl('div','qz-part');part.append(qzEl('span','',`관련 파트: ${qzPartText(q)}`),qzBtn('btn','이 장면 열기',()=>qzGo(q)));
+    ex.append(pick.ok?qzEl('span','qz-verdict ok','정답이에요!'):qzEl('span','qz-verdict no',`아쉬워요. 정답은 ${QZ_NUM[ri]}이에요.`));
+    if(q.t==='s'){
+      // 보기마다 맞는 말인지, 판례의 결론과 이유, 관련 파트
+      q.opts.forEach((o,k)=>{const s=o.stmt,box=qzEl('div','qz-item'+(k===a?' mine':''));
+        box.append(qzEl('p','qz-sub',`${QZ_NUM[k]} ${s.ok?'○ 맞는 말이에요':'✕ 틀린 말이에요'}`));
+        if(!s.ok)box.append(qzEl('p','',`판례의 결론: ${s.truth.replace(/[.。]$/,'')}.`));
+        box.append(qzEl('p','',s.body),qzPartRow(o.u,o.sc,o.f,''));ex.append(box);});
+    }else{
+      if(!pick.ok){
+        if(pick.from)ex.append(qzEl('p','',`고른 ${QZ_NUM[a]}는 다른 장면(${unitShort(pick.from.u)} › ${pick.from.sc.title})의 결론이에요. 이 사건과는 쟁점이 달라요.`));
+        else{ex.append(qzEl('p','',`고른 ${QZ_NUM[a]}는 사실이 이렇게 바뀌었을 때의 결론이에요.`));
+          const dl=qzEl('ul','qz-facts');qzDiff(q.sc,q.f,pick.g).forEach(ft=>dl.append(qzFactLi(ft,pick.g,q.nm)));ex.append(dl);
+          if(pick.body)ex.append(qzEl('p','',qzFill(pick.body,q.nm)));}
+        ex.append(qzEl('span','qz-sub',`정답 ${QZ_NUM[ri]}인 이유`));}
+      ex.append(qzEl('p','',qzFill(right.body,q.nm)),qzPartRow(q.u,q.sc,q.f));
+    }
     const again=qzEl('div');again.append(qzBtn('qz-link','이 문제 다시 풀기',()=>{cur.ans[i]=null;qzSave();qzRender();}));
-    ex.append(part,again);card.append(ex);}
+    ex.append(again);card.append(ex);}
   $('qzPrev').disabled=i===0;$('qzNext').disabled=i===N-1;
   if(st.done===N)qzSummary(cur,done);
 }
-// 다 풀면 카드 아래에 점수와 다시 볼 파트
+// 다 풀면 카드 아래에 점수와 다시 볼 파트. 진술형은 고른 보기와 정답 보기의 장면을 다시 볼 파트로 묶는다.
 function qzSummary(cur,box){
-  const qs=cur.qs.map(qzOpen),wrong=qs.filter((q,k)=>!q.opts[cur.ans[k]].ok),N=qs.length,got=N-wrong.length;
+  const qs=cur.qs.map(qzOpen),N=qs.length,parts=[];let got=0;
+  qs.forEach((q,k)=>{const a=cur.ans[k];if(q.opts[a].ok){got++;return;}
+    if(q.t==='s'){[q.opts[a],q.opts.find(o=>o.ok)].forEach(o=>parts.push({u:o.u,sc:o.sc,f:o.f}));}
+    else parts.push({u:q.u,sc:q.sc,f:q.f});});
   box.hidden=false;const w=qzEl('div','qz-done');
-  w.append(qzEl('p','qz-big',`${got} / ${N}`),qzEl('p','',wrong.length?(got/N>=.8?'잘했어요. 틀린 파트만 다시 보면 돼요.':'틀린 문제가 모인 파트를 다시 보고 오세요.'):'모두 맞혔어요.'));
-  if(wrong.length){
+  w.append(qzEl('p','qz-big',`${got} / ${N}`),qzEl('p','',got===N?'모두 맞혔어요.':(got/N>=.8?'잘했어요. 틀린 파트만 다시 보면 돼요.':'틀린 문제가 모인 파트를 다시 보고 오세요.')));
+  if(parts.length){
     w.append(qzEl('p','qz-sub','다시 볼 파트'));
-    // 단원 › 소단원으로 묶는다
-    const by=new Map();wrong.forEach(q=>{const k=q.ch.title+' › '+unitShort(q.u);if(!by.has(k))by.set(k,[]);by.get(k).push(q);});
+    // 단원 › 소단원으로 묶고, 같은 장면은 한 번만
+    const by=new Map(),seen=new Set();
+    parts.forEach(p=>{if(seen.has(p.sc.id))return;seen.add(p.sc.id);const k=qzChapter(p.u).title+' › '+unitShort(p.u);if(!by.has(k))by.set(k,[]);by.get(k).push(p);});
     const ul=qzEl('ul','qz-sum');
     [...by].sort((x,y)=>y[1].length-x[1].length).forEach(([k,list])=>{const li=qzEl('li');
-      li.append(qzEl('div','part',`${k} · ${list.length}문제 틀림`));
-      list.forEach(q=>{const r=qzEl('div','qz-part'),pg=qzPages(q.sc);r.append(qzEl('span','',q.sc.title+(pg?` (${pg})`:'')),qzBtn('btn','이 장면 열기',()=>qzGo(q)));li.append(r);});
+      li.append(qzEl('div','part',`${k} · 장면 ${list.length}개`));
+      list.forEach(p=>{const r=qzEl('div','qz-part'),pg=qzPages(p.sc);r.append(qzEl('span','',p.sc.title+(pg?` (${pg})`:'')),qzBtn('btn','이 장면 열기',()=>qzGo(p.u,p.sc,p.f)));li.append(r);});
       ul.append(li);});
     w.append(ul);}
   const end=qzEl('div','end');
-  if(wrong.length)end.append(qzBtn('btn','틀린 문제만 다시 풀기',()=>{
-    const qs2=qzShuffle(cur.qs.filter((d,k)=>!qzOpen(d).opts[cur.ans[k]].ok)).map(d=>({...d,o:qzShuffle(d.o)}));
+  if(got<N)end.append(qzBtn('btn','틀린 문제만 다시 풀기',()=>{
+    const qs2=qzShuffle(cur.qs.filter((d,k)=>!qzOpen(d).opts[cur.ans[k]].ok)).map(d=>d.t==='s'?{...d,it:qzShuffle(d.it)}:{...d,o:qzShuffle(d.o)});
     qz.sets[qz.range]={qs:qs2,i:0,ans:qs2.map(()=>null)};qzSave();qzRender();$('qzCard').scrollIntoView({block:'nearest'});}));
   end.append(qzBtn('btn solid','퀴즈 세트 재생성',qzBuild));
   w.append(end);box.append(w);
@@ -10529,7 +10640,7 @@ $('quizBtn').onclick=()=>{if(!qzCur())qzBuild();else qzRender();if(quizDlg.showM
 // 숫자 키로 보기 고르기, ←·→로 이전·다음
 quizDlg.addEventListener('keydown',e=>{if(/^(SELECT|INPUT|TEXTAREA)$/.test(e.target.tagName))return;const cur=qzCur();if(!cur||!cur.qs.length)return;
   if(e.key==='ArrowLeft'||e.key==='ArrowRight'){qzMove(e.key==='ArrowLeft'?-1:1);e.preventDefault();return;}
-  const n=+e.key,i=cur.i;if(cur.ans[i]==null&&n>=1&&n<=cur.qs[i].o.length){cur.ans[i]=n-1;qzSave();qzRender();e.preventDefault();}});
+  const i=cur.i,q=cur.qs[i],n=+e.key,len=q.t==='s'?q.it.length:q.o.length;if(cur.ans[i]==null&&n>=1&&n<=len){cur.ans[i]=n-1;qzSave();qzRender();e.preventDefault();}});
 
 /* ---------- 개관 ---------- */
 const intro=$('intro');
