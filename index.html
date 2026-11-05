@@ -115,6 +115,16 @@ svg.graph{width:100%;max-width:560px;display:block;margin:0 auto}
 .minelist .row>button:first-child{flex:1;min-width:0;text-align:left;border:0;background:none;color:inherit;font:inherit;cursor:pointer;padding:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .brl{margin-top:8px;border-left:3px solid var(--line);padding:2px 0 2px 10px;white-space:normal}
 .brl .brl-h{display:block;font-size:12px;color:var(--muted)}
+/* 읽어 주기 */
+.tts-btn{height:34px;font-size:14px;padding:0 12px;display:inline-flex;align-items:center;gap:6px}
+.tts-btn svg{width:16px;height:16px;flex:none}
+.tts-row{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px}
+.ex .reading,.verdict.reading,.facts .reading{background:var(--gi-bg);border-radius:6px;box-shadow:0 0 0 4px var(--gi-bg)}
+body.tts-on{padding-bottom:84px}
+.tts-bar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:50;width:max-content;max-width:calc(100% - 32px);display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 10px 8px 14px;box-shadow:0 6px 24px rgba(0,0,0,.18);font-size:14px}
+.tts-bar .btn{height:34px;font-size:14px;padding:0 12px}
+.tts-bar select{width:auto;height:34px}
+.tts-bar #ttsWhat{color:var(--muted);max-width:16em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 div.brl>p{margin:2px 0 0;max-height:240px;overflow:auto;font:19px/1.5 "Apple Braille","Segoe UI Symbol","Noto Sans Symbols 2",sans-serif;white-space:pre-wrap;word-break:break-all;letter-spacing:1px;color:var(--ink)}
 .gtext{margin-top:8px;font-size:14px}
 .gtext summary{cursor:pointer;color:var(--muted)}
@@ -336,12 +346,14 @@ body.bk-docked main{container-type:inline-size}
       <div class="legend" id="legend"><span class="lg-claim" data-k="claim">채권</span><span class="lg-real" data-k="real">물권적 청구권·담보</span><span class="lg-act" data-k="act">대위 행사</span><span class="lg-direct" data-k="direct">직접 청구</span><span class="lg-dead" data-k="dead">인정 안 됨</span></div>
       <div class="facts" id="facts"></div>
       <div class="verdict" id="verdict" aria-live="polite"></div>
+      <div class="row tts-row" style="margin:10px 0 0" hidden><button class="btn tts-btn" id="ttsScene" type="button"></button></div>
       <details class="gtext" id="gtext"><summary>관계도를 글로 읽기</summary><div id="gtextBody"></div></details>
     </section>
 
     <section data-panel="ex" aria-labelledby="h-ex">
       <h2 id="h-ex">설명</h2>
       <div class="levels" id="levels" role="group" aria-label="설명 단계"></div>
+      <div class="tts-row" hidden><button class="btn tts-btn" id="ttsEx" type="button"></button></div>
       <div class="ex" id="ex"></div>
       <div class="exedit" id="exEdit" hidden></div>
     </section>
@@ -453,6 +465,13 @@ body.bk-docked main{container-type:inline-size}
 
   <p class="foot">학습용으로 단순화한 사례예요. 책: 변리사 민법(채권자대위 56–71쪽, 채권자취소 71–109쪽). 쉬운 설명과 강의 요약은 공부 모임과 강의 내용을 바탕으로 다시 쓴 요약이고, 판례 포섭의 [판시]는 판결문 문장이에요. <a href="privacy.html">개인정보 처리방침</a><br>© 2026 판례 캐스팅. 화면·설명·장면 구성을 허락 없이 복제하거나 배포할 수 없어요.</p>
 </main>
+
+<div class="tts-bar" id="ttsBar" role="region" aria-label="읽어 주기" hidden>
+  <span id="ttsWhat"></span>
+  <button class="btn" id="ttsPause" type="button">일시정지</button>
+  <button class="btn" id="ttsStop" type="button">멈춤</button>
+  <label>속도 <select id="ttsRate" aria-label="읽는 속도"><option value="0.8">0.8배</option><option value="1">1배</option><option value="1.2">1.2배</option><option value="1.5">1.5배</option><option value="1.8">1.8배</option></select></label>
+</div>
 
 <dialog class="intro" id="hist" aria-labelledby="histTitle">
   <div class="in">
@@ -9777,7 +9796,8 @@ function brlText(t){
 }
 // 글 아래에 붙일 점자 칸. 변환기를 처음 불러오는 동안은 안내를 보여 준다.
 function brlBlock(text){
-  const d=document.createElement('div');d.className='brl';
+  // 스크린리더는 위의 글을 이미 읽고, 점자정보단말기에도 그 글을 점자로 보낸다. 이 칸까지 읽으면 "점자 패턴…"이 겹쳐 나오니 숨긴다(눈으로 점자를 배우는 사람용).
+  const d=document.createElement('div');d.className='brl';d.setAttribute('aria-hidden','true');
   const h=document.createElement('span');h.className='brl-h';h.textContent='점자';
   const p=document.createElement('p');
   if(brlLib) p.textContent=brlText(text);
@@ -9813,6 +9833,106 @@ $('brlBtn').onclick=()=>{
   caseUI.drawn=null;renderAll();renderFindBox();
 };
 renderBrlBtn();
+/* ---------- 읽어 주기: 브라우저에 들어 있는 음성(Web Speech API)으로 장면·설명을 읽는다. 글은 서버로 보내지 않는다 ----------
+   스크린리더를 쓰는 사람은 자기 스크린리더로 읽으니, 이 기능은 저시력·스크린리더 없이 귀로 공부하려는 사람용이다.
+   긴 글은 크롬이 15초쯤에서 끊기 때문에 문장 단위 조각(TTS_MAX자 안쪽)으로 나눠 차례로 읽는다. 일시정지는 지금 조각부터 다시 읽는다. */
+const TTS_OK=typeof window.speechSynthesis!=='undefined'&&typeof window.SpeechSynthesisUtterance==='function',TTS_MAX=160;
+const tts={on:false,paused:false,what:'',q:[],i:0,rate:1,gen:0,el:null};
+try{const r=+localStorage.getItem('cc-tts-rate');if(r>=0.5&&r<=2)tts.rate=r;}catch(e){}
+const TTS_ICON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>';
+function ttsVoice(){const vs=speechSynthesis.getVoices().filter(v=>/^ko/i.test(v.lang));
+  return vs.find(v=>/google/i.test(v.name))||vs.find(v=>/yuna|sunhi|heami|injoon/i.test(v.name))||vs[0]||null;}
+// 눈으로는 읽히지만 소리로는 이상한 기호를 말로 바꾼다
+function ttsClean(t){
+  return String(t||'')
+    .replace(/[①-⑳]/g,c=>(c.charCodeAt(0)-0x245F)+'번, ')
+    .replace(/[❶-❿]/g,c=>(c.charCodeAt(0)-0x2775)+'번, ')
+    .replace(/^\[([^\]]+)\]\s*/gm,'$1. ')
+    .replace(/\(전합\)/g,'(전원합의체)')
+    .replace(/(\d)\s*[–~-]\s*(\d)/g,'$1에서 $2')
+    .replace(/\s*(→|⇒|->)\s*/g,', ')
+    .replace(/✕\s*/g,'없음, ').replace(/[○●▸•]/g,'')
+    .replace(/\s*·\s*/g,', ')
+    .replace(/[★☆※]/g,'')
+    .replace(/\s+/g,' ').trim();
+}
+// 문장 끝에서 자르고, 짧은 문장은 이어 붙인다. 너무 긴 문장은 쉼표·띄어쓰기에서 자른다.
+function ttsSplit(t){
+  const out=[];let cur='';
+  for(let sen of t.split(/(?<=[.?!。]|[요다죠]\.?)\s+/)){
+    while(sen.length>TTS_MAX){let k=sen.lastIndexOf(', ',TTS_MAX);if(k<40)k=sen.lastIndexOf(' ',TTS_MAX);if(k<40)k=TTS_MAX;out.push((cur?cur+' ':'')+sen.slice(0,k+1).trim());cur='';sen=sen.slice(k+1).trim();}
+    if(!sen)continue;
+    if((cur+' '+sen).length>TTS_MAX){out.push(cur);cur=sen;}else cur=cur?cur+' '+sen:sen;
+  }
+  if(cur)out.push(cur);return out.filter(Boolean);
+}
+// parts: [{text, el}] — el은 읽는 동안 색칠할 화면 요소(없어도 된다)
+function ttsPlay(what,parts){
+  if(!TTS_OK)return;ttsStop();
+  tts.q=[];parts.forEach(p=>ttsSplit(ttsClean(p.text)).forEach(t=>tts.q.push({text:t,el:p.el||null})));
+  if(!tts.q.length)return;
+  tts.what=what;tts.scene=curScene().id;tts.i=0;tts.on=true;tts.paused=false;ttsNext(++tts.gen);renderTts();
+}
+function ttsNext(g){
+  if(g!==tts.gen)return;
+  if(tts.i>=tts.q.length||curScene().id!==tts.scene){ttsStop();return;}   // 다 읽었거나 다른 장면으로 옮겼으면 멈춘다
+  const c=tts.q[tts.i],u=new SpeechSynthesisUtterance(c.text);
+  u.lang='ko-KR';const v=ttsVoice();if(v)u.voice=v;u.rate=tts.rate;
+  u.onstart=()=>{if(g===tts.gen)ttsMark(c.el);};
+  u.onend=()=>{if(g!==tts.gen)return;tts.i++;ttsNext(g);};
+  u.onerror=e=>{if(g!==tts.gen||e.error==='interrupted'||e.error==='canceled')return;tts.i++;ttsNext(g);};
+  speechSynthesis.speak(u);
+}
+function ttsMark(el){if(tts.el&&tts.el!==el)tts.el.classList.remove('reading');tts.el=el&&el.isConnected?el:null;if(tts.el)tts.el.classList.add('reading');}
+function ttsStop(){tts.gen++;tts.on=false;tts.paused=false;tts.what='';try{speechSynthesis.cancel();}catch(e){}ttsMark(null);renderTts();}
+function ttsPause(){
+  if(!tts.on)return;
+  if(tts.paused){tts.paused=false;ttsNext(++tts.gen);}            // 멈춘 조각부터 다시
+  else{tts.paused=true;tts.gen++;try{speechSynthesis.cancel();}catch(e){}}
+  renderTts();
+}
+function ttsSceneParts(){
+  const u=curUnit(),sc=curScene(),f=facts(sc),roles=val(sc.roles,f),lg={...LG_DEF,...(u.legend||{})},v=sc.judge(f),parts=[];
+  parts.push({text:`${unitShort(u)}. ${sc.title}.`});
+  parts.push({text:'등장인물. '+Object.keys(roles).map(k=>`${nameOf(k)}, ${fill(roles[k])}`).join('. ')+'.'});
+  const lines=val(sc.edges,f).map(e=>{const a=nameOf(e.a),b=nameOf(e.b),l=fill(e.label||'').replace(/\n/g,' ').trim();
+    const k=e.kind==='dead'||l.includes(lg[e.kind])?'':`, ${lg[e.kind]}`;return `${a}${josa(a,'이')} ${b}에게, ${l||'선'}${k}.`;});
+  if(lines.length)parts.push({text:'관계도. '+lines.join(' ')});
+  const fx=$('facts');
+  sc.facts.filter(ft=>!ft.show||ft.show(f)).forEach((ft,i)=>{
+    const el=fx.children[i]||null;
+    if(ft.radio){const o=ft.radio.find(o=>o.v===f[ft.k]);if(o)parts.push({text:'사실. '+fill(o.label)+'.',el});}
+    else parts.push({text:(f[ft.k]?'사실. ':'사실 아님. ')+fill(ft.label)+'.',el:el});});
+  parts.push({text:`결론, ${VTAG[v.tone].replace('·',' ')}. ${fill(v.head)}. ${fill(v.body)}`,el:$('verdict')});
+  return parts;
+}
+function ttsExParts(){
+  const sc=curScene(),f=facts(sc),txt=exText(sc,state.level,f)||'',box=$('ex');
+  const lv=(LEVELS.find(([k])=>k===state.level)||[,''])[1];
+  const parts=[{text:`${sc.title}. ${lv}.`}];
+  txt.split(/\n\s*\n/).forEach((p,i)=>{if(p.trim())parts.push({text:fill(p.trim()),el:box.children[i]||null});});
+  const sf=state.level==='s'&&val((sc.ex||{}).sfix,f);if(sf)parts.push({text:'바로잡기. '+fill(sf),el:box.querySelector('.fix')});
+  return parts;
+}
+function renderTts(){
+  const bar=$('ttsBar');bar.hidden=!tts.on;document.body.classList.toggle('tts-on',tts.on);   // 아래 재생 막대가 글을 가리지 않게
+  $('ttsWhat').textContent=tts.on?(tts.paused?'멈춤 · ':'읽는 중 · ')+tts.what:'';
+  $('ttsPause').textContent=tts.paused?'이어 듣기':'일시정지';
+  $('ttsRate').value=String(tts.rate);
+  const set=(id,label,what)=>{const b=$(id);const now=tts.on&&tts.what===what;b.innerHTML=TTS_ICON;b.append(document.createTextNode(now?'멈추기':label));b.setAttribute('aria-pressed',String(now));};
+  set('ttsScene','이 장면 듣기','장면');set('ttsEx','설명 듣기','설명');
+}
+if(TTS_OK){
+  document.querySelectorAll('.tts-row').forEach(r=>r.hidden=false);
+  $('ttsScene').onclick=()=>{if(tts.on&&tts.what==='장면')ttsStop();else ttsPlay('장면',ttsSceneParts());};
+  $('ttsEx').onclick=()=>{if(tts.on&&tts.what==='설명')ttsStop();else ttsPlay('설명',ttsExParts());};
+  $('ttsPause').onclick=ttsPause;$('ttsStop').onclick=ttsStop;
+  $('ttsRate').onchange=()=>{tts.rate=+$('ttsRate').value||1;try{localStorage.setItem('cc-tts-rate',String(tts.rate));}catch(e){}
+    if(tts.on&&!tts.paused){tts.gen++;try{speechSynthesis.cancel();}catch(e){}ttsNext(tts.gen);}};   // 지금 조각부터 새 속도로
+  speechSynthesis.onvoiceschanged=()=>{};   // 목소리 목록을 미리 불러 두게 한다
+  window.addEventListener('pagehide',()=>{try{speechSynthesis.cancel();}catch(e){}});
+  renderTts();
+}
 const answerText=t=>{const i=t.lastIndexOf('\n출처:');return (i<0?t:t.slice(0,i)).trim();};
 
 /* ---------- 화면 배치 ---------- */
