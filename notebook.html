@@ -68,7 +68,7 @@ textarea{min-height:76px;resize:vertical}
 .example{margin-top:12px}
 /* 작업 화면 */
 .work{display:grid;gap:12px;margin-top:12px}
-@media(min-width:1100px){.work{grid-template-columns:minmax(0,4fr) minmax(0,5fr) minmax(0,3fr);align-items:start}.work>section{position:sticky;top:10px;max-height:calc(100vh - 20px);overflow:auto}}
+@media(min-width:1100px){.work{grid-template-columns:minmax(0,4fr) minmax(0,5fr) minmax(0,3fr);align-items:start}.work>*{position:sticky;top:10px;max-height:calc(100vh - 20px);overflow:auto}}
 .tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px}
 .lane{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:0}
 .lane.형사{background:var(--crim)}.lane.민사{background:var(--civ)}.lane.헌재{background:var(--con)}.lane.행정{background:var(--adm)}.lane.가사,.lane.특허,.lane.기타{background:var(--etc)}
@@ -103,6 +103,30 @@ svg.graph{width:100%;height:auto;display:block}
 .log .k.코드{color:var(--ink)}.log .k.법제처{color:var(--civ)}.log .k.AI{color:var(--con)}.log .k.검사{color:var(--ok)}
 .log .fail{color:var(--bad)}.log .okk{color:var(--ok)}
 .hidden{display:none!important}
+.ref{border-bottom:1px dotted var(--accent);cursor:pointer}
+.ref:hover{background:var(--note-bg)}
+.pop{position:fixed;z-index:50;max-width:min(440px,92vw);max-height:60vh;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;box-shadow:0 8px 28px rgba(0,0,0,.18);font-size:13.5px;line-height:1.6}
+.pop .cols{display:grid;gap:8px}
+@media(min-width:620px){.pop .cols{grid-template-columns:1fr 1fr}}
+.pop .cols div{white-space:pre-wrap;font-size:12.5px}
+.pop b.lab{display:block;font-size:11.5px;color:var(--muted)}
+.chg{color:var(--bad);font-size:11.5px;font-weight:600;margin-left:4px}
+.side{display:grid;gap:12px;align-content:start}
+.chat{display:grid;gap:8px;margin:8px 0}
+.chat .q{background:var(--note-bg);border-radius:10px;padding:7px 10px;justify-self:end;max-width:92%;font-size:14px}
+.chat .a{border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:14px;line-height:1.65}
+.chat .a .st{font-size:12px;color:var(--muted);margin-bottom:4px}
+.sent{display:block;margin:2px 0}
+.sent .v{font-size:11.5px;margin-left:3px}
+.sent.bad{color:var(--muted)}
+.sent.bad .v{color:var(--warn)}
+.sent.okk .v{color:var(--ok)}
+.cite{display:inline-block;border:1px solid var(--line);border-radius:5px;padding:0 5px;font-size:11.5px;cursor:pointer;background:var(--note-bg);margin:0 1px;line-height:1.5}
+.askform{display:flex;gap:6px}
+.askform input{flex:1;min-width:0}
+.issue{border-top:1px solid var(--line);padding:6px 0;font-size:13.5px}
+.res{font-size:11.5px;border-radius:999px;padding:0 7px;border:1px solid currentColor;margin-left:4px}
+.res.y{color:var(--ok)}.res.n{color:var(--bad)}.res.p{color:var(--warn)}
 </style>
 </head>
 <body>
@@ -144,28 +168,38 @@ svg.graph{width:100%;height:auto;display:block}
     <section class="card" aria-labelledby="h-eng">
       <h2 id="h-eng">엔진</h2>
       <div class="tabs" id="stageTabs" role="group" aria-label="단계">
-        <button class="lv" data-stage="1">1 나누기</button><button class="lv" data-stage="2">2 잇기</button><button class="lv" data-stage="3">3 연대기</button>
+        <button class="lv" data-stage="1">1 나누기</button><button class="lv" data-stage="2">2 잇기</button><button class="lv" data-stage="3">3 연대기</button><button class="lv" data-stage="4">4 조문·판례</button><button class="lv" data-stage="5">5 기사·자료</button><button class="lv" data-stage="6">6 쟁점·승패</button>
       </div>
       <div id="stage"></div>
     </section>
-    <section class="card" aria-labelledby="h-log">
-      <h2 id="h-log">작업 기록</h2>
-      <p class="note" style="margin:0 0 6px">코드·법제처·AI가 한 일과 검사 결과예요. 다음 단계에서 이 칸에 질문하기가 들어와요.</p>
-      <ul class="log" id="log"></ul>
-    </section>
+    <div class="side">
+      <section class="card" aria-labelledby="h-ask">
+        <h2 id="h-ask">물어보기</h2>
+        <div class="row" role="group" aria-label="설명 수준" style="margin-bottom:6px"><button class="lv" data-level="easy">일반인</button><button class="lv" data-level="exam">수험생</button></div>
+        <div class="row" id="quick"></div>
+        <div class="chat" id="chat" aria-live="polite"></div>
+        <form class="askform" id="askForm"><input type="text" id="askQ" maxlength="500" placeholder="노트의 판결들에 대해 물어보세요" aria-label="질문"><button class="btn solid" id="askBtn">묻기</button></form>
+        <p class="note">노트의 모든 판결문과 자료를 근거로 답하고, 검증 에이전트가 문장마다 근거를 확인해요(✓ 확인, ! 근거 부족). 물으면 노트의 판결문이 서버를 거쳐 Claude에게 전달돼요(저장하지 않아요). 로그인이 필요해요.</p>
+      </section>
+      <section class="card" aria-labelledby="h-log">
+        <h2 id="h-log">작업 기록</h2>
+        <p class="note" style="margin:0 0 6px">코드·법제처·AI가 한 일과 검사 결과예요.</p>
+        <ul class="log" id="log"></ul>
+      </section>
+    </div>
   </div>
 </main>
 
 <script src="config.js"></script>
 <script type="module">
-import { parseText, lawGoText, linkDocs, eventsOf, laneOf } from './jd-core.mjs';
+import { parseText, lawGoText, linkDocs, eventsOf, laneOf, NO_IN_TEXT, dateKey } from './jd-core.mjs';
 
 /* ---------- 상태: 노트는 이 기기의 localStorage(cc-nb)에만 둔다 ---------- */
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const CFG=window.APP_CONFIG&&window.APP_CONFIG.supabaseUrl&&window.APP_CONFIG.supabaseAnonKey?window.APP_CONFIG:null;
 const PDFJS='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/';
-let nb={docs:[],log:[],tried:{}},cur='',stage='1',hl=new Set(),session=null,linkInfo=null;
+let nb={docs:[],log:[],tried:{},context:[]},cur='',stage='1',hl=new Set(),session=null,linkInfo=null;
 try{const s=JSON.parse(localStorage.getItem('cc-nb')||'null');if(s&&Array.isArray(s.docs))nb=Object.assign(nb,s);}catch(e){}
 function save(){try{localStorage.setItem('cc-nb',JSON.stringify(nb));}catch(e){log('코드','노트가 커서 이 기기에 저장하지 못했어요. 새로 고치면 사라져요.',false);}}
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -294,7 +328,7 @@ const label=id=>{const d=nb.docs.find(x=>x.id===id);return d?`${id}(${roleOf(id)
 /* ---------- 화면 ---------- */
 function showWork(){$('work').classList.remove('hidden');$('start').classList.add('hidden');$('exampleRow').classList.add('hidden');$('addMore').classList.remove('hidden');$('clearNb').classList.remove('hidden');}
 function showStart(){$('start').classList.remove('hidden');$('exampleRow').classList.toggle('hidden',!!nb.docs.length);}
-function renderAll(anim){renderTabs();renderDoc(anim);renderStage();renderLog();}
+function renderAll(anim){renderTabs();renderDoc(anim);renderStage();renderLog();renderAsk();}
 function renderTabs(){
   const box=$('docTabs');box.innerHTML='';
   nb.docs.slice().sort((a,b)=>(a.date>b.date?1:-1)).forEach(d=>{const b=document.createElement('button');b.className='lv';b.type='button';
@@ -308,7 +342,7 @@ function renderDoc(anim){
   d.blocks.forEach((b,i)=>{const el=document.createElement('div');el.className=`blk ${b.kind}`+(hl.has(b.id)?' hl':'');el.id='b-'+b.id;
     if(anim) el.style.animationDelay=Math.min(i*18,1600)+'ms';else el.style.animation='none';
     const id=`<span class="bid">${b.id}</span>`;
-    el.innerHTML=b.sens?`${id}<details><summary>범행·피해 내용이 자세한 문단이에요. 펼쳐 읽기</summary>${esc(b.text)}</details>`:id+esc(b.text);
+    el.innerHTML=b.sens?`${id}<details><summary>범행·피해 내용이 자세한 문단이에요. 펼쳐 읽기</summary>${esc(b.text)}</details>`:id+linkify(b.text,d);
     box.appendChild(el);});
 }
 function jump(bid){
@@ -316,7 +350,7 @@ function jump(bid){
   hl=new Set([bid]);document.querySelectorAll('.blk.hl').forEach(e=>e.classList.remove('hl'));
   const el=$('b-'+bid);if(!el)return;el.classList.add('hl');el.scrollIntoView({behavior:'smooth',block:'center'});
 }
-function renderStage(){const box=$('stage');box.innerHTML='';(stage==='1'?stage1:stage==='2'?stage2:stage3)(box);}
+function renderStage(){const box=$('stage');box.innerHTML='';({1:stage1,2:stage2,3:stage3,4:stage4,5:stage5,6:stage6})[stage](box);}
 
 // 1 나누기: 판결마다 무엇으로 나뉘었는지
 const KCOL={h:'var(--ink)',p:'var(--civ)',li:'var(--adm)',src:'var(--etc)',sign:'var(--line)'};
@@ -386,6 +420,174 @@ function stage3(box){
   $('onlyJ').onclick=()=>{onlyJ=!onlyJ;renderStage();};$('showSens').onclick=()=>{showSens=!showSens;renderStage();};
 }
 
+/* ---------- 4 조문·판례: 판결문 속 조문과 인용 판결을 찾아 바로 읽는다 ---------- */
+// 여러 낱말로 된 긴 법 이름은 목록으로, 나머지는 "…법·…령" 한 낱말로 찾는다(앞의 낱말을 법 이름으로 잘못 붙이지 않게)
+const LONG_LAWS=['성폭력범죄의 처벌 및 피해자보호 등에 관한 법률','성폭력범죄의 처벌 등에 관한 특례법','특정 성폭력범죄자에 대한 위치추적 전자장치 부착에 관한 법률','소송촉진 등에 관한 특례법','청소년의 성보호에 관한 법률','아동·청소년의 성보호에 관한 법률','특정범죄 가중처벌 등에 관한 법률','특정경제범죄 가중처벌 등에 관한 법률','폭력행위 등 처벌에 관한 법률','부동산 실권리자명의 등기에 관한 법률','채무자 회생 및 파산에 관한 법률'];
+// 법 이름 없이 이어지는 조문("형법 제301조, 제297조")은 바로 앞의 법을 따른다
+const LAW_RE=new RegExp(`(${LONG_LAWS.map(x=>x.replace(/\s/g,'\\s?')).join('|')}|(?<![가-힣])[가-힣]{1,12}(?:법|령))?\\s*제(\\d+)조(?:의(\\d+))?`,'g');
+const lawLabel=(name,jo,sub)=>`${name.replace(/\s+/g,' ').trim()} 제${jo}조${sub?'의'+sub:''}`;
+function refsOf(d){
+  const laws=[],cases=[];
+  for(const b of d.blocks){if(b.sens)continue;
+    let last='';for(const m of b.text.matchAll(LAW_RE)){if(m[1])last=m[1];if(!last)continue;laws.push({label:lawLabel(last,m[2],m[3]),doc:d.id,block:b.id});}
+    for(const m of b.text.matchAll(NO_IN_TEXT)){const no=m[0].replace(/\s/g,'');if(no!==d.no.replace(/\s/g,''))cases.push({no,doc:d.id,block:b.id});}}
+  return {laws,cases};
+}
+function linkify(text,d){
+  let h=esc(text);
+  let last='';
+  h=h.replace(LAW_RE,(m,name,jo,sub)=>{if(name)last=name;if(!last)return m;const lead=m.match(/^\s*/)[0];return `${lead}<span class="ref" data-law="${esc(lawLabel(last,jo,sub))}" data-at="${dateKey(d.date)}">${m.slice(lead.length)}</span>`;});
+  h=h.replace(NO_IN_TEXT,m=>m.replace(/\s/g,'')===d.no.replace(/\s/g,'')?m:`<span class="ref" data-case="${m.replace(/\s/g,'')}">${m}</span>`);
+  return h;
+}
+const lawCache={},caseCache={};
+async function lawHTML(label,at){
+  const k=label+'@'+at;
+  if(!lawCache[k]){const r=await fetch(`/api/law?refs=${encodeURIComponent(label)}&at=${at}`,{cache:'no-store'});
+    const d=(r.headers.get('content-type')||'').includes('json')?await r.json():{error:'조문 서버(/api)가 꺼져 있어요.'};
+    if(d.error) return `<b>${esc(label)}</b><p class="note">${esc(d.error)}</p>`;
+    const it=(d.items||[])[0];if(!it||!(it.now||it.then)) return `<b>${esc(label)}</b><p class="note">법제처에서 조문을 찾지 못했어요.</p>`;
+    lawCache[k]=it;log('법제처',`${label} 조문(판결 당시·현행)을 가져왔어요.`,true);}
+  const it=lawCache[k],ymd=`${at.slice(0,4)}. ${+at.slice(4,6)}. ${+at.slice(6)}.`;
+  return `<b>${esc(it.label)}${it.title?` (${esc(it.title)})`:''}</b>${it.changed?'<span class="chg">바뀜</span>':''}<div class="cols" style="margin-top:6px"><div><b class="lab">판결 당시(${ymd})${it.thenFrom?' · '+esc(it.thenFrom)+' 시행본':''}</b>${esc(it.then||(it.thenMissing?'그날에는 이 법이 시행되지 않았어요.':'가져오지 못했어요.'))}</div><div><b class="lab">현행</b>${esc(it.now||'가져오지 못했어요.')}</div></div>`;
+}
+async function caseHTML(no){
+  const inNote=nb.docs.find(x=>x.no.replace(/\s/g,'')===no||(x.cite||'').replace(/\s/g,'').includes(no));
+  if(inNote) return `<b>${esc(no)}</b> · 노트에 있어요(${esc(roleOf(inNote.id))}). <button class="lv" data-open="${inNote.id}">열기</button>`;
+  if(!caseCache[no]){const d=/헌[가나다라마바사아]/.test(no)?await getDetc(no):await getCase(no);caseCache[no]=d;
+    log('법제처',d.error?`${no}: ${d.status===404?'공개되지 않은 판결':d.error}`:`${no} 인용 판결을 읽었어요.`,!d.error);}
+  const d=caseCache[no];
+  if(d.error) return `<b>${esc(no)}</b><p class="note">${d.status===404?'법제처에 공개되지 않은 판결이에요.':esc(d.error)}</p>`;
+  return `<b>${esc(d.court)} ${esc(d.date)} ${esc(no)}</b> ${esc(d.name||'')}<p style="margin:6px 0 0;white-space:pre-wrap">${esc((d.summary||d.holding||'(판결요지 없음)').slice(0,700))}</p><button class="lv" data-addno="${esc(no)}">노트에 더하기</button>`;
+}
+// 미리보기: 누르거나 마우스를 잠깐 올리면 뜬다
+const pop=document.createElement('div');pop.className='pop hidden';pop.setAttribute('role','dialog');document.body.appendChild(pop);
+let popFor=null,hoverT=null;
+async function openPop(el){
+  popFor=el;const r=el.getBoundingClientRect();
+  pop.style.left=Math.max(8,Math.min(r.left,innerWidth-460))+'px';pop.style.top=(r.bottom+6+300>innerHeight?Math.max(8,r.top-306):r.bottom+6)+'px';
+  pop.innerHTML='<p class="note" style="margin:0">가져오는 중…</p>';pop.classList.remove('hidden');
+  const html=el.dataset.law?await lawHTML(el.dataset.law,el.dataset.at):await caseHTML(el.dataset.case);
+  if(popFor===el) pop.innerHTML=html;
+}
+document.addEventListener('click',e=>{
+  const r=e.target.closest('.ref');if(r){e.preventDefault();openPop(r);return;}
+  const o=e.target.closest('[data-open]');if(o){cur=o.dataset.open;renderTabs();renderDoc();pop.classList.add('hidden');return;}
+  const a=e.target.closest('[data-addno]');if(a){a.disabled=true;addByNo(a.dataset.addno,'','인용된 판결이라 더함');return;}
+  const c=e.target.closest('[data-cite]');if(c&&c.classList.contains('cite')){const id=c.dataset.cite;if(/^c\d/.test(id)){stage='5';renderTabs();renderStage();}else jump(id);return;}
+  if(!pop.contains(e.target)) pop.classList.add('hidden');
+});
+document.addEventListener('mouseover',e=>{const r=e.target.closest('.ref');clearTimeout(hoverT);if(r) hoverT=setTimeout(()=>openPop(r),450);});
+function stage4(box){
+  const all=nb.docs.map(d=>({d,...refsOf(d)}));
+  const laws=new Map(),cases=new Map();
+  all.forEach(({d,laws:L,cases:C})=>{L.forEach(x=>{const k=x.label;if(!laws.has(k))laws.set(k,{label:k,at:dateKey(d.date),docs:new Set(),n:0});const v=laws.get(k);v.n++;v.docs.add(roleOf(d.id));});
+    C.forEach(x=>{if(!cases.has(x.no))cases.set(x.no,{no:x.no,docs:new Set(),n:0});const v=cases.get(x.no);v.n++;v.docs.add(roleOf(d.id));});});
+  box.insertAdjacentHTML('beforeend',`<p class="note" style="margin:0 0 8px">판결문에 나온 조문과 판결을 모았어요(코드). 누르면 조문은 판결 당시와 현행을 나란히, 판결은 판결요지를 법제처에서 가져와요. 왼쪽 판결문의 밑줄 친 곳도 누르거나 마우스를 올리면 바로 보여요.</p><h3>조문 ${laws.size}개</h3>`);
+  const lw=document.createElement('div');lw.className='row';
+  [...laws.values()].sort((a,b)=>b.n-a.n).forEach(v=>{const b=document.createElement('button');b.className='lv ref';b.dataset.law=v.label;b.dataset.at=v.at;b.textContent=`${v.label} · ${v.n}`;b.title=[...v.docs].join(', ');lw.appendChild(b);});
+  box.appendChild(lw);
+  box.insertAdjacentHTML('beforeend',`<h3 style="margin-top:10px">판결문이 적은 다른 판결 ${cases.size}개</h3>`);
+  const cs=document.createElement('div');cs.className='row';
+  [...cases.values()].sort((a,b)=>b.n-a.n).forEach(v=>{const inNote=nb.docs.some(x=>x.no.replace(/\s/g,'')===v.no||(x.cite||'').replace(/\s/g,'').includes(v.no));const b=document.createElement('button');b.className='lv ref';b.dataset.case=v.no;b.textContent=`${v.no}${inNote?' (노트)':''} · ${v.n}`;b.title=[...v.docs].join(', ');cs.appendChild(b);});
+  box.appendChild(cs);
+}
+
+/* ---------- 5 기사·자료: AI가 웹에서 찾고, 검색 결과에 있던 주소인지 검사한다 ---------- */
+const noteForApi=()=>({docs:nb.docs.map(d=>({id:d.id,court:d.court,date:d.date,no:d.no,crimes:d.crimes,role:roleOf(d.id),meta:d.meta,blocks:d.blocks})),context:nb.context||[]});
+async function authHeaders(){const h={'Content-Type':'application/json'};if(session)h.Authorization='Bearer '+session.access_token;return h;}
+async function postSlow(url,body){
+  try{const r=await fetch(url,{method:'POST',headers:await authHeaders(),body:JSON.stringify(body)});const t=await r.text();
+    try{return JSON.parse(t);}catch(e){return {error:r.status===404||r.status===405?'판례 서버(/api)가 꺼져 있어요. 배포된 사이트에서 써 보세요.':'결과를 읽지 못했어요.'};}
+  }catch(e){return {error:'연결이 끊겼어요.'};}
+}
+let newsBusy=false;
+function stage5(box){
+  nb.context=nb.context||[];
+  box.insertAdjacentHTML('beforeend',`<p class="note" style="margin:0 0 8px">판결문에 없는 사정(검찰 구형, 국정감사, 법 개정 등)을 기사·공식 자료에서 찾아 "판결문 밖 자료"로 붙여요. AI가 웹 검색으로 찾고, 코드가 검색 결과에 실제로 있던 주소인지 확인해요. 물어보기와 쟁점 정리가 이 자료를 [c1]처럼 근거로 써요.</p>`);
+  const b=document.createElement('button');b.className='btn solid';b.textContent=newsBusy?'찾는 중…':'웹에서 기사·자료 찾기 (AI)';b.disabled=newsBusy||!nb.docs.length;
+  b.onclick=async()=>{newsBusy=true;renderStage();log('AI','이 사건의 기사·자료를 웹에서 찾는 중');
+    const r=await postSlow('/api/nb-news',noteForApi());newsBusy=false;
+    if(r.error){log('AI',r.error,false);renderStage();return;}
+    log('AI',`자료 ${r.stats.total}개를 찾았어요${r.note?` (${r.note})`:''}.`,true);
+    log('검사',`검색 결과에 실제로 있던 주소 ${r.stats.fromSearch}개 / ${r.stats.total}개.`,r.stats.fromSearch===r.stats.total);
+    for(const x of r.items){if(nb.context.some(c=>c.url===x.url))continue;const id='c'+(nb.context.length+1);nb.context.push({id,text:x.fact,src:`${x.outlet} ${x.date} 「${x.title}」`.trim(),url:x.url,fromSearch:x.fromSearch});}
+    save();renderStage();};
+  box.appendChild(b);
+  const ul=document.createElement('div');ul.className='found';ul.style.marginTop='8px';
+  if(!nb.context.length) ul.innerHTML='<p class="note">아직 붙인 자료가 없어요.</p>';
+  nb.context.forEach(c=>{const it=document.createElement('div');it.className='it';
+    it.innerHTML=`<b>${esc(c.id)}</b> ${esc(c.text)}<br><span class="note">${esc(c.src)} · <a href="${esc(c.url)}" target="_blank" rel="noopener">${esc((()=>{try{return new URL(c.url).hostname;}catch(e){return c.url;}})())}</a> ${c.fromSearch===false?'<span class="badge bad">검색 결과에 없던 주소</span>':'<span class="badge ok">검색 결과 확인</span>'} · 판결문이 아니에요</span> `;
+    const del=document.createElement('button');del.className='lv';del.textContent='빼기';del.onclick=()=>{nb.context=nb.context.filter(x=>x!==c);save();renderStage();};it.appendChild(del);ul.appendChild(it);});
+  box.appendChild(ul);
+}
+
+/* ---------- 6 쟁점·승패: 주문은 코드가 읽고, 쟁점은 AI가 정리하고 검증 에이전트가 검사한다 ---------- */
+function orderText(d){const i=d.blocks.findIndex(b=>b.kind==='h'&&/^주\s*문$/.test(b.text));if(i<0)return '';const out=[];for(let j=i+1;j<d.blocks.length&&d.blocks[j].kind!=='h';j++)out.push(d.blocks[j].text);return out.join(' ');}
+function outcomeOf(d){
+  const t=orderText(d),meta=d.meta.join(' '),who=(/(상고인|항소인|재항고인)\s*(.+?)(?=\s(?:검사|변호인|원심판결|판결선고|$))/.exec(meta)||[])[2]||'';
+  const kind=/상고/.test(t)?'상고':/항소/.test(t)?'항소':'';
+  if(/파면/.test(t)) return '파면';
+  if(/파기/.test(t)) return `원심 파기${/환송/.test(t)?'·환송':''}${who?` (불복한 쪽: ${who})`:''}`;
+  if(/부대항소/.test(t)&&/(항소|부대항소)[^.]*기각/.test(t)) return '양쪽 항소(부대항소) 기각 → 원심 유지';
+  if(/(상고|항소|항고)를\s*(각\s*|모두\s*)?기각/.test(t)) return `${who||'불복한 쪽'}의 ${kind||'불복'} 기각 → 원심 유지`;
+  const pen=/(징역|금고)\s*[\d년월 ]+|벌금\s*[\d,]+원/.exec(t);
+  if(pen) return `유죄: ${pen[0].trim()}`;
+  if(/무죄/.test(t)) return '무죄';
+  if(/지급하라/.test(t)) return /나머지\s*청구를\s*기각/.test(t)?'원고 일부 승소':'원고 승소';
+  if(/청구를\s*(모두\s*)?기각/.test(t)) return '원고 패소(피고 승)';
+  if(/각하/.test(t)) return '각하';
+  return '주문을 읽지 못했어요';
+}
+let issues=null,issuesBusy=false;
+const vIcon=c=>!c?'':c.ok?'<span class="v" title="'+esc(c.note||'')+'">✓</span>':`<span class="v" title="${esc(c.note||'')}">! ${esc(c.note||'')}</span>`;
+const chips=ids=>(ids||[]).map(id=>`<button class="cite" data-cite="${esc(id)}">${esc(id)}</button>`).join('');
+function stage6(box){
+  const info=linkInfo||linkDocs(nb.docs);
+  box.insertAdjacentHTML('beforeend',`<p class="note" style="margin:0 0 8px">판결마다 주문을 코드로 읽어 결과를 먼저 보여 주고, AI가 쟁점(누가 무엇을 주장 → 판단 → 근거)을 정리하면 검증 에이전트가 문장마다 근거를 확인해요.</p><h3>주문으로 본 결과(코드)</h3>`);
+  info.chains.forEach(ch=>{const last=ch[ch.length-1];
+    ch.forEach(id=>{const d=nb.docs.find(x=>x.id===id);box.insertAdjacentHTML('beforeend',`<div class="issue"><span class="lane ${laneOf(d.no)}"></span><b>${esc(roleOf(id))}</b> ${esc(d.no)} — ${esc(outcomeOf(d))}${id===last&&ch.length>1?' <span class="res y">최종</span>':''}</div>`);});});
+  const b=document.createElement('button');b.className='btn solid';b.style.marginTop='10px';b.textContent=issuesBusy?'정리하는 중…':'쟁점 정리하기 (AI + 검증)';b.disabled=issuesBusy||!nb.docs.length;
+  b.onclick=async()=>{issuesBusy=true;renderStage();log('AI','판결마다 쟁점과 판단을 정리하는 중');
+    const r=await postSlow('/api/nb-issues',noteForApi());issuesBusy=false;
+    if(r.error){log('AI',r.error,false);renderStage();return;}
+    issues=r;log('AI',`판결 ${r.docs.length}개의 쟁점 ${r.docs.reduce((n,d)=>n+d.issues.length,0)}개를 정리했어요.`,true);
+    log('검사',`검증 에이전트: 문장 ${r.stats.total}개 중 근거 확인 ${r.stats.ok}개.`,r.stats.ok===r.stats.total);renderStage();};
+  box.appendChild(b);
+  if(!issues) return;
+  if(issues.final) box.insertAdjacentHTML('beforeend',`<h3 style="margin-top:10px">사건의 최종 결과</h3><div class="issue sent ${issues.final.check&&issues.final.check.ok?'okk':'bad'}">${esc(issues.final.summary)} ${chips(issues.final.cites)}${vIcon(issues.final.check)}</div>`);
+  issues.docs.forEach(d=>{const doc=nb.docs.find(x=>x.id===d.id);if(!doc)return;
+    box.insertAdjacentHTML('beforeend',`<h3 style="margin-top:10px"><span class="lane ${laneOf(doc.no)}"></span>${esc(roleOf(d.id))} ${esc(doc.no)}</h3><div class="issue sent ${d.check&&d.check.ok?'okk':'bad'}">결과: ${esc(d.outcome)} · 이긴 쪽: ${esc(d.winner)} ${chips(d.outcomeCites)}${vIcon(d.check)}</div>`+
+      d.issues.map(x=>`<div class="issue sent ${x.check&&x.check.ok?'okk':'bad'}"><b>${esc(x.issue)}</b> <span class="res ${x.result==='받아들임'?'y':x.result==='받아들이지 않음'?'n':'p'}">${esc(x.result)}</span><br>${esc(x.who)}: ${esc(x.claim)}<br>판단: ${esc(x.reason)} ${chips(x.cites)}${vIcon(x.check)}</div>`).join(''));});
+}
+
+/* ---------- 물어보기: 질문 에이전트 + 검증 에이전트 ---------- */
+let level='easy',chat=[],asking=false;
+try{level=localStorage.getItem('cc-nb-level')||'easy';}catch(e){}
+const QUICK=['왜 이런 결론이 났어?','누가 이겼고, 왜 그렇게 됐어?','심급마다 무엇이 달라졌어?'];
+function renderAsk(){
+  document.querySelectorAll('[data-level]').forEach(b=>{b.setAttribute('aria-pressed',String(b.dataset.level===level));b.onclick=()=>{level=b.dataset.level;try{localStorage.setItem('cc-nb-level',level);}catch(e){}renderAsk();};});
+  const q=$('quick');q.innerHTML='';QUICK.forEach(t=>{const b=document.createElement('button');b.className='lv';b.textContent=t;b.disabled=asking||!nb.docs.length;b.onclick=()=>ask(t);q.appendChild(b);});
+  const box=$('chat');box.innerHTML='';
+  chat.forEach(m=>{if(m.role==='user'){box.insertAdjacentHTML('beforeend',`<div class="q">${esc(m.content)}</div>`);return;}
+    if(m.pending){box.insertAdjacentHTML('beforeend',`<div class="a"><div class="st">${esc(m.pending)}</div></div>`);return;}
+    if(m.error){box.insertAdjacentHTML('beforeend',`<div class="a"><div class="st">${esc(m.error)}</div></div>`);return;}
+    box.insertAdjacentHTML('beforeend',`<div class="a"><div class="st">${m.level==='exam'?'수험생':'일반인'} · 문장 ${m.stats.total}개 중 근거 확인 ${m.stats.ok}개</div>${m.sentences.map(x=>`<span class="sent ${x.ok?'okk':'bad'}">${esc(x.text)} ${chips(x.cites)}${vIcon(x)}</span>`).join('')}</div>`);});
+  $('askBtn').disabled=asking||!nb.docs.length;
+}
+async function ask(q){
+  q=(q||'').trim();if(!q||asking||!nb.docs.length)return;
+  const history=chat.filter(m=>!m.pending&&!m.error).map(m=>m.role==='user'?{role:'user',content:m.content}:{role:'assistant',content:m.sentences.filter(x=>x.ok).map(x=>x.text).join(' ')});
+  const ans={role:'assistant',pending:'답 쓰는 중 → 근거 확인 중(검증 에이전트)…'};chat.push({role:'user',content:q},ans);asking=true;renderAsk();
+  log('AI',`질문: "${q.slice(0,40)}" (${level==='exam'?'수험생':'일반인'})`);
+  const r=await postSlow('/api/nb-ask',{...noteForApi(),question:q,history,level});
+  asking=false;delete ans.pending;
+  if(r.error){ans.error='답을 받지 못했어요: '+r.error;log('AI',r.error,false);}
+  else{Object.assign(ans,r);log('검사',`검증 에이전트: 문장 ${r.stats.total}개 중 근거 확인 ${r.stats.ok}개.`,r.stats.ok===r.stats.total);}
+  renderAsk();
+}
+$('askForm').addEventListener('submit',e=>{e.preventDefault();const q=$('askQ').value;$('askQ').value='';ask(q);});
+
 /* ---------- 시작 화면 동작 ---------- */
 const drop=$('drop');
 ['dragenter','dragover'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.add('over');}));
@@ -444,7 +646,7 @@ $('exJodusun').onclick=async()=>{
   for(const doc of d.docs){const x=JSON.parse(JSON.stringify(doc));x.id=nextId();x.blocks.forEach(b=>b.id=b.id.replace(/^d\d+/,x.id));x.from='set';await addDoc(x,'예시 묶음(빅케이스·엘박스 PDF를 나눠 둔 것)');}
 };
 $('addMore').onclick=()=>{showStart();$('start').scrollIntoView({behavior:'smooth'});};
-$('clearNb').onclick=()=>{if(!confirm('이 기기에 저장된 노트를 비울까요?'))return;nb={docs:[],log:[],tried:{}};linkInfo=null;save();$('work').classList.add('hidden');showStart();$('addMore').classList.add('hidden');$('clearNb').classList.add('hidden');};
+$('clearNb').onclick=()=>{if(!confirm('이 기기에 저장된 노트를 비울까요?'))return;nb={docs:[],log:[],tried:{},context:[]};linkInfo=null;issues=null;chat=[];save();$('work').classList.add('hidden');showStart();$('addMore').classList.add('hidden');$('clearNb').classList.add('hidden');};
 
 /* ---------- 시작 ---------- */
 try{localStorage.setItem('cc-track','jd');}catch(e){}

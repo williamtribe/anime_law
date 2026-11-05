@@ -1,0 +1,113 @@
+// 판결문 노트의 AI 부품: 노트(브라우저에 있는 판결문 묶음)를 받아 Claude에게 주고, 검증 에이전트로 근거를 검사한다.
+// 노트의 판결문은 사용자가 올린 것이라 서버에 저장하지 않는다(요청마다 받아 쓰고 버린다).
+import Anthropic from '@anthropic-ai/sdk';
+
+export const MODEL = 'claude-opus-5-5';
+const MAX_DOCS = 8, MAX_CHARS = 160000;
+const KINDS = new Set(['h', 'p', 'li', 'src', 'sign']);
+
+// 브라우저가 보낸 노트를 꼴과 크기만 검사해 다듬는다
+export function cleanNote(body) {
+  const docs = (Array.isArray(body && body.docs) ? body.docs : []).slice(0, MAX_DOCS).map(d => ({
+    id: String(d.id || '').slice(0, 8), court: String(d.court || '').slice(0, 40), date: String(d.date || '').slice(0, 20),
+    no: String(d.no || '').slice(0, 40), crimes: String(d.crimes || '').slice(0, 120), role: String(d.role || '').slice(0, 30),
+    meta: (Array.isArray(d.meta) ? d.meta : []).slice(0, 30).map(x => String(x).slice(0, 200)),
+    blocks: (Array.isArray(d.blocks) ? d.blocks : []).slice(0, 400).filter(b => b && /^d\d{1,2}-\d{1,4}$/.test(b.id) && KINDS.has(b.kind)).map(b => ({ id: b.id, kind: b.kind, text: String(b.text || '').slice(0, 4000), sens: !!b.sens }))
+  })).filter(d => /^d\d{1,2}$/.test(d.id) && d.blocks.length);
+  let total = 0;
+  for (const d of docs) for (const b of d.blocks) { total += b.text.length; if (total > MAX_CHARS) b.text = ''; }
+  const context = (Array.isArray(body && body.context) ? body.context : []).slice(0, 20).map(c => ({ id: String(c.id || '').slice(0, 6), text: String(c.text || '').slice(0, 400), src: String(c.src || '').slice(0, 120), url: String(c.url || '').slice(0, 300) })).filter(c => /^c\d{1,2}$/.test(c.id));
+  return { docs, context };
+}
+
+// Claude에게 줄 노트 글. 문단마다 번호, 판결문 밖 자료는 따로.
+export function noteText({ docs, context }) {
+  return docs.map(d => `<판결 id="${d.id}" 자리="${d.role}" 법원="${d.court}" 선고일="${d.date}" 사건번호="${d.no}" 사건명="${d.crimes}">
+[당사자 칸] ${d.meta.join(' / ')}
+${d.blocks.filter(b => b.text).map(b => `[${b.id}] ${b.text}`).join('\n')}
+</판결>`).join('\n\n') + (context.length ? `\n\n<판결문_밖_자료 주의="판결문이 아니에요">\n${context.map(c => `[${c.id}] ${c.text} (출처: ${c.src} ${c.url})`).join('\n')}\n</판결문_밖_자료>` : '');
+}
+
+export const RULES = `- 근거는 판결문 문단 번호([d1-20])와 판결문 밖 자료 번호([c1])로만 단다. 실제로 있는 번호만 쓴다.
+- 판결문에도 자료에도 없는 것은 "확인되지 않아요"라고 한다. 짐작으로 채우지 않는다.
+- 형사 판결과 민사 판결, 1심과 2심의 판단을 섞지 않고 어느 판결의 판단인지 밝힌다.
+- 범행 수법, 피해 부위와 정도, 피해자 신상은 판결문에 있어도 다시 쓰지 않는다. 사람은 역할(피고인, 원고, 피해자)로 부른다.
+- 법률 상담이 아니라 판결문을 이해하도록 돕는다.
+- 한국어 해요체로 쓴다.`;
+
+export const client = env => new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
+
+// 구조화 출력 한 번. 노트 글은 캐시한다(같은 노트로 여러 번 물으면 싸고 빠르다).
+export async function structured(c, { system, note, user, schema, effort = 'medium', max_tokens = 16000, messages }) {
+  const msg = await c.beta.messages.stream({
+    model: MODEL, max_tokens,
+    betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
+    output_config: { effort, format: { type: 'json_schema', schema } },
+    system: [{ type: 'text', text: system }, ...(note ? [{ type: 'text', text: note, cache_control: { type: 'ephemeral' } }] : [])],
+    messages: messages || [{ role: 'user', content: user }]
+  }).finalMessage();
+  if (msg.stop_reason === 'refusal') throw new Error('이 요청에는 답할 수 없어요.');
+  if (msg.stop_reason === 'max_tokens') throw new Error('답이 길어져 끊겼어요. 다시 해 주세요.');
+  return JSON.parse(msg.content.filter(b => b.type === 'text').map(b => b.text).join(''));
+}
+
+const obj = (props, req = Object.keys(props)) => ({ type: 'object', additionalProperties: false, required: req, properties: props });
+const VERIFY_SCHEMA = obj({ results: { type: 'array', items: obj({ i: { type: 'integer' }, verdict: { type: 'string', enum: ['supported', 'partial', 'unsupported'] }, note: { type: 'string' } }) } });
+
+// 검증 에이전트: 문장(claim)마다 ① 코드 — 근거 번호가 있는가, 실제로 있는 번호인가 ② LLM — 그 근거가 이 문장을 뒷받침하는가
+// claims: [{text, cites:[id]}] → 같은 배열에 {ok, verdict, note}를 붙여 돌려준다.
+export async function verify(c, note, claims) {
+  const blocks = new Map(), ctx = new Map();
+  for (const d of note.docs) for (const b of d.blocks) blocks.set(b.id, { text: b.text, where: `${d.role || d.id} ${d.court} ${d.no}` });
+  for (const x of note.context) ctx.set(x.id, { text: x.text, where: `판결문 밖 자료(${x.src})` });
+  const out = claims.map(cl => {
+    const cites = [...new Set((cl.cites || []).filter(x => typeof x === 'string'))];
+    const missing = cites.filter(id => !blocks.has(id) && !ctx.has(id));
+    if (!cites.length) return { ...cl, cites, ok: false, verdict: 'no-cite', note: '근거 번호가 없어요.' };
+    if (missing.length) return { ...cl, cites, ok: false, verdict: 'bad-cite', note: `없는 번호: ${missing.join(', ')}` };
+    return { ...cl, cites, ok: null };
+  });
+  const todo = out.map((cl, i) => ({ cl, i })).filter(x => x.cl.ok === null);
+  if (!todo.length) return out;
+  const prompt = todo.map(({ cl, i }) => `<문장 i="${i}">${cl.text}</문장>\n${cl.cites.map(id => { const s = blocks.get(id) || ctx.get(id); return `<근거 id="${id}" 출처="${s.where}">${s.text}</근거>`; }).join('\n')}`).join('\n\n');
+  try {
+    const r = await structured(c, {
+      system: `판결문 학습 앱의 검증 에이전트예요. 문장마다 붙은 근거(판결문 문단이나 자료)만 보고, 그 근거가 문장을 뒷받침하는지 판정해요.
+- supported: 근거에 그 내용이 있다(바꿔 말한 것은 괜찮다).
+- partial: 일부만 있거나, 근거보다 넓게·세게 말했다.
+- unsupported: 근거에 없거나 근거와 다르다. 다른 판결(1심과 2심, 형사와 민사)의 판단을 섞은 것도 여기다.
+note에는 판정 이유를 한 줄로 해요체로 써요.`,
+      user: prompt, schema: VERIFY_SCHEMA, effort: 'low', max_tokens: 8000
+    });
+    for (const x of r.results || []) {
+      const cl = out[x.i];
+      if (!cl || cl.ok !== null) continue;
+      cl.verdict = x.verdict; cl.note = String(x.note || '').slice(0, 200); cl.ok = x.verdict === 'supported';
+    }
+  } catch (e) { for (const { i } of todo) Object.assign(out[i], { ok: false, verdict: 'unchecked', note: '검증 에이전트가 판정하지 못했어요.' }); }
+  for (const cl of out) if (cl.ok === null) Object.assign(cl, { ok: false, verdict: 'unchecked', note: '판정 결과가 없어요.' });
+  return out;
+}
+
+// Claude 오류를 사용자 문구로
+export function apiError(e) {
+  if (e instanceof Anthropic.AuthenticationError) return '서버의 Claude API 키가 올바르지 않아요.';
+  if (e instanceof Anthropic.RateLimitError) return '지금 요청이 많아요. 잠시 뒤에 다시 해 주세요.';
+  if (e instanceof Anthropic.APIError) return `Claude API 오류(${e.status || '연결'})가 났어요.`;
+  return e && e.message || '처리하는 중에 문제가 생겼어요.';
+}
+
+// 오래 걸리는 작업: 공백으로 연결을 유지하다가 마지막에 JSON 하나를 보낸다
+export function slowJson(work) {
+  const enc = new TextEncoder();
+  return new Response(new ReadableStream({
+    async start(ctrl) {
+      const beat = setInterval(() => { try { ctrl.enqueue(enc.encode(' ')); } catch (e) {} }, 8000);
+      let res;
+      try { res = await work(); } catch (e) { res = { error: apiError(e) }; }
+      clearInterval(beat);
+      ctrl.enqueue(enc.encode(JSON.stringify(res)));
+      ctrl.close();
+    }
+  }), { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
+}
