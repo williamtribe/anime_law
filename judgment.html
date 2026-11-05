@@ -236,11 +236,17 @@ document.addEventListener('click',e=>{
 /* ---------- 조문: 범행 당시와 현행 ---------- */
 async function lawItem(label){
   if(lawCache[label]) return lawCache[label];
-  const r=await fetch(`/api/law?refs=${encodeURIComponent(label)}&at=${SET.at}`);
-  const isJson=(r.headers.get('content-type')||'').includes('json');
-  const d=isJson?await r.json():{error:'이 주소에서는 조문 서버(/api)가 꺼져 있어요.'};
+  let d;
+  try{
+    const r=await fetch(`/api/law?refs=${encodeURIComponent(label)}&at=${SET.at}`);
+    const isJson=(r.headers.get('content-type')||'').includes('json');
+    d=isJson?await r.json():{error:'이 주소에서는 조문 서버(/api)가 꺼져 있어요.'};
+  }catch(e){d={error:'연결을 확인해 주세요.'};}
   if(d.error) return {error:d.error};
-  return lawCache[label]=(d.items||[])[0]||{error:'조문을 찾지 못했어요.'};
+  const it=(d.items||[])[0];
+  if(!it||!(it.now||it.then)) return {error:'법제처에서 조문을 가져오지 못했어요.'};
+  if(it.now&&(it.then||it.thenMissing)) lawCache[label]=it;   // 실패한 결과는 기억하지 않는다
+  return it;
 }
 async function showLaw(label,inAnswer){
   const box=document.createElement('div');box.className='law';box.innerHTML=`<h4>${esc(label)}</h4><p class="note">법제처에서 가져오는 중이에요…</p>`;
@@ -249,7 +255,9 @@ async function showLaw(label,inAnswer){
   else{const old=host.querySelector('.law');if(old)old.remove();}
   host.appendChild(box);
   const it=await lawItem(label);
-  if(it.error){box.querySelector('.note').textContent=it.error;return;}
+  if(it.error){
+    const n=box.querySelector('.note');n.textContent=it.error+' ';
+    const b=document.createElement('button');b.className='lv';b.type='button';b.textContent='다시 시도';b.onclick=()=>showLaw(label,inAnswer);n.appendChild(b);return;}
   const then=it.then||(it.thenMissing?'그날에는 이 법이 시행되지 않았어요.':'가져오지 못했어요.');
   box.innerHTML=`<h4>${esc(it.label)}${it.title?` (${esc(it.title)})`:''}${it.changed?'<span class="chg">바뀜</span>':''}</h4>
     <div class="cols"><div><b>${esc(SET.atLabel)}${it.thenFrom?` · ${esc(it.thenFrom)} 시행본`:''}</b>${esc(then)}</div><div><b>현행</b>${esc(it.now||'가져오지 못했어요.')}</div></div>`;

@@ -200,12 +200,18 @@ export async function statutesThenNow(refsText, at, env, ctx, max = 12) {
   const key = new Request(`https://law-cache.invalid/at-v1/${at}/${encodeURIComponent(refs.map(r => r.label).join(','))}`);
   const cache = typeof caches !== 'undefined' && caches.default;
   if (cache) { const hit = await cache.match(key); if (hit) return hit.json(); }
+  // 법제처가 Cloudflare의 요청을 가끔 거부하니 한 번 더 시도한다. 그래도 실패하면 그 조문은 비워 두고 lastError를 남긴다.
+  let lastError = '';
+  const retry = async f => { for (let i = 0; i < 2; i++) { try { return await f(); } catch (e) { lastError = e.message || String(e); if (!i) await new Promise(r => setTimeout(r, 400)); } } return null; };
   const out = await Promise.all(refs.map(async r => {
-    const [then, now] = await Promise.all([fetchArticleAt(r, at, env.LAW_OC, ctx.origin).catch(() => null), fetchArticle(r, env.LAW_OC, ctx.origin).catch(() => null)]);
+    const [then, now] = await Promise.all([retry(() => fetchArticleAt(r, at, env.LAW_OC, ctx.origin)), retry(() => fetchArticle(r, env.LAW_OC, ctx.origin))]);
     const t = then && !then.missing ? then : null;
     return { label: r.label, law: r.law, title: (now || t || {}).title || '', then: t && t.text, thenFrom: t && t.efYd, thenMissing: !!(then && then.missing && now), now: now && now.text, changed: !!(t && now && t.text.replace(/\s/g, '') !== now.text.replace(/\s/g, '')) };
   }));
-  if (cache && out.some(x => x.then || x.now)) ctx.waitUntil(cache.put(key, new Response(JSON.stringify(out), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=86400' } })));
+  const complete = out.every(x => x.now && (x.then || x.thenMissing));
+  if (cache && complete) ctx.waitUntil(cache.put(key, new Response(JSON.stringify(out), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=86400' } })));
+  if (!out.some(x => x.then || x.now)) throw new Error(lastError ? `법제처에서 조문을 가져오지 못했어요(${lastError}). 잠시 뒤 다시 시도해 주세요.` : '법제처에서 조문을 찾지 못했어요.');
+  Object.defineProperty(out, 'complete', { value: complete });
   return out;
 }
 
