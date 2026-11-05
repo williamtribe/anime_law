@@ -238,7 +238,7 @@ async function lawItem(label){
   if(lawCache[label]) return lawCache[label];
   let d;
   try{
-    const r=await fetch(`/api/law?refs=${encodeURIComponent(label)}&at=${SET.at}`);
+    const r=await fetch(`/api/law?refs=${encodeURIComponent(label)}&at=${SET.at}&v=2`);
     const isJson=(r.headers.get('content-type')||'').includes('json');
     d=isJson?await r.json():{error:'이 주소에서는 조문 서버(/api)가 꺼져 있어요.'};
   }catch(e){d={error:'연결을 확인해 주세요.'};}
