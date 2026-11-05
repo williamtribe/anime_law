@@ -47,7 +47,8 @@ a{color:var(--accent)}
 .lv{border:1px solid var(--line);background:transparent;border-radius:8px;padding:4px 10px;cursor:pointer;font-size:14px;line-height:1.5}
 .lv[aria-pressed="true"]{border-color:var(--ink);background:var(--ink);color:var(--paper)}
 .note{font-size:13px;color:var(--muted);margin:8px 0 0}
-.timeline{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 16px}
+.timeline{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin:0 0 16px}
+.timeline button.civil{border-style:dashed}
 .timeline button{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:10px 12px;text-align:left;cursor:pointer;min-width:0}
 .timeline button[aria-pressed="true"]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
 .timeline b{display:block;font-family:"Gowun Batang",serif}
@@ -98,7 +99,7 @@ a{color:var(--accent)}
 <main>
   <nav class="track" aria-label="학습 갈래"><a href="./" id="toBar">변리사 학습</a><a href="judgment.html" aria-current="page">판결문 학습</a></nav>
   <h1 id="title">판결문 학습</h1>
-  <p class="lead">한 사건의 1심·2심·3심 판결문을 함께 읽어요. 단계를 따라가며 판결문의 문단과 조문을 눌러 보고, 궁금한 것은 바로 물어보세요.</p>
+  <p class="lead">한 사건의 형사 1심·2심·3심 판결문과, 그 뒤에 이어진 민사 판결까지 함께 읽어요. 단계를 따라가며 판결문의 문단과 조문을 눌러 보고, 궁금한 것은 바로 물어보세요.</p>
 
   <div class="timeline" id="timeline" role="group" aria-label="심급"></div>
 
@@ -142,7 +143,9 @@ const SET={
   courts:[
     {doc:'d1',name:'1심',court:'수원지방법원 안산지원',date:'2009. 3. 27.',no:'2009고합6',res:'징역 12년'},
     {doc:'d2',name:'2심',court:'서울고등법원',date:'2009. 7. 24.',no:'2009노794',res:'피고인 항소 기각'},
-    {doc:'d3',name:'3심',court:'대법원',date:'2009. 9. 24.',no:'2009도7948',res:'상고 기각, 형 확정'}
+    {doc:'d3',name:'3심',court:'대법원',date:'2009. 9. 24.',no:'2009도7948',res:'상고 기각, 형 확정'},
+    {doc:'d4',name:'민사 1심',court:'서울중앙지방법원',date:'2011. 2. 10.',no:'2009가단482095',res:'국가배상 일부 인정',civil:true},
+    {doc:'d5',name:'민사 2심',court:'서울중앙지방법원',date:'2011. 10. 26.',no:'2011나14236',res:'양쪽 항소 기각, 확정',civil:true}
   ],
   // 판결문 밖 자료: 출처를 확인한 보도만. 서버(KV 묶음의 context)에도 같은 것이 있어 Claude가 [c1]로 가리킨다.
   context:[
@@ -151,10 +154,11 @@ const SET={
     {id:'c3',text:'같은 해 국정감사에서 수원지검장과 서울고검장은 항소하지 않은 것이 잘못이었다는 취지로 답했어요.',src:'위키트리 2015. 6. 10.(회고 기사)',url:'https://www.wikitree.co.kr/articles/222136'},
     {id:'c4',text:'검찰이 1심에서 심신미약 인정을 다퉜는지, 공소장에 심신미약을 적었는지는 판결문과 위 보도 어디에도 나오지 않아요.',src:'확인 결과',url:''}
   ],
-  quick:['왜 12년밖에 안 나왔어?','검사는 왜 항소하지 않았어? 그게 결과에 어떤 영향을 줬어?','심신미약은 왜 인정됐어?','지금 법이라면 형이 어떻게 달라질 수 있어?'],
+  quick:['왜 12년밖에 안 나왔어?','검사가 잘못했다고 법원이 인정한 게 있어?','검사는 왜 항소하지 않았어? 그게 결과에 어떤 영향을 줬어?','심신미약은 왜 인정됐어?','지금 법이라면 형이 어떻게 달라질 수 있어?'],
   steps:[
     {t:'한눈에',doc:'d1',hl:['d1-2','d2-2','d3-2'],laws:[],body:[
       '이 사건은 세 번 재판을 받았어요. 1심은 징역 12년을 선고했고 [d1-2], 피고인이 항소했지만 2심이 기각했고 [d2-2], 대법원도 상고를 기각해 [d3-2] 12년이 확정됐어요.',
+      '그 뒤 피해 아동과 어머니가 국가를 상대로 민사 소송(국가배상)을 냈어요. 검사가 수사와 재판 과정에서 피해 아동에게 2차 피해를 줬다는 주장이었고, 법원은 일부를 받아들였어요 [d4-2] [d5-2]. 점선 칸이 이 민사 판결이에요.',
       '단계마다 판결문의 해당 문단이 노란색으로 표시돼요. 표시를 누르면 오른쪽 판결문이 그 문단으로 넘어가요.',
       '!이 사건은 아동 대상 성범죄예요. 판결문에는 범행과 피해가 자세히 적힌 문단이 있어서, 그런 문단은 접어 두었어요. 이 학습은 법정에서 무엇이 어떻게 판단됐는지에 집중해요.']},
     {t:'1심 · 범인이 맞나',doc:'d1',hl:['d1-17','d1-10','d1-12'],laws:[],body:[
@@ -190,6 +194,17 @@ const SET={
       '피고인은 다시 ① 증거 판단이 잘못됐다, ② 형이 너무 무겁다고 상고했어요.',
       '대법원은 원심의 증거 판단이 합리적이라고 보았고 [d3-6], 형이 너무 무거워 심히 부당하다고 볼 현저한 사유도 없다고 했어요 [d3-8]. 대법관 전원 일치로 상고를 기각해 [d3-10] 12년이 확정됐어요.',
       '!대법원에 "형이 너무 무겁다"는 이유로 상고할 수 있는 사건은 정해져 있어요 {형사소송법 제383조}. 이 사건은 징역 10년 이상이어서 그 대상이었어요.']},
+    {t:'그 뒤 · 수사 과정의 책임(국가배상)',doc:'d5',hl:['d5-61','d5-62','d5-63','d5-2'],laws:['국가배상법 제2조'],body:[
+      '피해 아동과 어머니는 검찰 수사 과정에서 2차 피해를 입었다며 국가에 배상을 청구했어요 {국가배상법 제2조}.',
+      '민사 법원이 인정한 사실은 이래요. 경찰 조사가 병원에서의 녹취뿐이어서 영상녹화 조사가 필요했고 [d5-46], 검사는 아이가 수술 뒤 회복 중이던 2009. 1. 7. 아이를 검찰청으로 불렀어요 [d5-49]. 그런데 장비를 미리 점검하지 않아 녹화가 되지 않거나 소리가 녹음되지 않았고, 아이는 2시간 동안 네 번 진술을 되풀이했어요 [d5-51] [d5-53]. 조사한 검사들은 성폭력범죄 전담검사가 아니었어요 [d5-55].',
+      '민사 2심은 둘을 나눠 판단했어요. ① 병원으로 가지 않고 검찰청으로 부른 것 자체는 보안과 비밀 유지를 고려한 판단이라 위법이 아니에요 [d5-61]. ② 하지만 전담검사가 아닌 검사가 준비 없이 진술을 네 번 반복시킨 것은 피해자를 배려할 의무를 어긴 것이라 위법이에요 [d5-62] [d5-63].',
+      '그래서 국가가 아이에게 1,000만 원, 어머니에게 300만 원의 위자료를 주라고 했고 [d4-2], 민사 2심도 국가와 원고 양쪽의 항소를 모두 기각했어요 [d5-2] [d5-66].',
+      '!검사의 책임이 판결로 인정된 것은 이 부분(수사 과정의 2차 피해)이에요. 검찰이 항소하지 않은 일이나 심신미약 감경에 대해 판단한 판결은 없어요 [c3] [c4].']},
+    {t:'그 뒤 · 2심 증언과 CD',doc:'d5',hl:['d5-71','d5-72','d5-73','d5-74','d5-82','d5-83'],laws:[],body:[
+      '형사 2심 판결문에는 피해 아동이 2심 법정에서 비디오 중계장치로 증언했고, 2심이 경찰 녹화 CD를 직접 검증했다는 내용이 있어요 [d2-16]. 민사 판결이 그 뒤 사정을 알려 줘요.',
+      '피고인 쪽은 아이가 말한 범인의 인상착의(안경, 머리색 등)가 자기와 다르다며 아이를 증인으로 신청했고, 아이는 2009. 6. 25. 2심 법정에서 인상착의에 관해 신문을 받았어요 [d5-70] [d5-71].',
+      '그런데 경찰이 체포 직후 피고인을 녹화한 CD(검은 머리, 안경 없음)는 형사 1심에서 증거로 제출되지 않았고 [d5-72], 2심 검사가 변론이 끝난 뒤인 7. 16.에야 내서 [d5-73] 2심이 7. 22.에 검증하고 7. 24.에 항소를 기각했어요 [d5-74].',
+      '원고들은 CD를 일찍 냈다면 아이가 증인으로 불려 나오지 않았을 것이라고 주장했지만, 민사 법원은 받아들이지 않았어요. 피고인 쪽이 인상착의 말고도 여러 점을 들어 아이 진술을 다퉜으니, 재판부로서는 CD와 관계없이 아이의 증언을 들을 필요가 있었을 것이라는 이유예요 [d5-82] [d5-83].']},
     {t:'지금이라면?',doc:'d1',hl:['d1-20'],laws:['형법 제10조','형법 제42조','형법 제55조','성폭력범죄의 처벌 등에 관한 특례법 제20조'],body:[
       '형이 12년에 묶인 이유였던 조문들은 그 뒤로 바뀌었어요. 조문 칩을 누르면 법제처에서 두 시점의 글을 가져와요.',
       '① 심신미약: {형법 제10조} 제2항이 "감경한다"에서 "감경할 수 있다"로 바뀌었어요. 이제 법원이 줄이지 않을 수도 있어요.',
@@ -210,7 +225,7 @@ function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','
 /* ---------- 심급 ---------- */
 function renderTimeline(){
   const box=$('timeline');box.innerHTML='';
-  SET.courts.forEach(c=>{const b=document.createElement('button');b.type='button';b.setAttribute('aria-pressed',String(c.doc===doc));
+  SET.courts.forEach(c=>{const b=document.createElement('button');b.type='button';b.setAttribute('aria-pressed',String(c.doc===doc));if(c.civil)b.className='civil';
     b.innerHTML=`<b>${c.name} · ${esc(c.court)}</b><small>${esc(c.date)} · ${esc(c.no)}</small><span class="res">${esc(c.res)}</span>`;
     b.onclick=()=>openDoc(c.doc);box.appendChild(b);});
 }
