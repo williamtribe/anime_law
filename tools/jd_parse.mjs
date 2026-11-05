@@ -5,8 +5,9 @@
 //   올리기: npx wrangler kv key put --remote --namespace-id=<ASK_SOURCES id> "jd:set:<묶음id>" --path private/jd/<묶음id>.json
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
+import fs from 'node:fs';
 
-// 옵션: --at=20081211(범행일, 조문을 이날 기준으로 본다) --at-label="범행 당시(2008. 12. 11.)" --laws="형법 제301조, 제10조, …"
+// 옵션: --at=20081211(범행일, 조문을 이날 기준으로 본다) --at-label="범행 당시(2008. 12. 11.)" --laws="형법 제301조, 제10조, …" --context=판결문밖자료.json
 const opt = Object.fromEntries(process.argv.slice(2).filter(a => a.startsWith('--')).map(a => { const i = a.indexOf('='); return [a.slice(2, i), a.slice(i + 1)]; }));
 const [id, title, ...files] = process.argv.slice(2).filter(a => !a.startsWith('--'));
 if (!id || !title || !files.length) { console.error('사용: node tools/jd_parse.mjs <묶음id> "<제목>" 판결.pdf …'); process.exit(1); }
@@ -65,4 +66,6 @@ function parse(file, n) {
 }
 
 const docs = files.map((f, n) => parse(f, n + 1));
-process.stdout.write(JSON.stringify({ id, title, at: opt.at || '', atLabel: opt['at-label'] || '', laws: opt.laws || '', made: new Date().toISOString().slice(0, 10), docs }, null, 1));
+// --context=파일.json: 판결문 밖 자료(언론 보도 등, 출처 확인한 것만) [{id:'c1', text, src, url}]
+const context = opt.context ? JSON.parse(fs.readFileSync(opt.context, 'utf8')) : [];
+process.stdout.write(JSON.stringify({ id, title, at: opt.at || '', atLabel: opt['at-label'] || '', laws: opt.laws || '', context, made: new Date().toISOString().slice(0, 10), docs }, null, 1));

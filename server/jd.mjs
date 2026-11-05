@@ -11,5 +11,7 @@ export function setBlock(set) {
   return set.docs.map((d, i) => `<판결 id="${d.id}" 심급="${['1심', '2심(항소심)', '3심(상고심)'][i] || ''}" 법원="${d.court}" 선고일="${d.date}" 사건번호="${d.no}" 죄명="${d.crimes}">
 [당사자 칸] ${d.meta.join(' / ')}
 ${d.blocks.map(b => `[${b.id}] ${b.text}`).join('\n')}
-</판결>`).join('\n\n');
+</판결>`).join('\n\n') + (set.context && set.context.length ? `\n\n<판결문_밖_자료 주의="판결문이 아니에요. 언론 보도 등에서 출처를 확인한 것만 넣었어요">
+${set.context.map(c => `[${c.id}] ${c.text} (출처: ${c.src})`).join('\n')}
+</판결문_밖_자료>` : '');
 }

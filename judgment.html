@@ -60,6 +60,7 @@ a{color:var(--accent)}
 .steps button[aria-current="step"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
 .step-body p{margin:0 0 10px}
 .step-body .src{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:6px;padding:0 6px;font-size:12.5px;cursor:pointer;background:var(--note-bg);margin:0 2px;vertical-align:1px;line-height:1.6}
+.src.ctx{border-style:dashed}
 .step-body .caution{border-left:3px solid var(--warn);padding:2px 0 2px 10px;color:var(--muted);font-size:14px}
 .step-nav{display:flex;justify-content:space-between;gap:8px;margin-top:6px}
 .laws{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 0}
@@ -143,6 +144,13 @@ const SET={
     {doc:'d2',name:'2심',court:'서울고등법원',date:'2009. 7. 24.',no:'2009노794',res:'피고인 항소 기각'},
     {doc:'d3',name:'3심',court:'대법원',date:'2009. 9. 24.',no:'2009도7948',res:'상고 기각, 형 확정'}
   ],
+  // 판결문 밖 자료: 출처를 확인한 보도만. 서버(KV 묶음의 context)에도 같은 것이 있어 Claude가 [c1]로 가리킨다.
+  context:[
+    {id:'c1',text:'1심에서 검찰은 무기징역을 구형했어요.',src:'아주경제 2020. 9. 3. · 위키트리 2015. 6. 10.',url:'https://www.ajunews.com/view/20200903081018977'},
+    {id:'c2',text:'2009. 10. 19. 대검 국정감사에서 의원들이 항소를 포기한 담당 검사의 징계를 요구했고, 검찰총장은 감찰위원회 회부와 결재 라인 조사를 말했어요.',src:'전북일보(연합뉴스) 2009. 11. 13.',url:'https://www.jjan.kr/article/20091113332837'},
+    {id:'c3',text:'같은 해 국정감사에서 수원지검장과 서울고검장은 항소하지 않은 것이 잘못이었다는 취지로 답했어요.',src:'위키트리 2015. 6. 10.(회고 기사)',url:'https://www.wikitree.co.kr/articles/222136'},
+    {id:'c4',text:'검찰이 1심에서 심신미약 인정을 다퉜는지, 공소장에 심신미약을 적었는지는 판결문과 위 보도 어디에도 나오지 않아요.',src:'확인 결과',url:''}
+  ],
   quick:['왜 12년밖에 안 나왔어?','검사는 왜 항소하지 않았어? 그게 결과에 어떤 영향을 줬어?','심신미약은 왜 인정됐어?','지금 법이라면 형이 어떻게 달라질 수 있어?'],
   steps:[
     {t:'한눈에',doc:'d1',hl:['d1-2','d2-2','d3-2'],laws:[],body:[
@@ -170,7 +178,8 @@ const SET={
     {t:'2심 · 누가 항소했나',doc:'d2',hl:['d2-7','d2-9'],laws:['형사소송법 제368조'],body:[
       '2심 판결문의 당사자 칸을 보면 항소인은 "피고인 겸 피부착명령청구자"뿐이에요. 검사는 항소하지 않았어요.',
       '피고인은 두 가지를 주장했어요. ① 자기가 범인이 아니다(사실오인) [d2-7], ② 형이 너무 무겁다(양형부당) [d2-9].',
-      '!판결문에 직접 적혀 있지는 않지만, 피고인만 항소한 사건에서는 2심이 1심보다 무거운 형을 선고할 수 없어요 {형사소송법 제368조}. 그래서 2심에서 형이 늘어날 길은 처음부터 없었어요.']},
+      '!판결문에 직접 적혀 있지는 않지만, 피고인만 항소한 사건에서는 2심이 1심보다 무거운 형을 선고할 수 없어요 {형사소송법 제368조}. 그래서 2심에서 형이 늘어날 길은 처음부터 없었어요. 1심의 심신미약 감경도 2심·3심에서 다시 다툴 쪽이 없었어요. 피고인은 형이 무겁다고만 다퉜으니까요 [d2-9].',
+      '!판결문 밖 자료: 검찰은 1심에서 무기징역을 구형했고 [c1], 항소하지 않은 일은 2009년 국정감사에서 문제가 됐어요 [c2] [c3]. 다만 검찰이 1심에서 심신미약을 다퉜는지는 확인되지 않아요 [c4].']},
     {t:'2심 · 범인 판단 다시 보기',doc:'d2',hl:['d2-13','d2-15','d2-17'],laws:[],body:[
       '2심은 피고인의 변명이 어떻게 바뀌어 왔는지부터 정리했어요 [d2-13]. 처음에는 현장에 간 적이 없다고 하다가, 1심 셋째 공판부터 현장에 간 것은 인정하며 다른 사람이 범인이라고 했어요.',
       '2심은 지문과 혈흔 감정 결과 [d2-15], 피해 아동 진술의 신빙성, 피고인 진술이 계속 바뀐 점과 아내 진술과의 차이 [d2-17]를 들어 1심의 사실 인정이 옳다고 보았어요.']},
@@ -207,9 +216,10 @@ function renderTimeline(){
 }
 
 /* ---------- 단계 ---------- */
-// "[d1-20]" → 판결문 문단 칩, "{형법 제10조}" → 조문 칩, 앞에 "!"가 붙은 문단은 주의 글
+// "[d1-20]" → 판결문 문단 칩, "[c1]" → 판결문 밖 자료 칩, "{형법 제10조}" → 조문 칩, 앞에 "!"가 붙은 문단은 주의 글
+const ctxChip=t=>t.replace(/\[(c\d{1,2})\]/g,(m,id)=>SET.context.some(c=>c.id===id)?`<button class="src ctx" type="button" data-ctx="${id}">보도 ${id}</button>`:m);
 function stepHTML(t){
-  return esc(t).replace(/\[(d\d-\d{1,3})\]/g,(m,id)=>`<button class="src" type="button" data-blk="${id}">${id}</button>`)
+  return ctxChip(esc(t)).replace(/\[(d\d-\d{1,3})\]/g,(m,id)=>`<button class="src" type="button" data-blk="${id}">${id}</button>`)
     .replace(/\{([^}]+)\}/g,(m,l)=>`<button class="src" type="button" data-law="${esc(l)}">${esc(l)}</button>`);
 }
 function renderSteps(){
@@ -230,7 +240,8 @@ function go(i){
 $('prev').onclick=()=>go(step-1);$('next').onclick=()=>go(step+1);
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-blk]');if(b){e.preventDefault();jump(b.dataset.blk,true);return;}
-  const l=e.target.closest('[data-law]');if(l){e.preventDefault();showLaw(l.dataset.law,l.closest('.a'));}
+  const l=e.target.closest('[data-law]');if(l){e.preventDefault();showLaw(l.dataset.law,l.closest('.a'));return;}
+  const c=e.target.closest('[data-ctx]');if(c){e.preventDefault();showCtx(c.dataset.ctx,c.closest('.a'));}
 });
 
 /* ---------- 조문: 범행 당시와 현행 ---------- */
@@ -263,6 +274,16 @@ async function showLaw(label,inAnswer){
     <div class="cols"><div><b>${esc(SET.atLabel)}${it.thenFrom?` · ${esc(it.thenFrom)} 시행본`:''}</b>${esc(then)}</div><div><b>현행</b>${esc(it.now||'가져오지 못했어요.')}</div></div>`;
 }
 
+// 판결문 밖 자료: 무엇이 판결문이 아닌지, 출처가 어디인지 보여 준다
+function showCtx(id,inAnswer){
+  const c=SET.context.find(x=>x.id===id);if(!c) return;
+  const host=inAnswer||$('lawBox');
+  if(!inAnswer) host.innerHTML='';else{const old=host.querySelector('.law');if(old)old.remove();}
+  const box=document.createElement('div');box.className='law';
+  box.innerHTML=`<h4>판결문 밖 자료 · ${esc(c.id)}</h4><div style="font-size:14px">${esc(c.text)}</div><p class="note">출처: ${c.url?`<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.src)}</a>`:esc(c.src)} · 판결문에 적힌 내용이 아니에요.</p>`;
+  host.appendChild(box);
+}
+
 /* ---------- 판결문 ---------- */
 function openDoc(id){doc=id;renderTimeline();renderDoc();$('doc').scrollTop=0;}
 function renderDoc(){
@@ -292,7 +313,7 @@ $('doc').addEventListener('click',e=>{const b=e.target.closest('[data-ask]');if(
 
 /* ---------- 물어보기: /api/jd-ask ---------- */
 function answerHTML(t){
-  return esc(t).replace(/\[(d\d-\d{1,3})\]/g,(m,id)=>`<button class="src" type="button" data-blk="${id}">${id}</button>`)
+  return ctxChip(esc(t)).replace(/\[(d\d-\d{1,3})\]/g,(m,id)=>`<button class="src" type="button" data-blk="${id}">${id}</button>`)
     .replace(/\[((?:[가-힣·]+\s?)+(?:법|법률|특례법)\s제\d+조(?:의\d+)?)(?:\s제\d+항)?(?:\s제\d+호)?\]/g,(m,l)=>`<button class="src" type="button" data-law="${esc(l)}">${esc(l)}</button>`);
 }
 function renderChat(){
