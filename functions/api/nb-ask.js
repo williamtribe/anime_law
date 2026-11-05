@@ -2,7 +2,7 @@
 // → {sentences:[{text, cites, ok, verdict, note}], stats:{total, ok}} (로그인 필요)
 import { json } from '../../server/law.mjs';
 import { requireUser } from '../../server/auth.mjs';
-import { cleanNote, noteText, RULES, client, structured, verify, slowJson } from '../../server/nb.mjs';
+import { cleanNote, noteText, noteLaws, RULES, client, structured, verify, slowJson } from '../../server/nb.mjs';
 
 // 수준별 프롬프트: 말투와 깊이만 바꾸고 사실은 바꾸지 못한다
 const LEVELS = {
@@ -11,7 +11,7 @@ const LEVELS = {
 };
 const SCHEMA = { type: 'object', additionalProperties: false, required: ['sentences'], properties: { sentences: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['text', 'cites'], properties: { text: { type: 'string' }, cites: { type: 'array', items: { type: 'string' } } } } } } };
 
-export async function onRequestPost({ request, env }) {
+export async function onRequestPost({ request, env, waitUntil }) {
   if (!env.ANTHROPIC_API_KEY) return json({ error: '서버에 ANTHROPIC_API_KEY가 설정되지 않았어요.' }, 503);
   if (!(await requireUser(request, env)).ok) return json({ error: '로그인한 뒤에 물어볼 수 있어요.' }, 401);
   let body;
@@ -24,6 +24,7 @@ export async function onRequestPost({ request, env }) {
   while (history.length && history[0].role !== 'user') history.shift();
   while (history.length && history[history.length - 1].role !== 'assistant') history.pop();
   return slowJson(async () => {
+    await noteLaws(note, env, { waitUntil, origin: new URL(request.url).origin });
     const c = client(env), tries = [];
     const r = await structured(c, { tries,
       system: `판결문 노트의 질문 에이전트예요. 노트에 모인 판결문들과 판결문 밖 자료를 근거로 질문에 답해요.\n${LEVELS[level]}\n답은 문장 단위로 나눠 sentences에 담고, 문장마다 근거 번호를 cites에 넣어요. 근거가 필요 없는 연결 문장은 만들지 말고, 모든 문장이 근거를 갖게 써요.\n${RULES}`,
@@ -32,6 +33,6 @@ export async function onRequestPost({ request, env }) {
       schema: SCHEMA
     });
     const sentences = await verify(c, note, (r.sentences || []).slice(0, 30).map(s => ({ text: String(s.text || '').slice(0, 600), cites: s.cites || [] })));
-    return { sentences, stats: { total: sentences.length, ok: sentences.filter(s => s.ok).length }, level, tries };
+    return { sentences, stats: { total: sentences.length, ok: sentences.filter(s => s.ok).length }, level, tries, laws: note.laws.map(l => ({ id: l.id, label: l.label })) };
   });
 }
