@@ -38,7 +38,7 @@ export async function noteLaws(note, env, ctx) {
 // Claude에게 줄 노트 글. 문단마다 번호, 판결문 밖 자료와 조문은 따로.
 export function noteText({ docs, context, laws = [], lawsAt = '' }) {
   return docs.map(d => `<판결 id="${d.id}" 자리="${d.role}" 법원="${d.court}" 선고일="${d.date}" 사건번호="${d.no}" 사건명="${d.crimes}">
-[당사자 칸] ${d.meta.join(' / ')}
+[${d.id}-0] (당사자 칸: 누가 항소·상고했는지 여기 적혀 있어요) ${d.meta.join(' / ')}
 ${d.blocks.filter(b => b.text).map(b => `[${b.id}] ${b.text}`).join('\n')}
 </판결>`).join('\n\n') + (context.length ? `\n\n<판결문_밖_자료 주의="판결문이 아니에요. 원문 인용이 '확인됨'인 것만 서버가 기사 원문에서 확인한 문장이에요">\n${context.map(c => `[${c.id}] ${c.text}${c.quote ? `\n  원문 인용(${c.quoteOk ? '확인됨' : '확인 안 됨'}): "${c.quote}"` : ''} (출처: ${c.src} ${c.url})`).join('\n')}\n</판결문_밖_자료>` : '')
     + (laws.length ? `\n\n<조문 기준일="${lawsAt}" 설명="판결 당시(기준일) 시행 중이던 글과 현행 글">\n${laws.map(l => `[${l.id}] ${l.label}${l.title ? `(${l.title})` : ''}\n  당시${l.thenFrom ? `(${l.thenFrom} 시행본)` : ''}: ${l.then}\n  현행: ${l.now}${l.changed ? '\n  ※ 당시와 현행이 달라요' : ''}`).join('\n')}\n</조문>` : '');
@@ -48,6 +48,8 @@ export const RULES = `- 근거는 판결문 문단 번호([d1-20]), 판결문 �
 - 판결문이 직접 적지 않은 내용(예: 법정형, 감경한 형의 범위)은 조문([s1])으로 설명해도 된다. 그때는 "판결문에는 없지만 당시 조문에 따르면"이라고 밝히고, 판결 당시 조문과 현행 조문을 섞지 않는다.
 - 판결문 밖 자료는 원문 인용이 '확인됨'인 것을 먼저 쓴다. '확인 안 됨'인 것을 쓰면 "보도에 따르면(원문 미확인)"이라고 밝힌다.
 - 판결문에도 자료에도 없는 것은 "확인되지 않아요"라고 한다. 짐작으로 채우지 않는다.
+- "왜 이런 결과가 나왔나"를 물으면 판단 내용만이 아니라 절차도 짚는다: 누가 항소·상고했는지(당사자 칸 [d2-0]의 항소인·상고인), 무엇이 다퉈졌고 무엇이 다퉈지지 않았는지, 그 절차 때문에 위 심급이 무엇을 바꿀 수 없었는지(조문이 있으면 [s1]로).
+- 판결문이 어떤 쟁점을 따로 판단하지 않고 적용만 했다면 "판결문에는 이 점을 다툰 주장과 판단이 적혀 있지 않아요"라고 그 판결의 해당 문단을 근거로 말해도 된다. 다만 "그래서 아무도 다투지 않았다"고 단정하지는 않는다(판결문은 다툼을 모두 적지 않는다).
 - 형사 판결과 민사 판결, 1심과 2심의 판단을 섞지 않고 어느 판결의 판단인지 밝힌다.
 - 범행 수법, 피해 부위와 정도, 피해자 신상은 판결문에 있어도 다시 쓰지 않는다. 사람은 역할(피고인, 원고, 피해자)로 부른다.
 - 법률 상담이 아니라 판결문을 이해하도록 돕는다.
@@ -98,7 +100,10 @@ const VERIFY_SCHEMA = obj({ results: { type: 'array', items: obj({ i: { type: 'i
 // claims: [{text, cites:[id]}] → 같은 배열에 {ok, verdict, note}를 붙여 돌려준다.
 export async function verify(c, note, claims) {
   const blocks = new Map(), ctx = new Map();
-  for (const d of note.docs) for (const b of d.blocks) blocks.set(b.id, { text: b.text, where: `${d.role || d.id} ${d.court} ${d.no}` });
+  for (const d of note.docs) {
+    blocks.set(`${d.id}-0`, { text: `당사자 칸: ${d.meta.join(' / ')}`, where: `${d.role || d.id} ${d.court} ${d.no}` });
+    for (const b of d.blocks) blocks.set(b.id, { text: b.text, where: `${d.role || d.id} ${d.court} ${d.no}` });
+  }
   // 기사는 서버가 원문에서 확인한 인용문을 근거로 쓴다(Claude가 쓴 요약은 근거가 되지 못한다)
   for (const x of note.context) ctx.set(x.id, { text: x.quoteOk && x.quote ? `기사 원문 인용: "${x.quote}"` : `(원문에서 확인된 인용 없음) 요약: ${x.text}`, where: `판결문 밖 자료(${x.src})` });
   for (const l of note.laws || []) ctx.set(l.id, { text: `판결 당시: ${l.then}\n현행: ${l.now}`, where: `조문 ${l.label}` });
@@ -118,6 +123,7 @@ export async function verify(c, note, claims) {
 - supported: 근거에 그 내용이 있다(바꿔 말한 것은 괜찮다).
 - partial: 일부만 있거나, 근거보다 넓게·세게 말했다.
 - unsupported: 근거에 없거나 근거와 다르다. 다른 판결(1심과 2심, 형사와 민사)의 판단을 섞은 것도 여기다.
+- 판결문에 어떤 주장·판단이 없다는 문장은, 근거로 든 문단(법령의 적용, 항소이유의 요지 등)에 정말 그것이 없으면 supported다.
 - 판결문 밖 자료가 "원문에서 확인된 인용 없음"이면, 요약만으로는 supported가 될 수 없고 partial까지만 준다.
 note에는 판정 이유를 한 줄로 해요체로 써요.`,
       user: prompt, schema: VERIFY_SCHEMA, effort: 'low', max_tokens: 8000
