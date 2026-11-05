@@ -311,7 +311,7 @@ body.bk-docked main{container-type:inline-size}
 </head>
 <body>
 <main>
-  <nav class="track" aria-label="학습 갈래"><a href="./" aria-current="page">변리사 학습</a><a href="judgment.html" id="toJd">판결문 학습</a></nav>
+  <nav class="track" aria-label="학습 갈래"><a href="./" aria-current="page">변리사 학습</a><a href="notebook.html" id="toJd">판결문 학습</a></nav>
   <h1>판례 캐스팅 · 채권총론</h1>
   <p class="lead">아는 사람을 A, B, C, D 자리에 앉히고, 사실을 켜고 끄며 결론이 어떻게 바뀌는지 보세요.</p>
   <p class="toshorts"><a href="shorts.html">쇼츠로 외우기 →</a> <span>노트필기로 만든 한 장짜리 카드를 위로 넘기며 외워요.</span></p>
@@ -10370,7 +10370,7 @@ intro.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{state.unit=b.datas
 const trackPick=$('trackPick');
 trackPick.querySelectorAll('[data-track]').forEach(b=>b.onclick=()=>{
   const t=b.dataset.track;try{localStorage.setItem('cc-track',t);}catch(e){}
-  if(t==='jd'){location.href='judgment.html';return;}
+  if(t==='jd'){location.href='notebook.html';return;}
   if(trackPick.close)trackPick.close();else trackPick.removeAttribute('open');
   try{if(!localStorage.getItem('cc-intro-seen'))openIntro();}catch(e){}
 });
