@@ -28,14 +28,25 @@ async function drf(path, params, origin) {
   return j;
 }
 
-// 찾지 못하면 null. 하급심·미공개 판결은 법제처에 없을 수 있다.
-export async function fetchCase(no, oc, origin) {
+// 하급심은 여러 법원이 같은 사건번호를 쓴다(2009고합6 등). 법원을 정하지 않았는데 여러 법원에 있으면 엉뚱한 판결을 주지 않고 목록을 알린다.
+export class AmbiguousCase extends Error {
+  constructor(no, courts) { super(`${no}는 여러 법원에 있어요(${courts.join(', ')}). court로 법원을 정해 주세요.`); this.courts = courts; }
+}
+
+// 찾지 못하면 null. 하급심·미공개 판결은 법제처에 없을 수 있다. court: 법원명의 일부(예: '안산', '서울고등')
+export async function fetchCase(no, oc, origin, court = '') {
   const s = await drf('lawSearch.do', { OC: oc, target: 'prec', type: 'JSON', nb: no, display: '20' }, origin);
   let list = s && s.PrecSearch && s.PrecSearch.prec;
   if (!list) return null;
   if (!Array.isArray(list)) list = [list];
-  const same = list.filter(p => String(p['사건번호'] || '').split(/[,\s]+/).includes(no));
-  const hit = same.find(p => p['법원명'] === '대법원') || same[0];
+  let same = list.filter(p => String(p['사건번호'] || '').split(/[,\s]+/).includes(no));
+  if (court) same = same.filter(p => String(p['법원명'] || '').replace(/\s/g, '').includes(court.replace(/\s/g, '')));
+  const sup = same.find(p => p['법원명'] === '대법원');
+  if (!sup && !court) {
+    const courts = [...new Set(same.map(p => clean(p['법원명'])).filter(Boolean))];
+    if (courts.length > 1) throw new AmbiguousCase(no, courts);
+  }
+  const hit = sup || same[0];
   if (!hit) return null;
   const d = await drf('lawService.do', { OC: oc, target: 'prec', type: 'JSON', ID: hit['판례일련번호'] }, origin);
   const p = d && d.PrecService;
@@ -66,14 +77,14 @@ async function storedCase(no, env, origin) {
 }
 
 // 같은 판결문을 하루 동안 엣지 캐시에 둔다(법제처 호출을 줄인다).
-export async function cachedCase(no, env, ctx) {
+export async function cachedCase(no, env, ctx, court = '') {
   const stored = await storedCase(no, env, ctx.origin);
-  if (stored) return stored;
+  if (stored && (!court || String(stored.court || '').replace(/\s/g, '').includes(court.replace(/\s/g, '')))) return stored;
   if (!env.LAW_OC) throw new Error('이 판결문은 아직 받아 두지 않았고, 서버에 법제처 OC(LAW_OC)도 없어요.');
-  const key = new Request(`https://case-cache.invalid/v1/${encodeURIComponent(no)}`);
+  const key = new Request(`https://case-cache.invalid/v2/${encodeURIComponent(no)}/${encodeURIComponent(court)}`);
   const cache = typeof caches !== 'undefined' && caches.default;
   if (cache) { const c = await cache.match(key); if (c) return c.json(); }
-  const data = await fetchCase(no, env.LAW_OC, ctx.origin);
+  const data = await fetchCase(no, env.LAW_OC, ctx.origin, court);
   if (data && cache) {
     const res = new Response(JSON.stringify(data), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=86400' } });
     ctx.waitUntil(cache.put(key, res));
