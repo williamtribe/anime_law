@@ -298,6 +298,38 @@ body.bk-docked main{container-type:inline-size}
 .intro .pv{display:grid;gap:3px;height:46px;margin-bottom:6px}
 .intro .pv i{background:var(--line);border-radius:3px}
 .intro .end{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:14px}
+/* 퀴즈 */
+.qz-set{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:4px 0 12px}
+.qz-set select{width:auto;height:36px}
+.qz-set .btn{height:36px;font-size:14px}
+.qz-bar{height:6px;border-radius:999px;background:var(--line);overflow:hidden;margin:0 0 4px}
+.qz-bar i{display:block;height:100%;background:var(--claim);transition:width .2s}
+.qz-meta{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--muted);margin-bottom:10px}
+.qz-where{font-size:13px;color:var(--muted);margin:0 0 4px}
+.qz-q h3{margin:0 0 8px}
+.qz-who{font-size:14px;margin:0 0 8px}
+.qz-facts{list-style:none;padding:0!important;margin:0 0 12px!important;display:grid;gap:4px;font-size:15px}
+.qz-facts li{display:flex;gap:8px;margin:0!important}
+.qz-facts .mk{flex:none;width:1.4em;text-align:center;font-weight:600}
+.qz-facts .no{color:var(--muted)}
+.qz-ask{font-weight:600;margin:0 0 8px!important}
+.qz-opts{display:grid;gap:8px}
+.qz-opts button{display:flex;gap:10px;align-items:flex-start;text-align:left;border:1px solid var(--line);background:transparent;border-radius:10px;padding:10px 12px;cursor:pointer;color:inherit;font:inherit;line-height:1.5}
+.qz-opts button:not(:disabled):hover{border-color:var(--ink)}
+.qz-opts button:disabled{cursor:default}
+.qz-opts .n{flex:none;font-weight:600;color:var(--muted)}
+.qz-opts .right{border-color:var(--claim);background:var(--ok-bg);box-shadow:inset 0 0 0 1px var(--claim)}
+.qz-opts .wrong{border-color:var(--real);background:var(--kak-bg);box-shadow:inset 0 0 0 1px var(--real)}
+.qz-fb{margin-top:12px;display:grid;gap:8px}
+.qz-fb .box p{margin:0 0 4px}
+.qz-fb .box p:last-child{margin:0}
+.qz-fb .lbl{font-weight:600}
+.qz-part{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:14px}
+.qz-part .btn,.qz-sum .btn{height:32px;font-size:13px;padding:0 10px}
+.qz-score{font:700 28px/1.3 "Gowun Batang",serif;margin:0 0 4px}
+.qz-sum{display:grid;gap:8px;margin:8px 0 0;padding:0!important;list-style:none}
+.qz-sum li{border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:0!important}
+.qz-sum .part{font-size:13px;color:var(--muted)}
 .track{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:-8px 0 18px}
 .track a{padding:8px 14px;text-decoration:none;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px}
 .track a[aria-current="page"]{color:var(--ink);border-bottom-color:var(--ink);font-weight:600}
@@ -316,7 +348,7 @@ body.bk-docked main{container-type:inline-size}
   <p class="lead">아는 사람을 A, B, C, D 자리에 앉히고, 사실을 켜고 끄며 결론이 어떻게 바뀌는지 보세요.</p>
   <p class="toshorts"><a href="shorts.html">쇼츠로 외우기 →</a> <span>노트필기로 만든 한 장짜리 카드를 위로 넘기며 외워요.</span></p>
   <div class="acct" id="acct" hidden></div>
-  <div class="toolbar"><button class="btn" id="introBtn">처음이라면 · 개관</button><button class="btn" id="layoutBtn" aria-expanded="false" aria-controls="layout">화면 배치</button><button class="btn" id="brlBtn" aria-pressed="false">점자 함께 보기</button><button class="btn" id="ragBtn" hidden>질문 자료 관리</button></div>
+  <div class="toolbar"><button class="btn" id="introBtn">처음이라면 · 개관</button><button class="btn" id="quizBtn">퀴즈 풀기</button><button class="btn" id="layoutBtn" aria-expanded="false" aria-controls="layout">화면 배치</button><button class="btn" id="brlBtn" aria-pressed="false">점자 함께 보기</button><button class="btn" id="ragBtn" hidden>질문 자료 관리</button></div>
   <div class="layout" id="layout" hidden>
     <strong>열 개수</strong>
     <div class="seg" id="layoutCols" role="group" aria-label="열 개수"></div>
@@ -485,6 +517,19 @@ body.bk-docked main{container-type:inline-size}
   </div>
 </dialog>
 
+<dialog class="intro" id="quiz" aria-labelledby="quizTitle">
+  <div class="in">
+    <h2 id="quizTitle">판례 퀴즈</h2>
+    <p class="note" style="margin:0 0 6px">장면과 사실을 무작위로 골라 결론을 묻는 객관식이에요. 틀리면 그 보기가 어떤 사실일 때의 결론인지 알려 줘요.</p>
+    <div class="qz-set">
+      <select id="qzRange" aria-label="문제 범위"></select>
+      <select id="qzCount" aria-label="문제 수"><option value="10">10문제</option><option value="12">12문제</option><option value="15">15문제</option></select>
+      <button class="btn" id="qzNew" type="button">퀴즈 세트 재생성</button>
+    </div>
+    <div id="qzBody" aria-live="polite"></div>
+    <div class="end"><button class="btn solid" id="qzClose" type="button">닫기</button></div>
+  </div>
+</dialog>
 <dialog class="intro trackpick" id="trackPick" aria-labelledby="trackPickH">
   <div class="in">
     <h2 id="trackPickH">무엇을 공부할까요?</h2>
@@ -10265,6 +10310,145 @@ function renderExEdit(sc,f){
   box.append(ta,warn,help,ask,row,msg,el2('strong',{textContent:'미리보기'}),pv,orig);
   upd();
 }
+
+/* ---------- 퀴즈: 장면과 사실 조합을 무작위로 골라 결론을 묻는 객관식 ----------
+   보기는 정답(그 조합의 judge.head)과, 같은 장면에서 사실 하나둘이 바뀌면 나오는 다른 결론들이다.
+   그래서 오답마다 "그 결론은 어떤 사실일 때인지"를 보여 줄 수 있다. 같은 장면에 결론이 모자라면 같은 단원의 다른 장면에서 결론 종류(tone)가 다른 것으로 채운다.
+   문제 데이터를 따로 두지 않으니 장면을 고치거나 더하면 퀴즈에도 바로 반영된다. */
+const qz={set:[],i:0,ans:[]};
+const qzPick=a=>a[Math.floor(Math.random()*a.length)];
+function qzShuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
+function qzCombo(sc){const f={};sc.facts.forEach(ft=>f[ft.k]=ft.radio?qzPick(ft.radio).v:Math.random()<.5);return f;}
+function qzVis(sc,f){return sc.facts.filter(ft=>!ft.show||ft.show(f));}
+function qzJudge(sc,f){try{const j=sc.judge(f);return j&&j.head&&VTAG[j.tone]?j:null;}catch(e){return null;}}
+// 보이는 사실 중 두 조합에서 값이 다른 것
+function qzDiff(sc,f,g){const vis=new Set([...qzVis(sc,f),...qzVis(sc,g)]);return sc.facts.filter(ft=>vis.has(ft)&&f[ft.k]!==g[ft.k]);}
+// 문제의 배역 이름은 장면 화면과 같은 규칙(autoAssign)으로 앉힌다
+function qzNames(u,sc,f){let a={};try{a=cast.length?autoAssign(u,sc,f):{};}catch(e){}
+  const m={};for(const k of 'ABCD'){const p=cast.find(c=>c.id===a[k]);m[k]=p?p.name:k;}return m;}
+function qzFill(s,nm){return String(s||'').replace(TOK,(x,k,p)=>{const n=nm[k]||k;return n+josa(n,p);});}
+function qzChapter(u){for(const b of BOOKS)for(const c of b.chapters)if(c.test(u))return c;return null;}
+function qzPool(range){const out=[];
+  for(const u of UNITS){if(u.mine)continue;const ch=qzChapter(u);if(!ch||(range!=='all'&&ch.id!==range))continue;
+    u.scenes.forEach(sc=>out.push({u,sc,ch}));}
+  return out;}
+function qzMake({u,sc,ch}){
+  for(let t=0;t<6;t++){
+    const f=qzCombo(sc),j=qzJudge(sc,f);if(!j)continue;
+    // 사실 하나만 바꾼 조합부터 보고, 무작위 조합으로 더 찾는다. 결론마다 지금 문제와 가장 가까운 조합을 남긴다.
+    const near=[];
+    sc.facts.forEach(ft=>(ft.radio?ft.radio.map(o=>o.v):[!f[ft.k]]).forEach(v=>{if(v!==f[ft.k])near.push({...f,[ft.k]:v});}));
+    for(let i=0;i<40;i++)near.push(qzCombo(sc));
+    const alt=new Map();
+    for(const g of near){const k=qzJudge(sc,g);if(!k||k.head===j.head)continue;
+      const d=qzDiff(sc,f,g).length,o=alt.get(k.head);if(d&&(!o||d<o.d))alt.set(k.head,{j:k,g,d});}
+    const opts=qzShuffle([...alt.values()]).slice(0,3).map(a=>({head:a.j.head,tone:a.j.tone,body:a.j.body,g:a.g}));
+    // 모자라면 같은 단원의 다른 장면에서, 결론 종류가 다른 것만 가져온다(뜻이 같은 보기가 둘 생기지 않게)
+    const others=qzShuffle(UNITS.filter(x=>!x.mine&&qzChapter(x)===ch).flatMap(x=>x.scenes.filter(s=>s!==sc).map(s=>({u:x,sc:s}))));
+    for(const o of others){if(opts.length>=3)break;
+      const g=qzCombo(o.sc),k=qzJudge(o.sc,g);
+      if(!k||k.tone===j.tone||k.head===j.head||opts.some(p=>p.head===k.head))continue;
+      opts.push({head:k.head,tone:k.tone,body:k.body,from:o,g,nm:qzNames(o.u,o.sc,g)});}
+    if(!opts.length)continue;
+    const all=qzShuffle([{head:j.head,tone:j.tone,body:j.body,ok:true},...opts]);
+    return {u,sc,ch,f,j,nm:qzNames(u,sc,f),opts:all};
+  }
+  return null;
+}
+function qzBuild(){
+  const range=$('qzRange').value,n=+$('qzCount').value||10;
+  try{localStorage.setItem('cc-qz',JSON.stringify({range,n}));}catch(e){}
+  // 단원(범위가 한 단원이면 소단원)별 줄을 돌아가며 뽑아 한 곳에 몰리지 않게 한다
+  const by=new Map();
+  qzShuffle(qzPool(range)).forEach(e=>{const k=range==='all'?e.ch.id:e.u.id;if(!by.has(k))by.set(k,[]);by.get(k).push(e);});
+  const lanes=qzShuffle([...by.values()]),set=[];
+  while(set.length<n&&lanes.some(l=>l.length))for(const l of lanes){if(set.length>=n)break;const e=l.shift();if(e){const q=qzMake(e);if(q)set.push(q);}}
+  qz.set=qzShuffle(set);qz.i=0;qz.ans=[];
+  qzRender();
+}
+function qzEl(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;}
+// 사실 한 줄: 체크박스는 ○(그렇다)·✕(아니다), 선택지는 고른 것
+function qzFactLi(ft,f,nm){const li=qzEl('li');
+  if(ft.radio){const o=ft.radio.find(o=>o.v===f[ft.k]);li.append(qzEl('span','mk','▸'),qzEl('span','',qzFill(o?o.label:'',nm)));}
+  else{const on=!!f[ft.k];li.append(qzEl('span','mk',on?'○':'✕'),qzEl('span',on?'':'no',qzFill(ft.label,nm)+(on?'':' (아니에요)')));}
+  return li;}
+// 장면의 cases는 사건번호가 길게 이어지니 화면에는 교재 쪽만 붙인다
+function qzPages(sc){const m=String(sc.cases||'').match(/[\d–\-]+쪽/g);return m?m[m.length-1]:'';}
+function qzPartText(q){const pg=qzPages(q.sc);return `${q.ch.title} › ${unitShort(q.u)} › ${q.sc.title}`+(pg?` (${pg})`:'');}
+function qzGo(q){state.unit=q.u.id;state.scene[q.u.id]=q.sc.id;state.facts[q.sc.id]={...q.f};save();renderAll();
+  if(quizDlg.close)quizDlg.close();else quizDlg.removeAttribute('open');window.scrollTo({top:0});}
+function qzGoBtn(q,label){const b=qzEl('button','btn',label||'이 장면 열기');b.type='button';b.onclick=()=>qzGo(q);return b;}
+function qzRender(){
+  const box=$('qzBody');box.innerHTML='';
+  if(!qz.set.length){box.append(qzEl('p','','이 범위에서는 문제를 만들지 못했어요. 범위를 바꿔 보세요.'));return;}
+  if(qz.i>=qz.set.length)return qzSummary(box);
+  const q=qz.set[qz.i],a=qz.ans[qz.i],done=a!=null,N=qz.set.length;
+  const bar=qzEl('div','qz-bar'),fill=qzEl('i');fill.style.width=(qz.i/N*100)+'%';bar.append(fill);
+  const meta=qzEl('div','qz-meta');meta.append(qzEl('span','',`${qz.i+1} / ${N}`),qzEl('span','',`맞힌 문제 ${qz.ans.filter((x,i)=>x!=null&&qz.set[i].opts[x].ok).length}`));
+  const wrap=qzEl('div','qz-q');
+  wrap.append(qzEl('p','qz-where',`${q.ch.title} › ${unitShort(q.u)}`),qzEl('h3','',q.sc.title));
+  const roles=val(q.sc.roles,q.f)||{};
+  wrap.append(qzEl('p','qz-who','등장: '+Object.keys(roles).map(k=>`${q.nm[k]}(${qzFill(roles[k],q.nm)})`).join(', ')));
+  const ul=qzEl('ul','qz-facts');qzVis(q.sc,q.f).forEach(ft=>ul.append(qzFactLi(ft,q.f,q.nm)));
+  wrap.append(ul,qzEl('p','qz-ask','이 사실관계에서 결론은?'));
+  const opts=qzEl('div','qz-opts');opts.setAttribute('role','group');opts.setAttribute('aria-label','보기');
+  q.opts.forEach((o,i)=>{const b=qzEl('button');b.type='button';b.dataset.i=i;
+    b.append(qzEl('span','n',String(i+1)),qzEl('span','',qzFill(o.head,o.nm||q.nm)));
+    if(done){b.disabled=true;if(o.ok)b.classList.add('right');else if(i===a)b.classList.add('wrong');}
+    else b.onclick=()=>{qz.ans[qz.i]=i;qzRender();};
+    opts.append(b);});
+  wrap.append(opts);
+  box.append(bar,meta,wrap);
+  if(!done)return;
+  const pick=q.opts[a],right=q.opts.find(o=>o.ok),ri=q.opts.indexOf(right)+1,fb=qzEl('div','qz-fb');
+  if(pick.ok){const ok=qzEl('div','box verdict v-ok');ok.append(qzEl('p','lbl','정답이에요'),qzEl('p','',qzFill(right.body,q.nm)));fb.append(ok);}
+  else{
+    const no=qzEl('div','box verdict v-kak');
+    no.append(qzEl('p','lbl',`아쉬워요. 정답은 ${ri}번이에요`));
+    const why=qzEl('p');
+    if(pick.from){why.textContent=`고른 "${qzFill(pick.head,pick.nm)}"는 다른 장면(${unitShort(pick.from.u)} › ${pick.from.sc.title})의 결론이에요. 이 사건과는 쟁점이 달라요.`;no.append(why);}
+    else{why.textContent=`고른 "${qzFill(pick.head,q.nm)}"는 사실이 이렇게 바뀌었을 때의 결론이에요.`;
+      const dl=qzEl('ul','qz-facts');dl.style.margin='4px 0 4px';qzDiff(q.sc,q.f,pick.g).forEach(ft=>dl.append(qzFactLi(ft,pick.g,q.nm)));
+      no.append(why,dl);
+      if(pick.body)no.append(qzEl('p','',qzFill(pick.body,q.nm)));}
+    const ok=qzEl('div','box verdict v-ok');ok.append(qzEl('p','lbl',`정답 "${qzFill(right.head,q.nm)}"인 이유`),qzEl('p','',qzFill(right.body,q.nm)));
+    fb.append(no,ok);}
+  const part=qzEl('div','qz-part');part.append(qzEl('span','',`관련 파트: ${qzPartText(q)}`),qzGoBtn(q));
+  fb.append(part);
+  const nx=qzEl('button','btn solid',qz.i+1<N?'다음 문제':'결과 보기');nx.type='button';nx.id='qzNext';nx.onclick=()=>{qz.i++;qzRender();$('qzBody').scrollIntoView({block:'nearest'});};
+  const end=qzEl('div','end');end.style.marginTop='4px';end.append(nx);fb.append(end);
+  box.append(fb);nx.focus();
+}
+function qzSummary(box){
+  const N=qz.set.length,wrong=qz.set.filter((q,i)=>!q.opts[qz.ans[i]].ok),got=N-wrong.length;
+  box.append(qzEl('p','qz-score',`${got} / ${N}`),
+    qzEl('p','',wrong.length?(got/N>=.8?'잘했어요. 틀린 파트만 다시 보면 돼요.':'틀린 문제가 모인 파트를 다시 보고 오세요.'):'모두 맞혔어요.'));
+  if(wrong.length){
+    box.append(qzEl('h3','','다시 볼 파트'));
+    // 단원 › 소단원으로 묶는다
+    const by=new Map();wrong.forEach(q=>{const k=q.ch.title+' › '+unitShort(q.u);if(!by.has(k))by.set(k,[]);by.get(k).push(q);});
+    const ul=qzEl('ul','qz-sum');
+    [...by].sort((x,y)=>y[1].length-x[1].length).forEach(([k,qs])=>{const li=qzEl('li');
+      li.append(qzEl('div','part',`${k} · ${qs.length}문제 틀림`));
+      qs.forEach(q=>{const r=qzEl('div','qz-part');const pg=qzPages(q.sc);r.append(qzEl('span','',q.sc.title+(pg?` (${pg})`:'')),qzGoBtn(q));li.append(r);});
+      ul.append(li);});
+    box.append(ul);}
+  const end=qzEl('div','end');
+  if(wrong.length){const again=qzEl('button','btn','틀린 문제만 다시 풀기');again.type='button';
+    again.onclick=()=>{qz.set=qzShuffle(wrong.map(q=>({...q,opts:qzShuffle(q.opts)})));qz.i=0;qz.ans=[];qzRender();};end.append(again);}
+  const nw=qzEl('button','btn solid','퀴즈 세트 재생성');nw.type='button';nw.onclick=qzBuild;end.append(nw);
+  box.append(end);
+}
+const quizDlg=$('quiz');
+(function(){const r=$('qzRange');r.append(new Option('범위: 채권총론 전체','all'));
+  BOOKS[0].chapters.forEach(c=>r.append(new Option(`${c.title} (${c.pages})`,c.id)));
+  try{const s=JSON.parse(localStorage.getItem('cc-qz')||'null');if(s){if([...r.options].some(o=>o.value===s.range))r.value=s.range;if([10,12,15].includes(s.n))$('qzCount').value=String(s.n);}}catch(e){}})();
+$('qzRange').onchange=$('qzCount').onchange=$('qzNew').onclick=qzBuild;
+$('qzClose').onclick=()=>{if(quizDlg.close)quizDlg.close();else quizDlg.removeAttribute('open');};
+$('quizBtn').onclick=()=>{if(!qz.set.length)qzBuild();else qzRender();if(quizDlg.showModal)quizDlg.showModal();else quizDlg.setAttribute('open','');};
+// 숫자 키로 보기 고르기, Enter로 다음 문제
+quizDlg.addEventListener('keydown',e=>{if(e.target.tagName==='SELECT')return;const q=qz.set[qz.i];if(!q||qz.ans[qz.i]!=null)return;
+  const n=+e.key;if(n>=1&&n<=q.opts.length){qz.ans[qz.i]=n-1;qzRender();e.preventDefault();}});
 
 /* ---------- 개관 ---------- */
 const intro=$('intro');
