@@ -1,0 +1,21 @@
+// 헌법재판소 결정(법제처 헌재결정례)
+// GET /api/detc?no=2024헌나8 → 결정문 {no, name, court, date, kind, bench, holding, summary, refs, refCases, target, text, url}
+// GET /api/detc?q=탄핵        → 결정 목록 {items:[{id, no, date, name}]} (최근 결정부터)
+import { DETC_NO, cachedDetc, searchDetc, json } from '../../server/law.mjs';
+
+export async function onRequestGet({ request, env, waitUntil }) {
+  const u = new URL(request.url), no = (u.searchParams.get('no') || '').replace(/\s+/g, ''), q = (u.searchParams.get('q') || '').replace(/\s+/g, ' ').trim();
+  try {
+    if (no) {
+      if (!DETC_NO.test(no)) return json({ error: '헌재 사건번호 형식이 아니에요(예: 2024헌나8).' }, 400);
+      const d = await cachedDetc(no, env, { waitUntil, origin: u.origin });
+      if (!d) return json({ error: '법제처에서 이 결정문을 찾지 못했어요.' }, 404);
+      return json(d, 200, { 'Cache-Control': 'public, max-age=3600' });
+    }
+    if (q.length < 2 || q.length > 60) return json({ error: '사건번호(no)나 두 글자 이상의 낱말(q)을 적어 주세요.' }, 400);
+    if (!env.LAW_OC) return json({ error: '서버에 법제처 OC(LAW_OC)가 없어요.' }, 503);
+    return json({ items: await searchDetc(q, env.LAW_OC, u.origin) }, 200, { 'Cache-Control': 'public, max-age=3600' });
+  } catch (e) {
+    return json({ error: e.message || '법제처에서 결정문을 가져오지 못했어요.' }, 502);
+  }
+}

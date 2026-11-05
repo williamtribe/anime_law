@@ -164,6 +164,62 @@ export async function caseStatutes(c, env, ctx) {
   return out;
 }
 
+// 헌법재판소 결정(법제처 target=detc). 사건번호 꼴: 2024헌나8 · 2019헌마1234 · 2020헌바5(가·나·다·라·마·바·사·아)
+export const DETC_NO = /^\d{4}헌[가나다라마바사아]\d{1,6}$/;
+const nospace = s => String(s || '').replace(/\s+/g, '');
+// 응답의 맨 위 키 이름(DetcSearch 등)이 문서에 없어서, 목록 배열이나 본문 객체를 모양으로 찾는다.
+const detcList = j => {
+  for (const v of Object.values(j || {})) if (v && typeof v === 'object') {
+    const l = v.detc || v.Detc; if (l) return arr(l);
+  }
+  return [];
+};
+const detcBody = j => {
+  if (j && j['사건번호']) return j;
+  for (const v of Object.values(j || {})) if (v && typeof v === 'object' && v['사건번호']) return v;
+  return null;
+};
+const detcItem = d => ({ id: String(d['헌재결정례일련번호'] || ''), no: nospace(d['사건번호']), date: ymd(d['종국일자']), name: clean(d['사건명']) });
+
+// 헌재 결정 찾기: 사건번호면 그 번호로(nb, 안 되면 본문 검색), 아니면 결정명 → 본문 순. 최근 결정부터.
+export async function searchDetc(q, oc, origin) {
+  const base = { OC: oc, target: 'detc', type: 'JSON', display: '20', sort: 'efdes' };
+  const run = async extra => detcList(await drf('lawSearch.do', { ...base, ...extra }, origin)).map(detcItem).filter(x => x.id && x.no);
+  if (DETC_NO.test(q)) {
+    let l = (await run({ nb: q })).filter(x => x.no === q);
+    if (!l.length) l = (await run({ query: q, search: '2' })).filter(x => x.no === q);
+    return l;
+  }
+  const l = await run({ query: q });
+  return l.length ? l : run({ query: q, search: '2' });
+}
+
+// 찾지 못하면 null. /api/case의 판결문과 같은 꼴로 돌려준다(court는 헌법재판소, summary는 결정요지).
+export async function fetchDetc(no, oc, origin) {
+  const hit = (await searchDetc(no, oc, origin))[0];
+  if (!hit) return null;
+  const d = detcBody(await drf('lawService.do', { OC: oc, target: 'detc', type: 'JSON', ID: hit.id }, origin));
+  if (!d) return null;
+  return {
+    no, id: hit.id, name: clean(d['사건명']), court: '헌법재판소', date: ymd(d['종국일자']),
+    kind: clean(d['사건종류명']), bench: String(d['재판부구분코드']) === '430202' ? '지정재판부' : '전원재판부',
+    holding: clean(d['판시사항']), summary: clean(d['결정요지']), refs: clean(d['참조조문']),
+    refCases: clean(d['참조판례']), target: clean(d['심판대상조문']), text: clean(d['전문']),
+    url: `https://www.law.go.kr/detcInfoP.do?detcSeq=${encodeURIComponent(hit.id)}`
+  };
+}
+
+// 같은 결정문을 하루 동안 엣지 캐시에 둔다.
+export async function cachedDetc(no, env, ctx) {
+  if (!env.LAW_OC) throw new Error('서버에 법제처 OC(LAW_OC)가 없어요.');
+  const key = new Request(`https://detc-cache.invalid/v1/${encodeURIComponent(no)}`);
+  const cache = typeof caches !== 'undefined' && caches.default;
+  if (cache) { const c = await cache.match(key); if (c) return c.json(); }
+  const data = await fetchDetc(no, env.LAW_OC, ctx.origin);
+  if (data && cache) ctx.waitUntil(cache.put(key, new Response(JSON.stringify(data), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=86400' } })));
+  return data;
+}
+
 export const json = (obj, status = 200, extra = {}) => new Response(JSON.stringify(obj), {
   status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...extra }
 });
