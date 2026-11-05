@@ -63,7 +63,7 @@ export async function fetchCase(no, oc, origin, court = '') {
 
 // 저장소에 미리 받아 둔 판결문 파일 이름: 2016다1045 → 2016da1045.json (tools/fetch_cases.mjs가 만든다)
 const ROMAN = { '다카': 'daka', '다': 'da', '나': 'na', '가합': 'gahap', '가단': 'gadan', '가소': 'gaso', '재다': 'jaeda', '마': 'ma', '스': 'seu', '므': 'meu', '르': 'reu', '브': 'beu', '느': 'neu',
-  '두': 'du', '누': 'nu', '구합': 'guhap', '구단': 'gudan', '도': 'do', '노': 'no', '고합': 'gohap', '고단': 'godan', '그': 'geu', '라': 'ra', '카합': 'kahap', '카단': 'kadan', '카': 'ka', '후': 'hu', '허': 'heo' };
+  '두': 'du', '누': 'nu', '구합': 'guhap', '구단': 'gudan', '도': 'do', '노': 'no', '고합': 'gohap', '고단': 'godan', '고정': 'gojeong', '고약': 'goyak', '그': 'geu', '라': 'ra', '카합': 'kahap', '카단': 'kadan', '카': 'ka', '후': 'hu', '허': 'heo' };
 export const caseFile = no => no.replace(/[가-힣]+/, m => ROMAN[m] || 'x') + '.json';
 
 // 미리 받아 둔 파일이 있으면 그것을 쓰고, 없을 때만 법제처를 부른다.

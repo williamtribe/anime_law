@@ -5,7 +5,7 @@
 //   eventsOf   ③ 연대기: 판결문 문단에 적힌 날짜마다 사건 하나(근거 문단과 함께)
 
 // 사건 부호. index.html의 CASE_RE도 함께 고친다.
-export const CASE_KINDS = '다카|다|나|가합|가단|가소|재다|마|스|므|르|브|느|두|누|구합|구단|도|노|고합|고단|그|라|카합|카단|카|후|허';
+export const CASE_KINDS = '다카|다|나|가합|가단|가소|재다|마|스|므|르|브|느|두|누|구합|구단|도|노|고합|고단|고정|고약|그|라|카합|카단|카|후|허';
 // 판결문 글 속의 사건번호(부착명령·배상명령 같은 딸린 사건 번호까지)
 export const NO_IN_TEXT = new RegExp(`\\d{4}(?:헌[가나다라마바사아]|${CASE_KINDS}|전고|전노|전도|초기)\\s?\\d{1,7}`, 'g');
 const norm = s => String(s || '').replace(/\s/g, '');
@@ -100,7 +100,7 @@ export function lawGoText(c) {
 export function laneOf(no) {
   const k = (/\d{2,4}\s?([가-힣]+)\d/.exec(norm(no)) || [])[1] || '';
   if (/^헌/.test(k)) return '헌재';
-  if (/^(도|노|고합|고단|감도|전고|전노|전도|초기)$/.test(k)) return '형사';
+  if (/^(도|노|고합|고단|고정|고약|감도|전고|전노|전도|초기)$/.test(k)) return '형사';
   if (/^(두|누|구합|구단)$/.test(k)) return '행정';
   if (/^(므|르|브|느|스|드)$/.test(k)) return '가사';
   if (/^(후|허)$/.test(k)) return '특허';
