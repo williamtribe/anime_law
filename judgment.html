@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>판결문 학습 — 판례 캐스팅</title>
+<meta name="description" content="한 사건의 1심·2심·3심 판결문을 함께 읽으며, 왜 이런 결론이 났는지 판결문과 조문으로 따라가요.">
+<meta name="robots" content="noai, noimageai">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="판례 캐스팅">
+<meta property="og:title" content="판결문 학습 — 판례 캐스팅">
+<meta property="og:description" content="1심·2심·3심 판결문을 함께 읽으며 결론의 이유를 판결문과 조문으로 따라가요.">
+<meta property="og:image" content="https://anime-law.pages.dev/assets/og.jpg">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=IBM+Plex+Sans+KR:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#F7F8F6;--card:#FFFFFF;--ink:#1D2433;--muted:#5E6572;--line:#D9DCD6;
+  --accent:#0E6E66;--mark:#FFF1B8;--note-bg:#ECEEF2;--warn:#8A5A12;--chg:#B03A2E;
+  box-sizing:border-box;color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --paper:#13161C;--card:#1B1F27;--ink:#E8EAEE;--muted:#9AA1AC;--line:#2C313A;
+  --accent:#4FB7AA;--mark:#4A4224;--note-bg:#252A33;--warn:#D9A55A;--chg:#E07A6C;color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --paper:#13161C;--card:#1B1F27;--ink:#E8EAEE;--muted:#9AA1AC;--line:#2C313A;
+  --accent:#4FB7AA;--mark:#4A4224;--note-bg:#252A33;--warn:#D9A55A;--chg:#E07A6C;color-scheme:dark;}
+*,*::before,*::after{box-sizing:inherit}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.7 "IBM Plex Sans KR",system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+main{max-width:1180px;margin:0 auto;padding:16px 16px 48px}
+h1{font:700 clamp(24px,5vw,34px)/1.2 "Gowun Batang","Nanum Myeongjo",serif;margin:0 0 4px}
+h2{font:700 18px/1.35 "Gowun Batang","Nanum Myeongjo",serif;margin:0 0 10px}
+h3{font:700 16px/1.4 "Gowun Batang",serif;margin:0 0 6px}
+button,input{font:inherit;color:inherit}
+a{color:var(--accent)}
+.track{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:0 0 18px}
+.track a{padding:8px 14px;text-decoration:none;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px}
+.track a[aria-current="page"]{color:var(--ink);border-bottom-color:var(--ink);font-weight:600}
+.lead{color:var(--muted);margin:0 0 14px;max-width:70ch}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;min-width:0}
+.btn{border:1px solid var(--ink);background:transparent;border-radius:10px;padding:6px 12px;cursor:pointer;line-height:1.4}
+.btn.solid{background:var(--ink);color:var(--paper)}
+.btn:disabled{opacity:.45;cursor:default}
+.lv{border:1px solid var(--line);background:transparent;border-radius:8px;padding:4px 10px;cursor:pointer;font-size:14px;line-height:1.5}
+.lv[aria-pressed="true"]{border-color:var(--ink);background:var(--ink);color:var(--paper)}
+.note{font-size:13px;color:var(--muted);margin:8px 0 0}
+.timeline{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 16px}
+.timeline button{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:10px 12px;text-align:left;cursor:pointer;min-width:0}
+.timeline button[aria-pressed="true"]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.timeline b{display:block;font-family:"Gowun Batang",serif}
+.timeline small{display:block;color:var(--muted);font-size:12px;line-height:1.45}
+.timeline .res{display:block;font-size:14px;margin-top:4px}
+.grid{display:grid;gap:14px}
+@media(min-width:980px){.grid{grid-template-columns:minmax(0,5fr) minmax(0,6fr);align-items:start}.viewer{position:sticky;top:12px}}
+.steps{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
+.steps button{border:1px solid var(--line);background:transparent;border-radius:999px;padding:3px 10px;font-size:13px;cursor:pointer}
+.steps button[aria-current="step"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.step-body p{margin:0 0 10px}
+.step-body .src{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:6px;padding:0 6px;font-size:12.5px;cursor:pointer;background:var(--note-bg);margin:0 2px;vertical-align:1px;line-height:1.6}
+.step-body .caution{border-left:3px solid var(--warn);padding:2px 0 2px 10px;color:var(--muted);font-size:14px}
+.step-nav{display:flex;justify-content:space-between;gap:8px;margin-top:6px}
+.laws{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 0}
+.doc-tabs{display:flex;gap:6px;margin:0 0 8px;flex-wrap:wrap}
+.doc{max-height:70vh;overflow:auto;border-top:1px solid var(--line);padding-top:8px}
+.doc .meta{font-size:13px;color:var(--muted);margin:0 0 8px;white-space:pre-wrap}
+.blk{position:relative;border-radius:8px;padding:4px 8px;margin:2px -8px;scroll-margin:80px}
+.blk.h{font-weight:600;margin-top:10px}
+.blk.li{padding-left:22px;text-indent:-14px}
+.blk.sign{color:var(--muted);font-size:14px;margin-top:12px}
+.blk.hl{background:var(--mark)}
+.blk .bid{font-size:11px;color:var(--muted);margin-right:6px;font-variant-numeric:tabular-nums}
+.blk .ask{display:none;margin-left:6px;font-size:12px;border:1px solid var(--line);border-radius:6px;background:var(--card);cursor:pointer;padding:0 6px}
+.blk:hover .ask,.blk:focus-within .ask,.blk.hl .ask{display:inline-block}
+.blk details summary{cursor:pointer;color:var(--warn);font-size:14px}
+.lock{border:1px dashed var(--line);border-radius:10px;padding:14px;color:var(--muted)}
+.law{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:8px}
+.law h4{margin:0 0 6px;font-size:15px}
+.law .chg{color:var(--chg);font-size:12px;font-weight:600;margin-left:6px}
+.law .cols{display:grid;gap:8px}
+@media(min-width:620px){.law .cols{grid-template-columns:1fr 1fr}}
+.law .cols div{font-size:13.5px;white-space:pre-wrap;line-height:1.6}
+.law .cols b{display:block;font-size:12px;color:var(--muted);font-weight:600}
+.chat{display:grid;gap:8px;margin:10px 0}
+.chat .q,.chat .a{border-radius:10px;padding:9px 12px;white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere;font-size:15px;line-height:1.65}
+.chat .q{background:var(--note-bg);justify-self:end;max-width:88%}
+.chat .a{border:1px solid var(--line)}
+.chat .a .src{display:inline-flex;border:1px solid var(--line);border-radius:6px;padding:0 5px;font-size:12px;cursor:pointer;background:var(--note-bg);margin:0 1px;line-height:1.55;white-space:nowrap}
+.quick{display:flex;gap:6px;flex-wrap:wrap}
+.askform{display:flex;gap:8px;margin-top:8px}
+.askform input{flex:1;min-width:0;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--card)}
+</style>
+</head>
+<body>
+<main>
+  <nav class="track" aria-label="학습 갈래"><a href="./" id="toBar">변리사 학습</a><a href="judgment.html" aria-current="page">판결문 학습</a></nav>
+  <h1 id="title">판결문 학습</h1>
+  <p class="lead">한 사건의 1심·2심·3심 판결문을 함께 읽어요. 단계를 따라가며 판결문의 문단과 조문을 눌러 보고, 궁금한 것은 바로 물어보세요.</p>
+
+  <div class="timeline" id="timeline" role="group" aria-label="심급"></div>
+
+  <div class="grid">
+    <div class="grid" style="grid-template-columns:minmax(0,1fr)">
+      <section class="card" aria-labelledby="h-walk">
+        <h2 id="h-walk">판결문 따라 읽기</h2>
+        <div class="steps" id="steps" role="list"></div>
+        <div class="step-body" id="stepBody" aria-live="polite"></div>
+        <div class="laws" id="stepLaws" role="group" aria-label="이 단계의 조문"></div>
+        <div id="lawBox"></div>
+        <div class="step-nav"><button class="btn" id="prev">← 이전</button><button class="btn solid" id="next">다음 →</button></div>
+      </section>
+
+      <section class="card" aria-labelledby="h-ask">
+        <h2 id="h-ask">물어보기</h2>
+        <div class="quick" id="quick" role="group" aria-label="자주 묻는 질문"></div>
+        <div class="chat" id="chat" aria-live="polite"></div>
+        <form class="askform" id="askForm">
+          <input type="text" id="askQ" maxlength="500" placeholder="이 사건에 대해 물어보세요" aria-label="질문">
+          <button class="btn solid" id="askSend">묻기</button>
+        </form>
+        <p class="note" id="askNote">답은 Claude가 세 판결문과 법제처 조문(범행 당시·현행)을 읽고 만들어요. 틀릴 수 있으니 근거 문단을 눌러 확인하세요. 법률 상담이 아니에요.</p>
+      </section>
+    </div>
+
+    <section class="card viewer" aria-labelledby="h-doc">
+      <h2 id="h-doc">판결문</h2>
+      <div class="doc-tabs" id="docTabs" role="group" aria-label="판결문 고르기"></div>
+      <div class="doc" id="doc"></div>
+    </section>
+  </div>
+</main>
+
+<script src="config.js"></script>
+<script>
+/* ---------- 사건 묶음: 화면에 보이는 단계 설명은 여기 있고, 판결문 원문은 /api/jd(로그인)에서 받는다 ---------- */
+// 단계의 [d1-20] 같은 표시는 판결문 문단(tools/jd_parse.mjs가 매긴 번호), {형법 제10조}는 조문 칩이다.
+const SET={
+  id:'jodusun', title:'조두순 사건', at:'20081211', atLabel:'범행 당시(2008. 12. 11.)',
+  courts:[
+    {doc:'d1',name:'1심',court:'수원지방법원 안산지원',date:'2009. 3. 27.',no:'2009고합6',res:'징역 12년'},
+    {doc:'d2',name:'2심',court:'서울고등법원',date:'2009. 7. 24.',no:'2009노794',res:'피고인 항소 기각'},
+    {doc:'d3',name:'3심',court:'대법원',date:'2009. 9. 24.',no:'2009도7948',res:'상고 기각, 형 확정'}
+  ],
+  quick:['왜 12년밖에 안 나왔어?','검사는 왜 항소하지 않았어? 그게 결과에 어떤 영향을 줬어?','심신미약은 왜 인정됐어?','지금 법이라면 형이 어떻게 달라질 수 있어?'],
+  steps:[
+    {t:'한눈에',doc:'d1',hl:['d1-2','d2-2','d3-2'],laws:[],body:[
+      '이 사건은 세 번 재판을 받았어요. 1심은 징역 12년을 선고했고 [d1-2], 피고인이 항소했지만 2심이 기각했고 [d2-2], 대법원도 상고를 기각해 [d3-2] 12년이 확정됐어요.',
+      '단계마다 판결문의 해당 문단이 노란색으로 표시돼요. 표시를 누르면 오른쪽 판결문이 그 문단으로 넘어가요.',
+      '!이 사건은 아동 대상 성범죄예요. 판결문에는 범행과 피해가 자세히 적힌 문단이 있어서, 그런 문단은 접어 두었어요. 이 학습은 법정에서 무엇이 어떻게 판단됐는지에 집중해요.']},
+    {t:'1심 · 범인이 맞나',doc:'d1',hl:['d1-17','d1-10','d1-12'],laws:[],body:[
+      '피고인은 범행을 부인했어요. 1심은 증거를 모아 "넉넉히 인정된다"고 판단했어요 [d1-17].',
+      '판결문이 든 근거는 ① 현장에서 나온 지문, ② 피해 아동이 여러 사진 중에서 피고인을 지목한 것, ③ 피고인 아내의 진술, ④ 피고인 운동화·양말의 혈흔이 피해 아동의 것으로 밝혀진 것이에요 [d1-17]. 증거 목록에도 지문·혈흔 감정 결과와 범인 지목 사진이 있어요 [d1-10] [d1-12].']},
+    {t:'1심 · 형은 어떻게 12년이 됐나',doc:'d1',hl:['d1-19','d1-20','d1-2'],laws:['형법 제301조','형법 제297조','형법 제10조','형법 제55조','형법 제42조'],body:[
+      '"왜 12년밖에?"의 답은 판결문의 "법령의 적용"에 단계로 적혀 있어요.',
+      '① 적용 조문: 강간상해 {형법 제301조}와 강간 {형법 제297조}이에요 [d1-19].',
+      '② 형의 선택: 법원은 법정형 가운데 무기징역을 골랐어요. 판결문에 "(무기징역형 선택)"이라고 적혀 있어요 [d1-19].',
+      '③ 감경: 범행 때 술에 취해 사물을 변별하거나 의사를 결정할 능력이 미약했다(심신미약)고 보아 형을 줄였어요 {형법 제10조} [d1-20].',
+      '④ 줄어든 범위: 무기징역을 감경하면 얼마가 되는지는 {형법 제55조}가 정하고, 유기징역의 위아래 한도는 {형법 제42조}가 정해요 [d1-20].',
+      '⑤ 선고형: 그 범위 안에서 12년이에요 [d1-2].',
+      '!조문 칩을 누르면 범행 당시 조문과 지금 조문을 나란히 볼 수 있어요. 둘이 다르면 "바뀜"이 붙어요. 무기징역을 고르고도 12년이 된 이유는 ③과 ④에 있어요.']},
+    {t:'1심 · 양형의 이유',doc:'d1',hl:['d1-26'],laws:[],body:[
+      '법원은 이 범행의 죄질과 범정이 극히 중하다고 보았고, 피고인이 반성하지 않고 피해 회복을 위한 조치도 하지 않았으며 재범 위험이 높다는 점을 들어 장기간 격리가 필요하다고 했어요 [d1-26].',
+      '즉 1심도 형을 가볍게 볼 생각이 아니었어요. 그런데도 12년이 된 것은 앞 단계의 감경 구조 때문이에요.']},
+    {t:'1심 · 배상신청은 왜 각하됐나',doc:'d1',hl:['d1-24'],laws:['소송촉진 등에 관한 특례법 제25조'],body:[
+      '피해 아동 쪽이 형사재판 안에서 손해배상을 받으려고 신청했지만 각하됐어요 [d1-24].',
+      '판결문이 든 이유는 ① 당시 강간상해는 형사재판에서 배상명령을 할 수 있는 범죄 목록에 없었고 {소송촉진 등에 관한 특례법 제25조}, ② 배상액에 대한 합의도 없었으며, ③ 신청 기한이 지났고, ④ 신청 금액에 배상명령 대상이 아닌 부분이 들어 있었기 때문이에요 [d1-24].']},
+    {t:'2심 · 누가 항소했나',doc:'d2',hl:['d2-7','d2-9'],laws:['형사소송법 제368조'],body:[
+      '2심 판결문의 당사자 칸을 보면 항소인은 "피고인 겸 피부착명령청구자"뿐이에요. 검사는 항소하지 않았어요.',
+      '피고인은 두 가지를 주장했어요. ① 자기가 범인이 아니다(사실오인) [d2-7], ② 형이 너무 무겁다(양형부당) [d2-9].',
+      '!판결문에 직접 적혀 있지는 않지만, 피고인만 항소한 사건에서는 2심이 1심보다 무거운 형을 선고할 수 없어요 {형사소송법 제368조}. 그래서 2심에서 형이 늘어날 길은 처음부터 없었어요.']},
+    {t:'2심 · 범인 판단 다시 보기',doc:'d2',hl:['d2-13','d2-15','d2-17'],laws:[],body:[
+      '2심은 피고인의 변명이 어떻게 바뀌어 왔는지부터 정리했어요 [d2-13]. 처음에는 현장에 간 적이 없다고 하다가, 1심 셋째 공판부터 현장에 간 것은 인정하며 다른 사람이 범인이라고 했어요.',
+      '2심은 지문과 혈흔 감정 결과 [d2-15], 피해 아동 진술의 신빙성, 피고인 진술이 계속 바뀐 점과 아내 진술과의 차이 [d2-17]를 들어 1심의 사실 인정이 옳다고 보았어요.']},
+    {t:'2심 · 형이 무겁다는 주장',doc:'d2',hl:['d2-19','d2-23'],laws:['형사소송법 제364조'],body:[
+      '2심은 범행의 결과와 피고인의 태도를 들어 1심의 형이 너무 무겁지 않다고 판단하고 [d2-19], 항소를 모두 기각했어요 {형사소송법 제364조} [d2-23].',
+      '2심은 "형이 무겁지 않다"까지만 판단할 수 있었어요. 더 무거운 형이 맞는지는 판단 대상이 아니었어요(앞 단계의 원칙).']},
+    {t:'3심 · 대법원',doc:'d3',hl:['d3-6','d3-8','d3-10'],laws:['형사소송법 제383조'],body:[
+      '피고인은 다시 ① 증거 판단이 잘못됐다, ② 형이 너무 무겁다고 상고했어요.',
+      '대법원은 원심의 증거 판단이 합리적이라고 보았고 [d3-6], 형이 너무 무거워 심히 부당하다고 볼 현저한 사유도 없다고 했어요 [d3-8]. 대법관 전원 일치로 상고를 기각해 [d3-10] 12년이 확정됐어요.',
+      '!대법원에 "형이 너무 무겁다"는 이유로 상고할 수 있는 사건은 정해져 있어요 {형사소송법 제383조}. 이 사건은 징역 10년 이상이어서 그 대상이었어요.']},
+    {t:'지금이라면?',doc:'d1',hl:['d1-20'],laws:['형법 제10조','형법 제42조','형법 제55조','성폭력범죄의 처벌 등에 관한 특례법 제20조'],body:[
+      '형이 12년에 묶인 이유였던 조문들이 그 뒤로 바뀌었는지, 범행 당시와 지금 조문을 나란히 비교해 보세요. 조문 칩을 누르면 법제처에서 두 시점의 글을 가져와요.',
+      '!이 단계는 "지금 법이었다면"을 생각해 보는 가정이에요. 실제 사건에는 범행 당시 법이 적용돼요. 형이 실제로 얼마가 됐을지는 판결문으로 알 수 없어요.']}
+  ]
+};
+
+/* ---------- 상태 ---------- */
+const $=id=>document.getElementById(id);
+const CFG=window.APP_CONFIG&&window.APP_CONFIG.supabaseUrl&&window.APP_CONFIG.supabaseAnonKey?window.APP_CONFIG:null;
+let sb=null,session=null,data=null,locked='',step=0,doc='d1',busy=false;
+const chat=[],lawCache={};
+try{const s=+localStorage.getItem('cc-jd-step');if(s>=0&&s<SET.steps.length)step=s;localStorage.setItem('cc-track','jd');}catch(e){}
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+
+/* ---------- 심급 ---------- */
+function renderTimeline(){
+  const box=$('timeline');box.innerHTML='';
+  SET.courts.forEach(c=>{const b=document.createElement('button');b.type='button';b.setAttribute('aria-pressed',String(c.doc===doc));
+    b.innerHTML=`<b>${c.name} · ${esc(c.court)}</b><small>${esc(c.date)} · ${esc(c.no)}</small><span class="res">${esc(c.res)}</span>`;
+    b.onclick=()=>openDoc(c.doc);box.appendChild(b);});
+}
+
+/* ---------- 단계 ---------- */
+// "[d1-20]" → 판결문 문단 칩, "{형법 제10조}" → 조문 칩, 앞에 "!"가 붙은 문단은 주의 글
+function stepHTML(t){
+  return esc(t).replace(/\[(d\d-\d{1,3})\]/g,(m,id)=>`<button class="src" type="button" data-blk="${id}">${id}</button>`)
+    .replace(/\{([^}]+)\}/g,(m,l)=>`<button class="src" type="button" data-law="${esc(l)}">${esc(l)}</button>`);
+}
+function renderSteps(){
+  const st=SET.steps[step],nav=$('steps');nav.innerHTML='';
+  SET.steps.forEach((s,i)=>{const b=document.createElement('button');b.type='button';b.setAttribute('role','listitem');b.textContent=`${i+1}. ${s.t}`;
+    if(i===step)b.setAttribute('aria-current','step');b.onclick=()=>go(i);nav.appendChild(b);});
+  $('stepBody').innerHTML=`<h3>${step+1}. ${esc(st.t)}</h3>`+st.body.map(p=>p.startsWith('!')?`<p class="caution">${stepHTML(p.slice(1))}</p>`:`<p>${stepHTML(p)}</p>`).join('');
+  const laws=$('stepLaws');laws.innerHTML='';
+  st.laws.forEach(l=>{const b=document.createElement('button');b.className='lv';b.type='button';b.textContent=l;b.onclick=()=>showLaw(l);laws.appendChild(b);});
+  $('lawBox').innerHTML='';
+  $('prev').disabled=step===0;$('next').disabled=step===SET.steps.length-1;
+}
+function go(i){
+  step=Math.max(0,Math.min(SET.steps.length-1,i));try{localStorage.setItem('cc-jd-step',String(step));}catch(e){}
+  const st=SET.steps[step];doc=st.doc;renderSteps();renderTimeline();renderDoc();
+  if(st.hl[0]) setTimeout(()=>jump(st.hl[0],false),0);
+}
+$('prev').onclick=()=>go(step-1);$('next').onclick=()=>go(step+1);
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-blk]');if(b){e.preventDefault();jump(b.dataset.blk,true);return;}
+  const l=e.target.closest('[data-law]');if(l){e.preventDefault();showLaw(l.dataset.law,l.closest('.a'));}
+});
+
+/* ---------- 조문: 범행 당시와 현행 ---------- */
+async function lawItem(label){
+  if(lawCache[label]) return lawCache[label];
+  const r=await fetch(`/api/law?refs=${encodeURIComponent(label)}&at=${SET.at}`);
+  const isJson=(r.headers.get('content-type')||'').includes('json');
+  const d=isJson?await r.json():{error:'이 주소에서는 조문 서버(/api)가 꺼져 있어요.'};
+  if(d.error) return {error:d.error};
+  return lawCache[label]=(d.items||[])[0]||{error:'조문을 찾지 못했어요.'};
+}
+async function showLaw(label,inAnswer){
+  const box=document.createElement('div');box.className='law';box.innerHTML=`<h4>${esc(label)}</h4><p class="note">법제처에서 가져오는 중이에요…</p>`;
+  const host=inAnswer||$('lawBox');
+  if(!inAnswer) host.innerHTML='';
+  else{const old=host.querySelector('.law');if(old)old.remove();}
+  host.appendChild(box);
+  const it=await lawItem(label);
+  if(it.error){box.querySelector('.note').textContent=it.error;return;}
+  const then=it.then||(it.thenMissing?'그날에는 이 법이 시행되지 않았어요.':'가져오지 못했어요.');
+  box.innerHTML=`<h4>${esc(it.label)}${it.title?` (${esc(it.title)})`:''}${it.changed?'<span class="chg">바뀜</span>':''}</h4>
+    <div class="cols"><div><b>${esc(SET.atLabel)}${it.thenFrom?` · ${esc(it.thenFrom)} 시행본`:''}</b>${esc(then)}</div><div><b>현행</b>${esc(it.now||'가져오지 못했어요.')}</div></div>`;
+}
+
+/* ---------- 판결문 ---------- */
+function openDoc(id){doc=id;renderTimeline();renderDoc();$('doc').scrollTop=0;}
+function renderDoc(){
+  const tabs=$('docTabs');tabs.innerHTML='';
+  SET.courts.forEach(c=>{const b=document.createElement('button');b.className='lv';b.type='button';b.textContent=`${c.name} ${c.no}`;
+    b.setAttribute('aria-pressed',String(c.doc===doc));b.onclick=()=>openDoc(c.doc);tabs.appendChild(b);});
+  const box=$('doc');box.innerHTML='';
+  if(!data){const p=document.createElement('div');p.className='lock';p.innerHTML=locked||'판결문을 불러오는 중이에요…';box.appendChild(p);return;}
+  const d=data.docs.find(x=>x.id===doc);if(!d) return;
+  const hl=new Set(SET.steps[step].hl);
+  const meta=document.createElement('p');meta.className='meta';meta.textContent=`${d.court} ${d.date} 선고 ${d.no} 판결 [${d.crimes}]\n${d.meta.join(' · ')}`;box.appendChild(meta);
+  d.blocks.forEach(b=>{
+    const el=document.createElement('div');el.className=`blk ${b.kind}`+(hl.has(b.id)?' hl':'');el.id='b-'+b.id;
+    const id=`<span class="bid">${b.id}</span>`,ask=b.kind==='p'||b.kind==='li'?`<button class="ask" type="button" data-ask="${b.id}">이 문단 묻기</button>`:'';
+    if(b.sens) el.innerHTML=`${id}<details><summary>범행·피해 내용이 자세히 적힌 문단이에요. 펼쳐 읽기</summary>${esc(b.text)}</details>${ask}`;
+    else el.innerHTML=id+esc(b.text)+ask;
+    box.appendChild(el);});
+}
+function jump(id,flash){
+  const d=id.split('-')[0];
+  if(doc!==d){doc=d;renderTimeline();renderDoc();}
+  const el=$('b-'+id);if(!el) return;
+  el.scrollIntoView({behavior:'smooth',block:'center'});
+  if(flash){el.classList.add('hl');setTimeout(()=>{if(!SET.steps[step].hl.includes(id))el.classList.remove('hl');},2400);}
+}
+$('doc').addEventListener('click',e=>{const b=e.target.closest('[data-ask]');if(b) ask('이 문단이 무슨 뜻인지 쉽게 풀어 줘',b.dataset.ask);});
+
+/* ---------- 물어보기: /api/jd-ask ---------- */
+function answerHTML(t){
+  return esc(t).replace(/\[(d\d-\d{1,3})\]/g,(m,id)=>`<button class="src" type="button" data-blk="${id}">${id}</button>`)
+    .replace(/\[((?:[가-힣·]+\s?)+(?:법|법률|특례법)\s제\d+조(?:의\d+)?)(?:\s제\d+항)?(?:\s제\d+호)?\]/g,(m,l)=>`<button class="src" type="button" data-law="${esc(l)}">${esc(l)}</button>`);
+}
+function renderChat(){
+  const box=$('chat');box.innerHTML='';
+  chat.forEach(m=>{const e=document.createElement('div');e.className=m.role==='user'?'q':'a';
+    if(m.role==='user') e.textContent=(m.focus?`[${m.focus}] `:'')+m.content; else e.innerHTML=answerHTML(m.content||'…');
+    box.appendChild(e);});
+  const q=$('quick');q.innerHTML='';
+  SET.quick.forEach(t=>{const b=document.createElement('button');b.className='lv';b.type='button';b.textContent=t;b.disabled=busy||!!locked;b.onclick=()=>ask(t);q.appendChild(b);});
+  $('askSend').disabled=busy||!!locked;
+}
+async function ask(q,focus){
+  q=(q||'').trim();if(!q||busy) return;
+  if(locked){$('askNote').innerHTML=locked;return;}
+  const history=chat.filter(m=>m.content).map(m=>({role:m.role,content:m.content}));
+  const ans={role:'assistant',content:''};chat.push({role:'user',content:q,focus},ans);busy=true;renderChat();
+  const bubble=()=>$('chat').lastElementChild;
+  const show=t=>{ans.content=t;const b=bubble();if(b)b.innerHTML=answerHTML(t||'…');};
+  bubble().scrollIntoView({block:'nearest'});
+  try{
+    const headers={'Content-Type':'application/json'};
+    if(session) headers.Authorization='Bearer '+session.access_token;
+    const r=await fetch('/api/jd-ask',{method:'POST',headers,body:JSON.stringify({set:SET.id,question:q,history,focus:focus||''})});
+    if(!r.ok||!r.body){let msg='답을 받지 못했어요.';try{const j=await r.json();if(j.error)msg=j.error;}catch(e){if(r.status===404||r.status===405)msg='이 주소에서는 판례 서버(/api)가 꺼져 있어요.';}show('[오류] '+msg);}
+    else{const rd=r.body.getReader(),dec=new TextDecoder();let t='';for(;;){const {done,value}=await rd.read();if(done)break;t+=dec.decode(value,{stream:true});show(t);}if(!t)show('[오류] 답이 비어 있어요.');}
+  }catch(e){show((ans.content?ans.content+'\n\n':'')+'[오류] 연결이 끊겼어요.');}
+  if(ans.content.startsWith('[오류]')) chat.splice(chat.indexOf(ans)-1,2),$('askNote').textContent=ans.content.slice(4).trim();
+  busy=false;renderChat();
+}
+$('askForm').addEventListener('submit',e=>{e.preventDefault();const q=$('askQ').value;$('askQ').value='';ask(q);});
+
+/* ---------- 시작: 로그인 상태를 보고 판결문을 받는다 ---------- */
+function loadScript(src){return new Promise((res,rej)=>{const e=document.createElement('script');e.src=src;e.onload=res;e.onerror=rej;document.head.appendChild(e);});}
+async function loadSet(){
+  const headers={};if(session) headers.Authorization='Bearer '+session.access_token;
+  try{
+    const r=await fetch('/api/jd?set='+SET.id,{headers});
+    const isJson=(r.headers.get('content-type')||'').includes('json');
+    if(!isJson){locked='이 주소에서는 판결문 서버(/api)가 꺼져 있어요. 배포된 사이트에서 써 보세요.';return;}
+    const d=await r.json();
+    if(r.status===401){locked='판결문 원문과 물어보기는 로그인한 뒤에 쓸 수 있어요. <a href="./">변리사 학습 화면</a> 위쪽에서 로그인한 뒤 돌아오세요. 단계 설명과 조문 비교는 지금도 볼 수 있어요.';return;}
+    if(d.error){locked=esc(d.error);return;}
+    data=d;locked='';
+  }catch(e){locked='판결문을 불러오지 못했어요. 연결을 확인해 주세요.';}
+}
+(async()=>{
+  $('title').textContent=`판결문 학습 · ${SET.title}`;
+  go(step);renderChat();
+  if(CFG){
+    try{await loadScript('vendor/supabase-2.117.2.js');sb=window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseAnonKey);
+      ({data:{session}}=await sb.auth.getSession());}catch(e){}
+  }
+  await loadSet();
+  renderDoc();renderChat();
+  if(data&&SET.steps[step].hl[0]) jump(SET.steps[step].hl[0],false);
+  if(locked) $('askNote').innerHTML=locked;
+})();
+</script>
+</body>
+</html>
