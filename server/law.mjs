@@ -106,7 +106,17 @@ export async function searchCases(q, oc, origin, opts = {}) {
   };
   let list;
   if (opts.cite) {
-    list = (await run({ query: q, search: '2', display: '50' })).filter(p => !String(p['사건번호'] || '').replace(/\s/g, '').split(',').includes(q));
+    // 법제처 본문 검색은 사건번호를 낱말로 쪼개 찾아 엉뚱한 판결도 섞인다. 후보마다 본문을 받아 그 번호가 실제로 적혀 있는 것만 남긴다(검사).
+    const cand = (await run({ query: q, search: '2', display: '30' })).filter(p => !String(p['사건번호'] || '').replace(/\s/g, '').split(',').includes(q));
+    const has = await Promise.all(cand.slice(0, 20).map(async p => {
+      try {
+        const d = await drf('lawService.do', { OC: oc, target: 'prec', type: 'JSON', ID: p['판례일련번호'] }, origin);
+        const v = d && d.PrecService;
+        return !!v && [v['판례내용'], v['참조판례'], v['판결요지']].map(clean).join(' ').replace(/\s/g, '').includes(q);
+      } catch (e) { return false; }
+    }));
+    list = cand.slice(0, 20).filter((p, i) => has[i]);
+    opts.checked = { searched: cand.length, verified: list.length };
   } else if (CASE_NO.test(q)) list = await run({ nb: q });
   else {
     list = await run({ query: q, org: '400201' });
