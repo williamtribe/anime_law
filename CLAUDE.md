@@ -65,6 +65,7 @@
   - 사건 부호(다·다카·나·가합·두·도·후·허 …)는 `server/law.mjs`의 `CASE_KINDS`, `index.html`의 `CASE_RE`, `caseFile`의 `ROMAN`을 함께 고친다.
 - 학습 갈래: 처음 오면 `index.html`의 `#trackPick`에서 "변리사 학습"과 "판결문 학습"을 고른다(`localStorage` `cc-track`: `bar`|`jd`). 변리사 학습을 고르면 개관이 이어서 열리고, 판결문 학습은 `judgment.html`로 간다. 두 화면 위쪽의 `.track` 탭으로 오간다.
 - 판결문 학습(`judgment.html`, 단독 페이지): 한 사건의 판결문을 함께 읽는다. 지금은 조두순 사건(`SET`) 하나로, 형사 2009고합6 → 2009노794 → 2009도7948과 관련 민사(국가배상) 2009가단482095 → 2011나14236이다(`d1`~`d5`, `SET.courts`의 `civil`은 점선). 판결마다 자리는 `--roles`로 정해 묶음의 `role`에 들어가고, Claude에게도 그 자리로 알린다.
+  - `tools/jd_link.mjs <묶음.json>`(엔진 ② 사건 묶기): 판결문 글만으로 심급 사슬(당사자 칸의 원심판결·제1심판결)과 관련 사건 언급(본문의 사건번호, 문단 번호와 함께)을 찾고, 묶음에 없는 판결은 `missing`, 같은 날짜를 적은 다른 판결의 문단 쌍은 `sameEvent` 후보로 낸다(날짜만으로는 틀린 짝도 나온다). 설계는 `docs/storytelling-engine.md`.
   - 파서는 엘박스("[죄명]" 줄)와 빅케이스("… 판결" 다음 줄이 사건명, 쪽 꼬리말 `https://bigcase.ai/… n / 쪽수`, 미주) 형식을 모두 읽는다. 빅케이스 꼬리말은 다음 줄 글과 붙어 나오니 pdfinfo의 쪽수로 잘라 낸다.
   - 원문은 저장소에 두지 않는다. `tools/jd_parse.mjs`가 PDF(pdftotext)를 문단(`d1-20`처럼 판결·순번)으로 나눠 `private/jd/<id>.json`(git 제외)을 만들고, `npx wrangler kv key put --remote --namespace-id=<ASK_SOURCES> "jd:set:<id>" --path …`로 올린다. `/api/jd?set=`(`functions/api/jd.js`, 로그인 필요)가 내준다. 범행·피해가 자세한 문단은 `sens`로 표시해 화면에서 접어 둔다.
   - 단계 설명(`SET.steps`)은 페이지에 있고 공개다. `[d1-20]`은 문단 칩(누르면 판결문이 그 문단으로 넘어간다), `{형법 제10조}`는 조문 칩, `!`로 시작하는 문단은 주의 글이다. **판결문을 다시 나누면 문단 번호가 바뀔 수 있으니 단계의 번호를 함께 확인한다.**
