@@ -143,12 +143,8 @@ async function lawId(name, oc, origin) {
   return id;
 }
 
-// 현행 조문 한 개: {label, title, text}. 없으면 null.
-export async function fetchArticle(ref, oc, origin) {
-  const id = await lawId(ref.law, oc, origin);
-  if (!id) return null;
-  const JO = String(ref.jo).padStart(4, '0') + String(ref.sub).padStart(2, '0');
-  const d = await drf('lawService.do', { OC: oc, target: 'lawjosub', type: 'JSON', ID: id, JO }, origin);
+// 조문 응답(lawjosub·eflawjosub 공통)에서 조문 하나의 글을 뽑는다.
+function articleOf(d) {
   const u = arr(d && d['법령'] && d['법령']['조문'] && d['법령']['조문']['조문단위']).find(x => x['조문여부'] === '조문');
   if (!u) return null;
   const lines = [clean(u['조문내용'])];
@@ -159,7 +155,58 @@ export async function fetchArticle(ref, oc, origin) {
       for (const mo of arr(ho['목'])) if (mo['목내용']) lines.push(clean(mo['목내용']));
     }
   }
-  return { label: ref.label, law: ref.law, title: clean(u['조문제목']), old: ref.old, text: lines.filter(Boolean).join('\n') };
+  return { title: clean(u['조문제목']), text: lines.filter(Boolean).join('\n') };
+}
+const joOf = ref => String(ref.jo).padStart(4, '0') + String(ref.sub).padStart(2, '0');
+
+// 현행 조문 한 개: {label, title, text}. 없으면 null.
+export async function fetchArticle(ref, oc, origin) {
+  const id = await lawId(ref.law, oc, origin);
+  if (!id) return null;
+  const a = articleOf(await drf('lawService.do', { OC: oc, target: 'lawjosub', type: 'JSON', ID: id, JO: joOf(ref) }, origin));
+  return a && { label: ref.label, law: ref.law, title: a.title, old: ref.old, text: a.text };
+}
+
+// 어떤 날(yyyymmdd)에 시행 중이던 법령 버전: 시행일이 그날까지인 버전(연혁+현행) 중 가장 늦은 것 → {mst, efYd}
+const versions = new Map();
+async function lawVersionAt(name, at, oc, origin) {
+  const key = name + '@' + at;
+  if (versions.has(key)) return versions.get(key);
+  const id = await lawId(name, oc, origin);
+  let v = null;
+  if (id) {
+    const s = await drf('lawSearch.do', { OC: oc, target: 'eflaw', type: 'JSON', LID: id, nw: '1,3', efYd: `19480101~${at}`, sort: 'efdes', display: '5' }, origin);
+    const list = arr(Object.values(s || {}).map(x => x && typeof x === 'object' && x.law).find(Boolean))
+      .filter(l => String(l['법령ID']) === id && +l['시행일자'] <= +at)
+      .sort((a, b) => +b['시행일자'] - +a['시행일자']);
+    if (list[0]) v = { mst: String(list[0]['법령일련번호']), efYd: String(list[0]['시행일자']) };
+  }
+  versions.set(key, v);
+  return v;
+}
+
+// 그날 시행 중이던 조문: {label, title, text, efYd}. 없으면 null.
+export async function fetchArticleAt(ref, at, oc, origin) {
+  const v = await lawVersionAt(ref.law, at, oc, origin);
+  if (!v) return { label: ref.label, law: ref.law, missing: true };   // 그날에는 이 법이 없었다(또는 법 이름을 찾지 못했다)
+  const a = articleOf(await drf('lawService.do', { OC: oc, target: 'eflawjosub', type: 'JSON', MST: v.mst, efYd: v.efYd, JO: joOf(ref) }, origin));
+  return a && { label: ref.label, law: ref.law, title: a.title, text: a.text, efYd: ymd(v.efYd) };
+}
+
+// 조문 글(예: "형법 제301조, 제297조")의 조문마다 그날 조문과 현행 조문을 나란히 가져온다. 하나가 실패해도 나머지는 돌려준다.
+export async function statutesThenNow(refsText, at, env, ctx, max = 12) {
+  const refs = parseRefs(refsText, max);
+  if (!refs.length || !env.LAW_OC) return refs.map(r => ({ label: r.label, law: r.law }));
+  const key = new Request(`https://law-cache.invalid/at-v1/${at}/${encodeURIComponent(refs.map(r => r.label).join(','))}`);
+  const cache = typeof caches !== 'undefined' && caches.default;
+  if (cache) { const hit = await cache.match(key); if (hit) return hit.json(); }
+  const out = await Promise.all(refs.map(async r => {
+    const [then, now] = await Promise.all([fetchArticleAt(r, at, env.LAW_OC, ctx.origin).catch(() => null), fetchArticle(r, env.LAW_OC, ctx.origin).catch(() => null)]);
+    const t = then && !then.missing ? then : null;
+    return { label: r.label, law: r.law, title: (now || t || {}).title || '', then: t && t.text, thenFrom: t && t.efYd, thenMissing: !!(then && then.missing && now), now: now && now.text, changed: !!(t && now && t.text.replace(/\s/g, '') !== now.text.replace(/\s/g, '')) };
+  }));
+  if (cache && out.some(x => x.then || x.now)) ctx.waitUntil(cache.put(key, new Response(JSON.stringify(out), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=86400' } })));
+  return out;
 }
 
 // 판결문의 참조조문을 모두 가져온다. 하나가 실패해도 나머지는 돌려준다.

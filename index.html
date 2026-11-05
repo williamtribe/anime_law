@@ -298,10 +298,20 @@ body.bk-docked main{container-type:inline-size}
 .intro .pv{display:grid;gap:3px;height:46px;margin-bottom:6px}
 .intro .pv i{background:var(--line);border-radius:3px}
 .intro .end{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:14px}
+.track{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:-8px 0 18px}
+.track a{padding:8px 14px;text-decoration:none;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px}
+.track a[aria-current="page"]{color:var(--ink);border-bottom-color:var(--ink);font-weight:600}
+.trackpick .two{display:grid;gap:10px;margin-top:12px}
+@media(min-width:560px){.trackpick .two{grid-template-columns:1fr 1fr}}
+.trackpick button{border:1px solid var(--line);background:var(--card);border-radius:14px;padding:16px;text-align:left;cursor:pointer;color:inherit;font:inherit}
+.trackpick button:hover,.trackpick button:focus-visible{border-color:var(--ink)}
+.trackpick b{display:block;font:700 18px/1.4 "Gowun Batang",serif;margin-bottom:4px}
+.trackpick small{color:var(--muted);font-size:14px;line-height:1.55;display:block}
 </style>
 </head>
 <body>
 <main>
+  <nav class="track" aria-label="학습 갈래"><a href="./" aria-current="page">변리사 학습</a><a href="judgment.html" id="toJd">판결문 학습</a></nav>
   <h1>판례 캐스팅 · 채권총론</h1>
   <p class="lead">아는 사람을 A, B, C, D 자리에 앉히고, 사실을 켜고 끄며 결론이 어떻게 바뀌는지 보세요.</p>
   <p class="toshorts"><a href="shorts.html">쇼츠로 외우기 →</a> <span>노트필기로 만든 한 장짜리 카드를 위로 넘기며 외워요.</span></p>
@@ -475,6 +485,16 @@ body.bk-docked main{container-type:inline-size}
   </div>
 </dialog>
 
+<dialog class="intro trackpick" id="trackPick" aria-labelledby="trackPickH">
+  <div class="in">
+    <h2 id="trackPickH">무엇을 공부할까요?</h2>
+    <p class="lead" style="margin:0">언제든 화면 위쪽 탭으로 바꿀 수 있어요.</p>
+    <div class="two">
+      <button type="button" data-track="bar"><b>변리사 학습</b><small>민법 채권총론 판례의 당사자 자리에 아는 사람을 앉히고, 사실을 바꾸며 결론을 외워요.</small></button>
+      <button type="button" data-track="jd"><b>판결문 학습</b><small>실제 사건의 1심·2심·3심 판결문을 함께 읽으며, 왜 이런 결론이 났는지 판결문과 조문으로 따라가요.</small></button>
+    </div>
+  </div>
+</dialog>
 <dialog class="intro" id="intro" aria-labelledby="introTitle">
   <div class="in">
     <h2 id="introTitle">처음 왔어? 5분만 들어 봐</h2>
@@ -10346,7 +10366,20 @@ $('introBtn').onclick=openIntro;
 $('introClose').onclick=closeIntro;
 intro.addEventListener('cancel',()=>{try{localStorage.setItem('cc-intro-seen','1');}catch(e){}});
 intro.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{state.unit=b.dataset.go;save();renderAll();closeIntro();});
-try{if(!localStorage.getItem('cc-intro-seen'))openIntro();}catch(e){}
+// 처음 오면 갈래부터 고른다. 변리사 학습을 고르면 개관이 이어서 열리고, 판결문 학습은 judgment.html로 간다.
+const trackPick=$('trackPick');
+trackPick.querySelectorAll('[data-track]').forEach(b=>b.onclick=()=>{
+  const t=b.dataset.track;try{localStorage.setItem('cc-track',t);}catch(e){}
+  if(t==='jd'){location.href='judgment.html';return;}
+  if(trackPick.close)trackPick.close();else trackPick.removeAttribute('open');
+  try{if(!localStorage.getItem('cc-intro-seen'))openIntro();}catch(e){}
+});
+trackPick.addEventListener('cancel',e=>e.preventDefault());   // 고르기 전에는 닫지 않는다
+$('toJd').addEventListener('click',()=>{try{localStorage.setItem('cc-track','jd');}catch(e){}});
+try{
+  if(!localStorage.getItem('cc-track')){if(trackPick.showModal)trackPick.showModal();else trackPick.setAttribute('open','');}
+  else if(!localStorage.getItem('cc-intro-seen'))openIntro();
+}catch(e){}
 
 /* ---------- 판례 원문·질문: 법제처 판결문(/api/case)과 Claude 답변(/api/ask) ---------- */
 // 서버 함수는 Cloudflare Pages에서만 돈다(functions/). start.sh로 연 화면에서는 안내만 보인다.
