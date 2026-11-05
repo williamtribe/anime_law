@@ -58,7 +58,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
   let body;
   try { body = await request.json(); } catch (e) { return json({ error: '요청 형식이 잘못됐어요.' }, 400); }
   const description = String(body.description || '').trim();
-  if (description.length < 4) return json({ error: '사건을 조금 더 설명해 주세요.' }, 400);
+  if (description.length < 2) return json({ error: '두 글자 이상 적어 주세요.' }, 400);
   if (description.length > MAX_D) return json({ error: `설명은 ${MAX_D}자까지 쓸 수 있어요.` }, 400);
   const ctx = { waitUntil, origin: new URL(request.url).origin };
 

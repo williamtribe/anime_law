@@ -594,27 +594,42 @@ const drop=$('drop');
 ['dragleave','drop'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.remove('over');}));
 drop.addEventListener('drop',e=>addFiles(e.dataTransfer.files));
 $('pdf').addEventListener('change',e=>{addFiles(e.target.files);e.target.value='';});
-async function addFiles(fs){for(const f of [...fs].filter(f=>/pdf$/i.test(f.type)||/\.pdf$/i.test(f.name))) await addPdf(f);}
+async function addFiles(fs){
+  const all=[...fs],pdfs=all.filter(f=>/pdf$/i.test(f.type)||/\.pdf$/i.test(f.name));
+  if(all.length>pdfs.length) log('코드',`PDF가 아닌 파일 ${all.length-pdfs.length}개는 읽지 않았어요(${all.filter(f=>!pdfs.includes(f)).map(f=>f.name).join(', ')}).`,false);
+  if(!pdfs.length){alert('판결문 PDF 파일만 올릴 수 있어요.');return;}
+  for(const f of pdfs) await addPdf(f);
+}
 $('noForm').addEventListener('submit',async e=>{e.preventDefault();
   const nos=$('noQ').value.split(/[,\s]+/).map(x=>x.trim()).filter(Boolean),box=$('noFound');box.innerHTML='';
-  for(const no of nos){const r=await addByNo(no);
+  const say=t=>box.insertAdjacentHTML('beforeend',`<p class="note">${t}</p>`);
+  if(!nos.length){say('사건번호를 적어 주세요. 예: 2020도6874');return;}
+  const bad=nos.filter(no=>!/^\d{2,4}[가-힣]{1,3}\d{1,7}$/.test(no));
+  if(bad.length){say(`${esc(bad.join(', '))}: 사건번호 형식(예: 2009도7948, 2024헌나8)이 아니에요. 사건 이름이나 설명은 오른쪽 "사건 설명하기"에 적어 주세요.`);if(bad.length===nos.length)return;}
+  const btn=$('noForm').querySelector('button');btn.disabled=true;btn.textContent='가져오는 중…';
+  for(const no of nos.filter(x=>!bad.includes(x))){const r=await addByNo(no);
     if(r&&r.error){const it=document.createElement('div');it.className='it';
       it.innerHTML=`<b>${esc(no)}</b> <span class="badge ${r.notPublic?'no':'bad'}">${r.notPublic?'공개 판례 아님':'오류'}</span><br><span class="note">${esc(r.notPublic?'법제처에 공개되지 않은 판결이에요. 법원 열람·엘박스·빅케이스에서 받은 PDF를 왼쪽에 올려 주세요.':r.error)}</span>`;
       (r.courts||[]).forEach(c=>{const b=document.createElement('button');b.className='lv';b.textContent=c;b.onclick=()=>addByNo(no,c.replace(/\s/g,'').slice(0,4));it.appendChild(b);});
-      box.appendChild(it);}}
+      box.appendChild(it);}
+    else if(r) say(`${esc(no)}: 노트에 넣었어요.`);}
+  btn.disabled=false;btn.textContent='가져오기';
 });
 $('descForm').addEventListener('submit',async e=>{e.preventDefault();
-  const q=$('descQ').value.trim(),box=$('descFound');if(q.length<4)return;box.innerHTML='<p class="note">찾는 중이에요…</p>';
+  const q=$('descQ').value.trim(),box=$('descFound');
+  if(q.length<2){box.innerHTML='<p class="note">두 글자 이상 적어 주세요. 사건 이름(예: 조두순 사건)이나 무슨 일이었는지 적으면 돼요.</p>';return;}
+  const btn=$('descForm').querySelector('button');btn.disabled=true;btn.textContent='찾는 중…';
+  box.innerHTML=`<p class="note">찾는 중이에요… ${!CFG||session?'AI 웹 검색은 30초~1분쯤 걸려요.':''}</p>`;
   const parts=[];
   // 법제처 낱말 검색(공개, 대법원)
-  const kw=fetch(`/api/search?q=${encodeURIComponent(q.slice(0,60))}`).then(r=>(r.headers.get('content-type')||'').includes('json')?r.json():{items:[]}).catch(()=>({items:[]}));
+  const kw=fetch(`/api/search?q=${encodeURIComponent(q.slice(0,60))}`).then(r=>(r.headers.get('content-type')||'').includes('json')?r.json():{items:[],error:'판례 서버(/api)가 꺼져 있어요.'}).catch(()=>({items:[],error:'연결을 확인해 주세요.'}));
   // AI 찾기(로그인)
   let ai=null;
   if(!CFG||session){
     log('AI',`사건 설명으로 판결 찾는 중: "${q.slice(0,40)}${q.length>40?'…':''}"`);
     const headers={'Content-Type':'application/json'};if(session)headers.Authorization='Bearer '+session.access_token;
     ai=fetch('/api/find',{method:'POST',headers,body:JSON.stringify({description:q})}).then(async r=>{const t=await r.text();try{return JSON.parse(t);}catch(e){return {error:r.status===404||r.status===405?'판례 서버(/api)가 꺼져 있어요.':'결과를 읽지 못했어요.'};}}).catch(()=>({error:'연결이 끊겼어요.'}));
-  }else parts.push('<p class="note">로그인하면 AI가 웹에서 사건번호를 찾아 줘요. <a href="./">변리사 학습 화면</a> 위쪽에서 로그인할 수 있어요.</p>');
+  }else parts.push('<p class="note"><b>AI 찾기는 로그인해야 쓸 수 있어요.</b> 로그인하지 않아 법제처 낱말 검색만 했어요. <a href="./">변리사 학습 화면</a> 위쪽에서 로그인한 뒤 다시 찾아 주세요.</p>');
   const [k,a]=await Promise.all([kw,ai]);
   box.innerHTML=parts.join('');
   if(a){
@@ -633,9 +648,11 @@ $('descForm').addEventListener('submit',async e=>{e.preventDefault();
     }
   }
   const items=(k&&k.items)||[];
-  box.insertAdjacentHTML('beforeend',`<h3 style="margin:8px 0 0">법제처 낱말 검색(대법원)</h3>${items.length?'':'<p class="note">찾은 판례가 없어요. 설명보다 짧은 낱말이 잘 맞아요.</p>'}`);
+  box.insertAdjacentHTML('beforeend',`<h3 style="margin:8px 0 0">법제처 낱말 검색(대법원)</h3>${items.length?'':'<p class="note">찾은 판례가 없어요. 법제처 판결문은 사람 이름을 가리니 "조두순" 같은 이름으로는 찾을 수 없어요. 죄명이나 쟁점 낱말(예: 강간상해 심신미약)로 찾거나, 로그인해서 AI 찾기를 써 주세요.</p>'}`);
   items.slice(0,6).forEach(x=>{const it=document.createElement('div');it.className='it';it.innerHTML=`<b>${esc(x.no)}</b> ${esc(x.court)} ${esc(x.date)}<br><span class="note">${esc(x.name.slice(0,80))}</span> `;
     const b=document.createElement('button');b.className='lv';b.textContent='노트에 더하기';b.onclick=()=>{b.disabled=true;addByNo(x.no,'','낱말 검색에서 더함');};it.appendChild(b);box.appendChild(it);});
+  if(k&&k.error) box.insertAdjacentHTML('beforeend',`<p class="note">법제처 낱말 검색: ${esc(k.error)}</p>`);
+  btn.disabled=false;btn.textContent='찾아 줘';
 });
 $('exJodusun').onclick=async()=>{
   log('코드','예시 묶음(조두순 사건) 불러오는 중');
