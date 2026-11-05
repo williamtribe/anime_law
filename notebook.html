@@ -550,6 +550,7 @@ function stage6(box){
   const b=document.createElement('button');b.className='btn solid';b.style.marginTop='10px';b.textContent=issuesBusy?'정리하는 중…':'쟁점 정리하기 (AI + 검증)';b.disabled=issuesBusy||!nb.docs.length;
   b.onclick=async()=>{issuesBusy=true;renderStage();log('AI','판결마다 쟁점과 판단을 정리하는 중');
     const r=await postSlow('/api/nb-issues',noteForApi());issuesBusy=false;
+    (r.tries||[]).forEach(t=>log('AI',`요청 방식 ${t}`,/성공$/.test(t)));
     if(r.error){log('AI',r.error,false);renderStage();return;}
     issues=r;log('AI',`판결 ${r.docs.length}개의 쟁점 ${r.docs.reduce((n,d)=>n+d.issues.length,0)}개를 정리했어요.`,true);
     log('검사',`검증 에이전트: 문장 ${r.stats.total}개 중 근거 확인 ${r.stats.ok}개.`,r.stats.ok===r.stats.total);renderStage();};
@@ -582,6 +583,7 @@ async function ask(q){
   log('AI',`질문: "${q.slice(0,40)}" (${level==='exam'?'수험생':'일반인'})`);
   const r=await postSlow('/api/nb-ask',{...noteForApi(),question:q,history,level});
   asking=false;delete ans.pending;
+  (r.tries||[]).forEach(t=>log('AI',`요청 방식 ${t}`,/성공$/.test(t)));
   if(r.error){ans.error='답을 받지 못했어요: '+r.error;log('AI',r.error,false);}
   else{Object.assign(ans,r);log('검사',`검증 에이전트: 문장 ${r.stats.total}개 중 근거 확인 ${r.stats.ok}개.`,r.stats.ok===r.stats.total);}
   renderAsk();

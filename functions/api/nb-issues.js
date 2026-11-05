@@ -20,8 +20,8 @@ export async function onRequestPost({ request, env }) {
   const note = cleanNote(body);
   if (!note.docs.length) return json({ error: '노트에 판결문이 없어요.' }, 400);
   return slowJson(async () => {
-    const c = client(env);
-    const r = await structured(c, {
+    const c = client(env), tries = [];
+    const r = await structured(c, { tries,
       system: `판결문 노트의 쟁점 정리 단계예요. 판결마다 다음을 정리해요.
 - outcome: 주문에 따른 결과 한 줄(예: "피고인의 항소 기각", "원고 일부 승소: 위자료 1,000만 원").
 - winner: 이 판결에서 이긴 쪽을 역할로(예: "검사(원심 유지)", "원고 일부", "피고"). 형사는 불복한 쪽이 받아들여졌는지로 정해요.
@@ -44,6 +44,6 @@ ${RULES}`,
       const [di, ii] = cl.at;
       if (di < 0) r.final.check = v; else if (ii < 0) docs[di].check = v; else docs[di].issues[ii].check = v;
     }
-    return { docs, final: r.final, stats: { total: checked.length, ok: checked.filter(x => x.ok).length } };
+    return { docs, final: r.final, stats: { total: checked.length, ok: checked.filter(x => x.ok).length }, tries };
   });
 }
