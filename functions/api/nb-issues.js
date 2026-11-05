@@ -2,7 +2,7 @@
 // 쟁점의 판단 문장은 검증 에이전트가 근거와 맞는지 검사한다(로그인 필요).
 import { json } from '../../server/law.mjs';
 import { requireUser } from '../../server/auth.mjs';
-import { cleanNote, noteText, RULES, client, structured, verify, slowJson } from '../../server/nb.mjs';
+import { cleanNote, noteText, noteLaws, RULES, client, structured, verify, slowJson } from '../../server/nb.mjs';
 
 const S = (p, r = Object.keys(p)) => ({ type: 'object', additionalProperties: false, required: r, properties: p });
 const str = { type: 'string' }, ids = { type: 'array', items: { type: 'string' } };
@@ -12,7 +12,7 @@ const SCHEMA = S({
   final: S({ summary: str, cites: ids })
 });
 
-export async function onRequestPost({ request, env }) {
+export async function onRequestPost({ request, env, waitUntil }) {
   if (!env.ANTHROPIC_API_KEY) return json({ error: '서버에 ANTHROPIC_API_KEY가 설정되지 않았어요.' }, 503);
   if (!(await requireUser(request, env)).ok) return json({ error: '로그인한 뒤에 쓸 수 있어요.' }, 401);
   let body;
@@ -20,6 +20,7 @@ export async function onRequestPost({ request, env }) {
   const note = cleanNote(body);
   if (!note.docs.length) return json({ error: '노트에 판결문이 없어요.' }, 400);
   return slowJson(async () => {
+    await noteLaws(note, env, { waitUntil, origin: new URL(request.url).origin });
     const c = client(env), tries = [];
     const r = await structured(c, { tries,
       system: `판결문 노트의 쟁점 정리 단계예요. 판결마다 다음을 정리해요.
@@ -44,6 +45,6 @@ ${RULES}`,
       const [di, ii] = cl.at;
       if (di < 0) r.final.check = v; else if (ii < 0) docs[di].check = v; else docs[di].issues[ii].check = v;
     }
-    return { docs, final: r.final, stats: { total: checked.length, ok: checked.filter(x => x.ok).length }, tries };
+    return { docs, final: r.final, stats: { total: checked.length, ok: checked.filter(x => x.ok).length }, tries, laws: note.laws.map(l => ({ id: l.id, label: l.label })) };
   });
 }

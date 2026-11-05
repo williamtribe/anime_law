@@ -1,6 +1,7 @@
 // 판결문 노트의 AI 부품: 노트(브라우저에 있는 판결문 묶음)를 받아 Claude에게 주고, 검증 에이전트로 근거를 검사한다.
 // 노트의 판결문은 사용자가 올린 것이라 서버에 저장하지 않는다(요청마다 받아 쓰고 버린다).
 import Anthropic from '@anthropic-ai/sdk';
+import { statutesThenNow } from './law.mjs';
 
 export const MODEL = 'claude-opus-5-5';
 const MAX_DOCS = 8, MAX_CHARS = 160000;
@@ -17,18 +18,35 @@ export function cleanNote(body) {
   let total = 0;
   for (const d of docs) for (const b of d.blocks) { total += b.text.length; if (total > MAX_CHARS) b.text = ''; }
   const context = (Array.isArray(body && body.context) ? body.context : []).slice(0, 20).map(c => ({ id: String(c.id || '').slice(0, 6), text: String(c.text || '').slice(0, 400), src: String(c.src || '').slice(0, 120), url: String(c.url || '').slice(0, 300) })).filter(c => /^c\d{1,2}$/.test(c.id));
-  return { docs, context };
+  for (const c of context) Object.assign(c, { quote: String((body.context.find(x => x && x.id === c.id) || {}).quote || '').slice(0, 600), quoteOk: (body.context.find(x => x && x.id === c.id) || {}).quoteOk === true });
+  // 조문: 브라우저가 판결문에서 찾은 조문 이름과 기준일(가장 이른 선고일). 글은 서버가 법제처에서 가져온다(noteLaws).
+  const lawsAt = /^\d{8}$/.test(String(body && body.lawsAt || '')) ? String(body.lawsAt) : '';
+  const lawLabels = (Array.isArray(body && body.laws) ? body.laws : []).map(x => String(x).replace(/\s+/g, ' ').trim()).filter(x => /^[가-힣·\s]{1,60} 제\d{1,4}조(의\d{1,3})?$/.test(x)).slice(0, 15);
+  return { docs, context, lawLabels, lawsAt, laws: [] };
 }
 
-// Claude에게 줄 노트 글. 문단마다 번호, 판결문 밖 자료는 따로.
-export function noteText({ docs, context }) {
+// 노트의 조문을 법제처에서 가져와 [s1]처럼 번호를 붙인다(가져오지 못한 조문은 뺀다)
+export async function noteLaws(note, env, ctx) {
+  if (!note.lawLabels.length || !note.lawsAt || !env.LAW_OC) return note;
+  try {
+    const items = await statutesThenNow(note.lawLabels.join(', '), note.lawsAt, env, ctx, 15);
+    note.laws = items.filter(x => x.then || x.now).map((x, i) => ({ id: 's' + (i + 1), label: x.label, title: x.title || '', then: x.then || (x.thenMissing ? '(그날에는 시행되지 않던 조문이에요)' : '(가져오지 못했어요)'), thenFrom: x.thenFrom || '', now: x.now || '(가져오지 못했어요)', changed: !!x.changed }));
+  } catch (e) {}
+  return note;
+}
+
+// Claude에게 줄 노트 글. 문단마다 번호, 판결문 밖 자료와 조문은 따로.
+export function noteText({ docs, context, laws = [], lawsAt = '' }) {
   return docs.map(d => `<판결 id="${d.id}" 자리="${d.role}" 법원="${d.court}" 선고일="${d.date}" 사건번호="${d.no}" 사건명="${d.crimes}">
 [당사자 칸] ${d.meta.join(' / ')}
 ${d.blocks.filter(b => b.text).map(b => `[${b.id}] ${b.text}`).join('\n')}
-</판결>`).join('\n\n') + (context.length ? `\n\n<판결문_밖_자료 주의="판결문이 아니에요">\n${context.map(c => `[${c.id}] ${c.text} (출처: ${c.src} ${c.url})`).join('\n')}\n</판결문_밖_자료>` : '');
+</판결>`).join('\n\n') + (context.length ? `\n\n<판결문_밖_자료 주의="판결문이 아니에요. 원문 인용이 '확인됨'인 것만 서버가 기사 원문에서 확인한 문장이에요">\n${context.map(c => `[${c.id}] ${c.text}${c.quote ? `\n  원문 인용(${c.quoteOk ? '확인됨' : '확인 안 됨'}): "${c.quote}"` : ''} (출처: ${c.src} ${c.url})`).join('\n')}\n</판결문_밖_자료>` : '')
+    + (laws.length ? `\n\n<조문 기준일="${lawsAt}" 설명="판결 당시(기준일) 시행 중이던 글과 현행 글">\n${laws.map(l => `[${l.id}] ${l.label}${l.title ? `(${l.title})` : ''}\n  당시${l.thenFrom ? `(${l.thenFrom} 시행본)` : ''}: ${l.then}\n  현행: ${l.now}${l.changed ? '\n  ※ 당시와 현행이 달라요' : ''}`).join('\n')}\n</조문>` : '');
 }
 
-export const RULES = `- 근거는 판결문 문단 번호([d1-20])와 판결문 밖 자료 번호([c1])로만 단다. 실제로 있는 번호만 쓴다.
+export const RULES = `- 근거는 판결문 문단 번호([d1-20]), 판결문 밖 자료 번호([c1]), 조문 번호([s1])로만 단다. 실제로 있는 번호만 쓴다.
+- 판결문이 직접 적지 않은 내용(예: 법정형, 감경한 형의 범위)은 조문([s1])으로 설명해도 된다. 그때는 "판결문에는 없지만 당시 조문에 따르면"이라고 밝히고, 판결 당시 조문과 현행 조문을 섞지 않는다.
+- 판결문 밖 자료는 원문 인용이 '확인됨'인 것을 먼저 쓴다. '확인 안 됨'인 것을 쓰면 "보도에 따르면(원문 미확인)"이라고 밝힌다.
 - 판결문에도 자료에도 없는 것은 "확인되지 않아요"라고 한다. 짐작으로 채우지 않는다.
 - 형사 판결과 민사 판결, 1심과 2심의 판단을 섞지 않고 어느 판결의 판단인지 밝힌다.
 - 범행 수법, 피해 부위와 정도, 피해자 신상은 판결문에 있어도 다시 쓰지 않는다. 사람은 역할(피고인, 원고, 피해자)로 부른다.
@@ -81,7 +99,9 @@ const VERIFY_SCHEMA = obj({ results: { type: 'array', items: obj({ i: { type: 'i
 export async function verify(c, note, claims) {
   const blocks = new Map(), ctx = new Map();
   for (const d of note.docs) for (const b of d.blocks) blocks.set(b.id, { text: b.text, where: `${d.role || d.id} ${d.court} ${d.no}` });
-  for (const x of note.context) ctx.set(x.id, { text: x.text, where: `판결문 밖 자료(${x.src})` });
+  // 기사는 서버가 원문에서 확인한 인용문을 근거로 쓴다(Claude가 쓴 요약은 근거가 되지 못한다)
+  for (const x of note.context) ctx.set(x.id, { text: x.quoteOk && x.quote ? `기사 원문 인용: "${x.quote}"` : `(원문에서 확인된 인용 없음) 요약: ${x.text}`, where: `판결문 밖 자료(${x.src})` });
+  for (const l of note.laws || []) ctx.set(l.id, { text: `판결 당시: ${l.then}\n현행: ${l.now}`, where: `조문 ${l.label}` });
   const out = claims.map(cl => {
     const cites = [...new Set((cl.cites || []).filter(x => typeof x === 'string'))];
     const missing = cites.filter(id => !blocks.has(id) && !ctx.has(id));
@@ -98,6 +118,7 @@ export async function verify(c, note, claims) {
 - supported: 근거에 그 내용이 있다(바꿔 말한 것은 괜찮다).
 - partial: 일부만 있거나, 근거보다 넓게·세게 말했다.
 - unsupported: 근거에 없거나 근거와 다르다. 다른 판결(1심과 2심, 형사와 민사)의 판단을 섞은 것도 여기다.
+- 판결문 밖 자료가 "원문에서 확인된 인용 없음"이면, 요약만으로는 supported가 될 수 없고 partial까지만 준다.
 note에는 판정 이유를 한 줄로 해요체로 써요.`,
       user: prompt, schema: VERIFY_SCHEMA, effort: 'low', max_tokens: 8000
     });

@@ -474,7 +474,7 @@ document.addEventListener('click',e=>{
   const r=e.target.closest('.ref');if(r){e.preventDefault();openPop(r);return;}
   const o=e.target.closest('[data-open]');if(o){cur=o.dataset.open;renderTabs();renderDoc();pop.classList.add('hidden');return;}
   const a=e.target.closest('[data-addno]');if(a){a.disabled=true;addByNo(a.dataset.addno,'','인용된 판결이라 더함');return;}
-  const c=e.target.closest('[data-cite]');if(c&&c.classList.contains('cite')){const id=c.dataset.cite;if(/^c\d/.test(id)){stage='5';renderTabs();renderStage();}else jump(id);return;}
+  const c=e.target.closest('[data-cite]');if(c&&c.classList.contains('cite')){const id=c.dataset.cite;if(/^c\d/.test(id)){stage='5';renderTabs();renderStage();}else if(/^d\d/.test(id))jump(id);return;}
   if(!pop.contains(e.target)) pop.classList.add('hidden');
 });
 document.addEventListener('mouseover',e=>{const r=e.target.closest('.ref');clearTimeout(hoverT);if(r) hoverT=setTimeout(()=>openPop(r),450);});
@@ -494,7 +494,13 @@ function stage4(box){
 }
 
 /* ---------- 5 기사·자료: AI가 웹에서 찾고, 검색 결과에 있던 주소인지 검사한다 ---------- */
-const noteForApi=()=>({docs:nb.docs.map(d=>({id:d.id,court:d.court,date:d.date,no:d.no,crimes:d.crimes,role:roleOf(d.id),meta:d.meta,blocks:d.blocks})),context:nb.context||[]});
+// 판결문에 나온 조문(많이 나온 순 15개)과 기준일(가장 이른 선고일). 서버가 그날 시행본과 현행 글을 가져와 AI에게 [s1]로 준다.
+const lawsAt=()=>nb.docs.map(d=>dateKey(d.date)).filter(Boolean).sort()[0]||'';
+function noteLawsReq(){const cnt=new Map();nb.docs.forEach(d=>refsOf(d).laws.forEach(x=>cnt.set(x.label,(cnt.get(x.label)||0)+1)));
+  return {laws:[...cnt.entries()].sort((a,b)=>b[1]-a[1]).slice(0,15).map(x=>x[0]),lawsAt:lawsAt()};}
+const noteForApi=()=>({docs:nb.docs.map(d=>({id:d.id,court:d.court,date:d.date,no:d.no,crimes:d.crimes,role:roleOf(d.id),meta:d.meta,blocks:d.blocks})),context:nb.context||[],...noteLawsReq()});
+let lawIds={};   // AI 답의 [s1] → 조문 이름(서버가 알려 준다)
+const gotLaws=r=>{(r.laws||[]).forEach(l=>lawIds[l.id]=l.label);if(r.laws&&r.laws.length)log('법제처',`AI에게 판결문 속 조문 ${r.laws.length}개의 판결 당시·현행 글을 함께 줬어요.`,true);};
 async function authHeaders(){const h={'Content-Type':'application/json'};if(session)h.Authorization='Bearer '+session.access_token;return h;}
 async function postSlow(url,body){
   try{const r=await fetch(url,{method:'POST',headers:await authHeaders(),body:JSON.stringify(body)});const t=await r.text();
@@ -511,13 +517,14 @@ function stage5(box){
     if(r.error){log('AI',r.error,false);renderStage();return;}
     log('AI',`자료 ${r.stats.total}개를 찾았어요${r.note?` (${r.note})`:''}.`,true);
     log('검사',`검색 결과에 실제로 있던 주소 ${r.stats.fromSearch}개 / ${r.stats.total}개.`,r.stats.fromSearch===r.stats.total);
-    for(const x of r.items){if(nb.context.some(c=>c.url===x.url))continue;const id='c'+(nb.context.length+1);nb.context.push({id,text:x.fact,src:`${x.outlet} ${x.date} 「${x.title}」`.trim(),url:x.url,fromSearch:x.fromSearch});}
+    log('검사',`서버가 기사 원문을 직접 열어 인용문을 확인: ${r.stats.quoteOk||0}개 / ${r.stats.total}개.`,r.stats.quoteOk===r.stats.total);
+    for(const x of r.items){if(nb.context.some(c=>c.url===x.url))continue;const id='c'+(nb.context.length+1);nb.context.push({id,text:x.fact,quote:x.quote,quoteOk:x.quoteOk,quoteNote:x.quoteNote,src:`${x.outlet} ${x.date} 「${x.title}」`.trim(),url:x.url,fromSearch:x.fromSearch});}
     save();renderStage();};
   box.appendChild(b);
   const ul=document.createElement('div');ul.className='found';ul.style.marginTop='8px';
   if(!nb.context.length) ul.innerHTML='<p class="note">아직 붙인 자료가 없어요.</p>';
   nb.context.forEach(c=>{const it=document.createElement('div');it.className='it';
-    it.innerHTML=`<b>${esc(c.id)}</b> ${esc(c.text)}<br><span class="note">${esc(c.src)} · <a href="${esc(c.url)}" target="_blank" rel="noopener">${esc((()=>{try{return new URL(c.url).hostname;}catch(e){return c.url;}})())}</a> ${c.fromSearch===false?'<span class="badge bad">검색 결과에 없던 주소</span>':'<span class="badge ok">검색 결과 확인</span>'} · 판결문이 아니에요</span> `;
+    it.innerHTML=`<b>${esc(c.id)}</b> ${esc(c.text)}${c.quote?`<br><span class="note">원문 인용: “${esc(c.quote)}”</span> ${c.quoteOk?'<span class="badge ok">인용 확인됨</span>':`<span class="badge bad">인용 확인 안 됨${c.quoteNote?' · '+esc(c.quoteNote):''}</span>`}`:'<br><span class="badge no">원문 인용 없음</span>'}<br><span class="note">${esc(c.src)} · <a href="${esc(c.url)}" target="_blank" rel="noopener">${esc((()=>{try{return new URL(c.url).hostname;}catch(e){return c.url;}})())}</a> ${c.fromSearch===false?'<span class="badge bad">검색 결과에 없던 주소</span>':'<span class="badge ok">검색 결과 확인</span>'} · 판결문이 아니에요</span> `;
     const del=document.createElement('button');del.className='lv';del.textContent='빼기';del.onclick=()=>{nb.context=nb.context.filter(x=>x!==c);save();renderStage();};it.appendChild(del);ul.appendChild(it);});
   box.appendChild(ul);
 }
@@ -541,7 +548,7 @@ function outcomeOf(d){
 }
 let issues=null,issuesBusy=false;
 const vIcon=c=>!c?'':c.ok?'<span class="v" title="'+esc(c.note||'')+'">✓</span>':`<span class="v" title="${esc(c.note||'')}">! ${esc(c.note||'')}</span>`;
-const chips=ids=>(ids||[]).map(id=>`<button class="cite" data-cite="${esc(id)}">${esc(id)}</button>`).join('');
+const chips=ids=>(ids||[]).map(id=>/^s\d+$/.test(id)&&lawIds[id]?`<button class="cite ref" data-law="${esc(lawIds[id])}" data-at="${lawsAt()}" title="판결 당시·현행 조문">${esc(lawIds[id])}</button>`:`<button class="cite" data-cite="${esc(id)}">${esc(id)}</button>`).join('');
 function stage6(box){
   const info=linkInfo||linkDocs(nb.docs);
   box.insertAdjacentHTML('beforeend',`<p class="note" style="margin:0 0 8px">판결마다 주문을 코드로 읽어 결과를 먼저 보여 주고, AI가 쟁점(누가 무엇을 주장 → 판단 → 근거)을 정리하면 검증 에이전트가 문장마다 근거를 확인해요.</p><h3>주문으로 본 결과(코드)</h3>`);
@@ -550,7 +557,7 @@ function stage6(box){
   const b=document.createElement('button');b.className='btn solid';b.style.marginTop='10px';b.textContent=issuesBusy?'정리하는 중…':'쟁점 정리하기 (AI + 검증)';b.disabled=issuesBusy||!nb.docs.length;
   b.onclick=async()=>{issuesBusy=true;renderStage();log('AI','판결마다 쟁점과 판단을 정리하는 중');
     const r=await postSlow('/api/nb-issues',noteForApi());issuesBusy=false;
-    (r.tries||[]).forEach(t=>log('AI',`요청 방식 ${t}`,/성공$/.test(t)));
+    (r.tries||[]).forEach(t=>log('AI',`요청 방식 ${t}`,/성공$/.test(t)));gotLaws(r);
     if(r.error){log('AI',r.error,false);renderStage();return;}
     issues=r;log('AI',`판결 ${r.docs.length}개의 쟁점 ${r.docs.reduce((n,d)=>n+d.issues.length,0)}개를 정리했어요.`,true);
     log('검사',`검증 에이전트: 문장 ${r.stats.total}개 중 근거 확인 ${r.stats.ok}개.`,r.stats.ok===r.stats.total);renderStage();};
@@ -583,7 +590,7 @@ async function ask(q){
   log('AI',`질문: "${q.slice(0,40)}" (${level==='exam'?'수험생':'일반인'})`);
   const r=await postSlow('/api/nb-ask',{...noteForApi(),question:q,history,level});
   asking=false;delete ans.pending;
-  (r.tries||[]).forEach(t=>log('AI',`요청 방식 ${t}`,/성공$/.test(t)));
+  (r.tries||[]).forEach(t=>log('AI',`요청 방식 ${t}`,/성공$/.test(t)));gotLaws(r);
   if(r.error){ans.error='답을 받지 못했어요: '+r.error;log('AI',r.error,false);}
   else{Object.assign(ans,r);log('검사',`검증 에이전트: 문장 ${r.stats.total}개 중 근거 확인 ${r.stats.ok}개.`,r.stats.ok===r.stats.total);}
   renderAsk();
