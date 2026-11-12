@@ -121,6 +121,8 @@ svg.graph{width:100%;height:auto;display:block}
 .sent.bad{color:var(--muted)}
 .sent.bad .v{color:var(--warn)}
 .sent.okk .v{color:var(--ok)}
+.term{border-bottom:1px dashed var(--muted);cursor:help}
+.tw{display:block;font-size:11.5px;color:var(--warn);margin:1px 0 0 10px}.tw.hard{color:var(--bad);font-weight:600}
 .cite{display:inline-block;border:1px solid var(--line);border-radius:5px;padding:0 5px;font-size:11.5px;cursor:pointer;background:var(--note-bg);margin:0 1px;line-height:1.5}
 .askform{display:flex;gap:6px}
 .askform input{flex:1;min-width:0}
@@ -193,6 +195,7 @@ svg.graph{width:100%;height:auto;display:block}
 <script src="config.js"></script>
 <script type="module">
 import { parseText, lawGoText, linkDocs, eventsOf, laneOf, NO_IN_TEXT, dateKey } from './jd-core.mjs';
+import { glossSpans, termOf } from './legal-terms.mjs';
 
 /* ---------- 상태: 노트는 이 기기의 localStorage(cc-nb)에만 둔다 ---------- */
 const $=id=>document.getElementById(id);
@@ -438,8 +441,16 @@ function linkify(text,d){
   let last='';
   h=h.replace(LAW_RE,(m,name,jo,sub)=>{if(name)last=name;if(!last)return m;const lead=m.match(/^\s*/)[0];return `${lead}<span class="ref" data-law="${esc(lawLabel(last,jo,sub))}" data-at="${dateKey(d.date)}">${m.slice(lead.length)}</span>`;});
   h=h.replace(NO_IN_TEXT,m=>m.replace(/\s/g,'')===d.no.replace(/\s/g,'')?m:`<span class="ref" data-case="${m.replace(/\s/g,'')}">${m}</span>`);
-  return h;
+  return glossify(h);
 }
+// 법률 용어 풀이(legal-terms.mjs): 문단마다 용어별 첫 번째만 밑줄, 누르거나 올리면 뜻
+function glossify(h){const seen=new Set();
+  return h.split(/(<[^>]+>)/).map(p=>{if(p.startsWith('<'))return p;let out='',at=0;
+    for(const s of glossSpans(p)){if(seen.has(s.term))continue;seen.add(s.term);out+=p.slice(at,s.start)+`<span class="ref term" data-term="${esc(s.term)}">${p.slice(s.start,s.end)}</span>`;at=s.end;}
+    return out+p.slice(at);}).join('');}
+function termHTML(t){const x=termOf(t);if(!x)return '';
+  const kind={effect:'효과어: 짝과 바꾸면 결론이 바뀌어요. 답에서 바뀌면 코드가 경고해요.',modal:'조동사: 코드가 조문과 비교해요.',range:'범위어: 코드가 숫자와 함께 비교해요.',gloss:'풀이'}[x.rule];
+  return `<b>${esc(x.t)}</b>${x.pair?` <span class="note">↔ ${esc(x.pair)}</span>`:''}<p style="margin:6px 0">${esc(x.legal)}</p>${x.misread?`<p class="note" style="margin:0 0 4px">주의: ${esc(x.misread)}</p>`:''}<p class="note" style="margin:0">${esc(kind)} · <a href="https://github.com/williamtribe/anime_law/blob/main/docs/legal-terms.md" target="_blank" rel="noopener">용어 사전</a></p>`;}
 const lawCache={},caseCache={};
 async function lawHTML(label,at){
   const k=label+'@'+at;
@@ -467,7 +478,7 @@ async function openPop(el){
   popFor=el;const r=el.getBoundingClientRect();
   pop.style.left=Math.max(8,Math.min(r.left,innerWidth-460))+'px';pop.style.top=(r.bottom+6+300>innerHeight?Math.max(8,r.top-306):r.bottom+6)+'px';
   pop.innerHTML='<p class="note" style="margin:0">가져오는 중…</p>';pop.classList.remove('hidden');
-  const html=el.dataset.law?await lawHTML(el.dataset.law,el.dataset.at):await caseHTML(el.dataset.case);
+  const html=el.dataset.term?termHTML(el.dataset.term):el.dataset.law?await lawHTML(el.dataset.law,el.dataset.at):await caseHTML(el.dataset.case);
   if(popFor===el) pop.innerHTML=html;
 }
 document.addEventListener('click',e=>{
@@ -553,7 +564,8 @@ function outcomeOf(d){
   return '주문을 읽지 못했어요';
 }
 let issues=null,issuesBusy=false;
-const vIcon=c=>!c?'':c.ok?'<span class="v" title="'+esc(c.note||'')+'">✓</span>':`<span class="v" title="${esc(c.note||'')}">! ${esc(c.note||'')}</span>`;
+const termWarn=c=>(c&&c.terms||[]).map(t=>`<span class="tw ${t.hard?'hard':''}">${t.hard?'민감어 불일치':'민감어 확인'} · ${esc(t.msg)}</span>`).join('');
+const vIcon=c=>!c?'':termWarn(c)+(c.ok?'<span class="v" title="'+esc(c.note||'')+'">✓</span>':`<span class="v" title="${esc(c.note||'')}">! ${esc(c.note||'')}</span>`);
 const chips=ids=>(ids||[]).map(id=>/^s\d+$/.test(id)&&lawIds[id]?`<button class="cite ref" data-law="${esc(lawIds[id])}" data-at="${lawsAt()}" title="판결 당시·현행 조문">${esc(lawIds[id])}</button>`:`<button class="cite" data-cite="${esc(id)}">${esc(id)}</button>`).join('');
 function stage6(box){
   const info=linkInfo||linkDocs(nb.docs);
@@ -566,7 +578,7 @@ function stage6(box){
     (r.tries||[]).forEach(t=>log('AI',`요청 방식 ${t}`,/성공$/.test(t)));gotLaws(r);
     if(r.error){log('AI',r.error,false);renderStage();return;}
     issues=r;log('AI',`판결 ${r.docs.length}개의 쟁점 ${r.docs.reduce((n,d)=>n+d.issues.length,0)}개를 정리했어요.`,true);
-    log('검사',`검증 에이전트: 문장 ${r.stats.total}개 중 근거 확인 ${r.stats.ok}개.`,r.stats.ok===r.stats.total);renderStage();};
+    log('검사',`검증 에이전트: 문장 ${r.stats.total}개 중 근거 확인 ${r.stats.ok}개.`,r.stats.ok===r.stats.total);if(r.stats.terms)log('코드',`민감어 검사: 효과어·조동사·범위어가 근거와 다른 문장 ${r.stats.terms}개(그중 틀림 ${r.stats.termHard||0}개).`,!r.stats.termHard);else log('코드','민감어 검사: 근거와 다른 효과어·조동사·범위어가 없어요.',true);renderStage();};
   box.appendChild(b);
   if(!issues) return;
   if(issues.final) box.insertAdjacentHTML('beforeend',`<h3 style="margin-top:10px">사건의 최종 결과</h3><div class="issue sent ${issues.final.check&&issues.final.check.ok?'okk':'bad'}">${esc(issues.final.summary)} ${chips(issues.final.cites)}${vIcon(issues.final.check)}</div>`);
@@ -586,7 +598,7 @@ function renderAsk(){
   chat.forEach(m=>{if(m.role==='user'){box.insertAdjacentHTML('beforeend',`<div class="q">${esc(m.content)}</div>`);return;}
     if(m.pending){box.insertAdjacentHTML('beforeend',`<div class="a"><div class="st">${esc(m.pending)}</div></div>`);return;}
     if(m.error){box.insertAdjacentHTML('beforeend',`<div class="a"><div class="st">${esc(m.error)}</div></div>`);return;}
-    box.insertAdjacentHTML('beforeend',`<div class="a"><div class="st">${m.level==='exam'?'수험생':'일반인'} · 문장 ${m.stats.total}개 중 근거 확인 ${m.stats.ok}개</div>${m.sentences.map(x=>`<span class="sent ${x.ok?'okk':'bad'}">${esc(x.text)} ${chips(x.cites)}${vIcon(x)}</span>`).join('')}</div>`);});
+    box.insertAdjacentHTML('beforeend',`<div class="a"><div class="st">${m.level==='exam'?'수험생':'일반인'} · 문장 ${m.stats.total}개 중 근거 확인 ${m.stats.ok}개</div>${m.sentences.map(x=>`<span class="sent ${x.ok?'okk':'bad'}">${glossify(esc(x.text))} ${chips(x.cites)}${vIcon(x)}</span>`).join('')}</div>`);});
   $('askBtn').disabled=asking||!nb.docs.length;
 }
 async function ask(q){
@@ -598,7 +610,7 @@ async function ask(q){
   asking=false;delete ans.pending;
   (r.tries||[]).forEach(t=>log('AI',`요청 방식 ${t}`,/성공$/.test(t)));gotLaws(r);
   if(r.error){ans.error='답을 받지 못했어요: '+r.error;log('AI',r.error,false);}
-  else{Object.assign(ans,r);log('검사',`검증 에이전트: 문장 ${r.stats.total}개 중 근거 확인 ${r.stats.ok}개.`,r.stats.ok===r.stats.total);}
+  else{Object.assign(ans,r);log('검사',`검증 에이전트: 문장 ${r.stats.total}개 중 근거 확인 ${r.stats.ok}개.`,r.stats.ok===r.stats.total);if(r.stats.terms)log('코드',`민감어 검사: 효과어·조동사·범위어가 근거와 다른 문장 ${r.stats.terms}개(그중 틀림 ${r.stats.termHard||0}개).`,!r.stats.termHard);else log('코드','민감어 검사: 근거와 다른 효과어·조동사·범위어가 없어요.',true);}
   renderAsk();
 }
 $('askForm').addEventListener('submit',e=>{e.preventDefault();const q=$('askQ').value;$('askQ').value='';ask(q);});

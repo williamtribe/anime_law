@@ -45,6 +45,6 @@ ${RULES}`,
       const [di, ii] = cl.at;
       if (di < 0) r.final.check = v; else if (ii < 0) docs[di].check = v; else docs[di].issues[ii].check = v;
     }
-    return { docs, final: r.final, stats: { total: checked.length, ok: checked.filter(x => x.ok).length }, tries, laws: note.laws.map(l => ({ id: l.id, label: l.label })) };
+    return { docs, final: r.final, stats: { total: checked.length, ok: checked.filter(x => x.ok).length, terms: checked.filter(x => x.terms).length, termHard: checked.filter(x => x.verdict === 'term-mismatch').length }, tries, laws: note.laws.map(l => ({ id: l.id, label: l.label })) };
   });
 }

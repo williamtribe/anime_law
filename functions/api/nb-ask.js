@@ -33,6 +33,6 @@ export async function onRequestPost({ request, env, waitUntil }) {
       schema: SCHEMA
     });
     const sentences = await verify(c, note, (r.sentences || []).slice(0, 30).map(s => ({ text: String(s.text || '').slice(0, 600), cites: s.cites || [] })));
-    return { sentences, stats: { total: sentences.length, ok: sentences.filter(s => s.ok).length }, level, tries, laws: note.laws.map(l => ({ id: l.id, label: l.label })) };
+    return { sentences, stats: { total: sentences.length, ok: sentences.filter(s => s.ok).length, terms: sentences.filter(s => s.terms).length, termHard: sentences.filter(s => s.verdict === 'term-mismatch').length }, level, tries, laws: note.laws.map(l => ({ id: l.id, label: l.label })) };
   });
 }

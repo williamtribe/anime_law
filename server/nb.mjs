@@ -2,6 +2,7 @@
 // 노트의 판결문은 사용자가 올린 것이라 서버에 저장하지 않는다(요청마다 받아 쓰고 버린다).
 import Anthropic from '@anthropic-ai/sdk';
 import { statutesThenNow } from './law.mjs';
+import { termCheck } from '../legal-terms.mjs';
 
 export const MODEL = 'claude-opus-5-5';
 const MAX_DOCS = 8, MAX_CHARS = 160000;
@@ -125,6 +126,7 @@ export async function verify(c, note, claims) {
 - unsupported: 근거에 없거나 근거와 다르다. 다른 판결(1심과 2심, 형사와 민사)의 판단을 섞은 것도 여기다.
 - 판결문에 어떤 주장·판단이 없다는 문장은, 근거로 든 문단(법령의 적용, 항소이유의 요지 등)에 정말 그것이 없으면 supported다.
 - 판결문 밖 자료가 "원문에서 확인된 인용 없음"이면, 요약만으로는 supported가 될 수 없고 partial까지만 준다.
+- "한다/할 수 있다"(필요적/임의적), "이상/초과", "추정/본다", "무효/취소"처럼 법률 효과를 정하는 말이 근거와 다르면 나머지가 맞아도 unsupported예요.
 note에는 판정 이유를 한 줄로 해요체로 써요.`,
       user: prompt, schema: VERIFY_SCHEMA, effort: 'low', max_tokens: 8000
     });
@@ -135,6 +137,14 @@ note에는 판정 이유를 한 줄로 해요체로 써요.`,
     }
   } catch (e) { for (const { i } of todo) Object.assign(out[i], { ok: false, verdict: 'unchecked', note: '검증 에이전트가 판정하지 못했어요.' }); }
   for (const cl of out) if (cl.ok === null) Object.assign(cl, { ok: false, verdict: 'unchecked', note: '판정 결과가 없어요.' });
+  // 민감어 검사(코드, legal-terms.mjs): 답이 근거의 효과어·조동사·범위어를 바꿨는지. 조동사·범위어가 다르면 LLM 판정과 상관없이 틀림으로 친다.
+  for (const cl of out) {
+    const srcs = cl.cites.map(id => { const s = blocks.get(id) || ctx.get(id); return s && { id, text: s.text, statute: /^s\d/.test(id) }; }).filter(Boolean);
+    const terms = srcs.length ? termCheck(cl.text, srcs) : [];
+    if (!terms.length) continue;
+    cl.terms = terms;
+    if (terms.some(t => t.hard)) Object.assign(cl, { ok: false, verdict: 'term-mismatch', note: `민감어 불일치: ${terms.filter(t => t.hard).map(t => t.msg).join(' / ')}` });
+  }
   return out;
 }
 
