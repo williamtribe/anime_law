@@ -338,7 +338,7 @@ function renderTabs(){
     b.innerHTML=`<span class="lane ${laneOf(d.no)}"></span>${esc(roleOf(d.id))} ${esc(d.no)}`;b.setAttribute('aria-pressed',String(d.id===cur));b.onclick=()=>{cur=d.id;renderTabs();renderDoc();};box.appendChild(b);});
   const st=$('stageTabs');st.querySelectorAll('button').forEach(b=>{b.setAttribute('aria-pressed',String(b.dataset.stage===stage));b.onclick=()=>{stage=b.dataset.stage;renderStage();renderTabs();};});
 }
-function renderDoc(anim){
+function renderDoc(anim){glossSeen=new Map();
   const d=nb.docs.find(x=>x.id===cur)||nb.docs[0],box=$('doc');box.innerHTML='';if(!d)return;cur=d.id;
   const meta=document.createElement('p');meta.className='meta';
   meta.id='b-'+d.id+'-0';meta.textContent=`${d.court} ${d.date} 선고 ${d.no} 판결 [${d.crimes}] · ${d.from==='pdf'?'올린 PDF':d.from==='lawgo'?'법제처':'예시 묶음'}\n${d.meta.join(' · ')}`;box.appendChild(meta);
@@ -441,10 +441,11 @@ function linkify(text,d){
   let last='';
   h=h.replace(LAW_RE,(m,name,jo,sub)=>{if(name)last=name;if(!last)return m;const lead=m.match(/^\s*/)[0];return `${lead}<span class="ref" data-law="${esc(lawLabel(last,jo,sub))}" data-at="${dateKey(d.date)}">${m.slice(lead.length)}</span>`;});
   h=h.replace(NO_IN_TEXT,m=>m.replace(/\s/g,'')===d.no.replace(/\s/g,'')?m:`<span class="ref" data-case="${m.replace(/\s/g,'')}">${m}</span>`);
-  return glossify(h);
+  return glossify(h,glossSeen.get(d.id)||glossSeen.set(d.id,new Set()).get(d.id));
 }
-// 법률 용어 풀이(legal-terms.mjs): 문단마다 용어별 첫 번째만 밑줄, 누르거나 올리면 뜻
-function glossify(h){const seen=new Set();
+let glossSeen=new Map();   // 판결마다 용어는 처음 한 번만 밑줄
+// 법률 용어 풀이(legal-terms.mjs): 판결마다(답은 문장마다) 용어별 첫 번째만 밑줄, 누르거나 올리면 뜻
+function glossify(h,seen=new Set()){
   return h.split(/(<[^>]+>)/).map(p=>{if(p.startsWith('<'))return p;let out='',at=0;
     for(const s of glossSpans(p)){if(seen.has(s.term))continue;seen.add(s.term);out+=p.slice(at,s.start)+`<span class="ref term" data-term="${esc(s.term)}">${p.slice(s.start,s.end)}</span>`;at=s.end;}
     return out+p.slice(at);}).join('');}
