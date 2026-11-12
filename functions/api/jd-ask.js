@@ -1,4 +1,5 @@
 // POST /api/jd-ask {set, question, history?, focus?} → 한 사건의 1·2·3심 판결문과 조문(범행 당시·현행)을 근거로 한 Claude의 답(글자 스트림)
+import { claudeKey, causeOf } from '../../server/key.mjs';
 import Anthropic from '@anthropic-ai/sdk';
 import { json, statutesThenNow } from '../../server/law.mjs';
 import { requireUser } from '../../server/auth.mjs';
@@ -53,7 +54,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
   const focus = typeof body.focus === 'string' && /^d\d-\d{1,3}$/.test(body.focus) ? body.focus : '';
 
   const laws = set.laws && set.at ? await statutesThenNow(set.laws, set.at, env, { waitUntil, origin: new URL(request.url).origin }, 16).catch(() => []) : [];
-  const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
+  const client = new Anthropic({ apiKey: claudeKey(env) });
   const stream = client.beta.messages.stream({
     model: MODEL,
     max_tokens: 16000,
@@ -84,7 +85,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
       } catch (e) {
         if (e instanceof Anthropic.AuthenticationError) say('\n\n[오류] 서버의 Claude API 키가 올바르지 않아요.');
         else if (e instanceof Anthropic.RateLimitError) say('\n\n[오류] 지금 요청이 많아요. 잠시 뒤에 다시 물어봐 주세요.');
-        else if (e instanceof Anthropic.APIError) say(`\n\n[오류] Claude API 오류(${e.status || '연결'})가 났어요.`);
+        else if (e instanceof Anthropic.APIError) say(`\n\n[오류] Claude API 오류(${e.status || '연결'})가 났어요.${causeOf(e) ? ` (원인: ${causeOf(e).slice(0, 200)})` : ''}`);
         else say('\n\n[오류] 답을 만드는 중에 문제가 생겼어요.');
       } finally { ctrl.close(); }
     },

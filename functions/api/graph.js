@@ -1,6 +1,7 @@
 // POST /api/graph {no} → 판결문과 참조조문을 Claude가 읽고 만든 관계도 장면 {no, case, statutes, spec}
 // 같은 판례는 KV(ASK_SOURCES)의 graph:v1:<사건번호>에 두고 다시 쓴다(사용자와 상관없는 공개 판결문의 정리라서).
 // Claude가 생각하는 동안 연결이 끊기지 않게 공백을 조금씩 보내고, 마지막에 JSON을 보낸다(앞의 공백은 JSON으로 읽을 때 무시된다).
+import { claudeKey, causeOf } from '../../server/key.mjs';
 import Anthropic from '@anthropic-ai/sdk';
 import { CASE_NO, cachedCase, caseStatutes, json } from '../../server/law.mjs';
 import { requireUser } from '../../server/auth.mjs';
@@ -119,7 +120,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
   if (kv) { const hit = await kv.get(KEY(no), 'json').catch(() => null); if (hit && hit.spec) return json({ no, case: meta(c), statutes, spec: hit.spec, cached: true }); }
   if (!env.ANTHROPIC_API_KEY) return json({ error: '서버에 ANTHROPIC_API_KEY가 설정되지 않았어요.' }, 503);
 
-  const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
+  const client = new Anthropic({ apiKey: claudeKey(env) });
 
   const enc = new TextEncoder();
   const out = new ReadableStream({
@@ -137,7 +138,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
       } catch (e) {
         if (e instanceof Anthropic.AuthenticationError) res = { error: '서버의 Claude API 키가 올바르지 않아요.' };
         else if (e instanceof Anthropic.RateLimitError) res = { error: '지금 요청이 많아요. 잠시 뒤에 다시 해 주세요.' };
-        else if (e instanceof Anthropic.APIError) res = { error: `Claude API 오류(${e.status || '연결'})가 났어요: ${errDetail(e).slice(0, 300)}` };
+        else if (e instanceof Anthropic.APIError) res = { error: `Claude API 오류(${e.status || '연결'})가 났어요: ${errDetail(e).slice(0, 300)}${causeOf(e) ? ` (원인: ${causeOf(e).slice(0, 200)})` : ''}` };
         else res = { error: e instanceof SyntaxError ? '정리 결과를 읽지 못했어요. 다시 해 주세요.' : (e.message || '관계도를 만드는 중에 문제가 생겼어요.') };
       } finally {
         clearInterval(beat);
