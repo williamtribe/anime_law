@@ -1,5 +1,6 @@
 // 판결문 노트의 AI 부품: 노트(브라우저에 있는 판결문 묶음)를 받아 Claude에게 주고, 검증 에이전트로 근거를 검사한다.
 // 노트의 판결문은 사용자가 올린 것이라 서버에 저장하지 않는다(요청마다 받아 쓰고 버린다).
+import { claudeKey, causeOf } from './key.mjs';
 import Anthropic from '@anthropic-ai/sdk';
 import { statutesThenNow } from './law.mjs';
 import { termCheck } from '../legal-terms.mjs';
@@ -56,7 +57,7 @@ export const RULES = `- 근거는 판결문 문단 번호([d1-20]), 판결문 �
 - 법률 상담이 아니라 판결문을 이해하도록 돕는다.
 - 한국어 해요체로 쓴다.`;
 
-export const client = env => new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
+export const client = env => new Anthropic({ apiKey: claudeKey(env) });
 
 // Claude가 돌려준 오류 문구(400 등의 이유)
 export const errDetail = e => (e && e.error && e.error.error && e.error.error.message) || (e && e.message) || '';
@@ -152,7 +153,7 @@ note에는 판정 이유를 한 줄로 해요체로 써요.`,
 export function apiError(e) {
   if (e instanceof Anthropic.AuthenticationError) return '서버의 Claude API 키가 올바르지 않아요.';
   if (e instanceof Anthropic.RateLimitError) return '지금 요청이 많아요. 잠시 뒤에 다시 해 주세요.';
-  if (e instanceof Anthropic.APIError) return `Claude API 오류(${e.status || '연결'})가 났어요: ${errDetail(e).slice(0, 300)}`;
+  if (e instanceof Anthropic.APIError) return `Claude API 오류(${e.status || '연결'})가 났어요: ${errDetail(e).slice(0, 300)}${causeOf(e) ? ` (원인: ${causeOf(e).slice(0, 200)})` : ''}`;
   return e && e.message || '처리하는 중에 문제가 생겼어요.';
 }
 
