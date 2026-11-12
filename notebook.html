@@ -515,7 +515,7 @@ function noteLawsReq(){const cnt=new Map(),add=(l,n=1)=>cnt.set(l,(cnt.get(l)||0
   [...cnt.keys()].forEach(l=>(RELATED[l]||[]).forEach(x=>add(x,cnt.get(l))));
   const crim=nb.docs.filter(d=>laneOf(d.no)==='형사'&&appealedBy(d)&&!/검사/.test(appealedBy(d)));
   if(crim.some(d=>/노/.test(d.no)))add('형사소송법 제368조',99);
-  return {laws:[...cnt.entries()].sort((a,b)=>b[1]-a[1]).slice(0,15).map(x=>x[0]),lawsAt:lawsAt()};}
+  return {laws:[...cnt.entries()].sort((a,b)=>b[1]-a[1]).slice(0,10).map(x=>x[0]),lawsAt:lawsAt()};}
 const noteForApi=()=>({docs:nb.docs.map(d=>({id:d.id,court:d.court,date:d.date,no:d.no,crimes:d.crimes,role:roleOf(d.id),meta:d.meta,blocks:d.blocks})),context:nb.context||[],...noteLawsReq()});
 let lawIds={};   // AI 답의 [s1] → 조문 이름(서버가 알려 준다)
 const gotLaws=r=>{(r.laws||[]).forEach(l=>lawIds[l.id]=l.label);if(r.laws&&r.laws.length)log('법제처',`AI에게 판결문 속 조문 ${r.laws.length}개의 판결 당시·현행 글을 함께 줬어요.`,true);};

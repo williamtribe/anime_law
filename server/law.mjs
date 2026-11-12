@@ -147,8 +147,15 @@ export function parseRefs(refs, max = 8) {
 }
 
 const lawIds = new Map();   // 법 이름 → 법령ID (같은 isolate 안에서만 기억한다)
-async function lawId(name, oc, origin) {
+// 조문 여러 개를 한꺼번에 가져올 때 같은 법을 여러 번 찾지 않도록 약속(Promise)을 기억한다.
+// Cloudflare 무료 요금제는 요청 한 번에 바깥 요청을 50번까지만 보낼 수 있다.
+function lawId(name, oc, origin) {
   if (lawIds.has(name)) return lawIds.get(name);
+  const p = lawIdNow(name, oc, origin).catch(e => { lawIds.delete(name); throw e; });
+  lawIds.set(name, p);
+  return p;
+}
+async function lawIdNow(name, oc, origin) {
   const s = await drf('lawSearch.do', { OC: oc, target: 'law', type: 'JSON', query: name, display: '50' }, origin);
   const list = arr(s && s.LawSearch && s.LawSearch.law);
   const hit = list.find(l => l['법령명한글'] === name) || list.find(l => l['법령약칭명'] === name);
@@ -160,7 +167,6 @@ async function lawId(name, oc, origin) {
     const old = arr(Object.values(h || {}).map(x => x && typeof x === 'object' && x.law).find(Boolean)).find(l => String(l['법령명한글']).replace(/\s/g, '') === name.replace(/\s/g, ''));
     if (old) { id = String(old['법령ID']); renamed.add(name); }
   }
-  lawIds.set(name, id);
   return id;
 }
 const renamed = new Set();   // 지금은 이름이 바뀐 법(연혁에서 찾은 이름)
@@ -191,9 +197,14 @@ export async function fetchArticle(ref, oc, origin) {
 
 // 어떤 날(yyyymmdd)에 시행 중이던 법령 버전: 시행일이 그날까지인 버전(연혁+현행) 중 가장 늦은 것 → {mst, efYd}
 const versions = new Map();
-async function lawVersionAt(name, at, oc, origin) {
+function lawVersionAt(name, at, oc, origin) {
   const key = name + '@' + at;
   if (versions.has(key)) return versions.get(key);
+  const p = lawVersionNow(name, at, oc, origin).catch(e => { versions.delete(key); throw e; });
+  versions.set(key, p);
+  return p;
+}
+async function lawVersionNow(name, at, oc, origin) {
   const id = await lawId(name, oc, origin);
   let v = null;
   if (id) {
@@ -203,7 +214,6 @@ async function lawVersionAt(name, at, oc, origin) {
       .sort((a, b) => +b['시행일자'] - +a['시행일자']);
     if (list[0]) v = { mst: String(list[0]['법령일련번호']), efYd: String(list[0]['시행일자']) };
   }
-  versions.set(key, v);
   return v;
 }
 
