@@ -446,10 +446,10 @@ async function lawHTML(label,at){
   if(!lawCache[k]){const r=await fetch(`/api/law?refs=${encodeURIComponent(label)}&at=${at}`,{cache:'no-store'});
     const d=(r.headers.get('content-type')||'').includes('json')?await r.json():{error:'조문 서버(/api)가 꺼져 있어요.'};
     if(d.error) return `<b>${esc(label)}</b><p class="note">${esc(d.error)}</p>`;
-    const it=(d.items||[])[0];if(!it||!(it.now||it.then)) return `<b>${esc(label)}</b><p class="note">법제처에서 조문을 찾지 못했어요.</p>`;
+    const it=(d.items||[])[0];if(!it||!(it.now||it.then)) return `<b>${esc(label)}</b><p class="note">법제처의 현행 법령과 연혁 어디에서도 이 이름의 법을 찾지 못했어요. 폐지된 법이거나 판결문의 법 이름이 법령 이름과 조금 다를 수 있어요.</p>`;
     lawCache[k]=it;log('법제처',`${label} 조문(판결 당시·현행)을 가져왔어요.`,true);}
   const it=lawCache[k],ymd=`${at.slice(0,4)}. ${+at.slice(4,6)}. ${+at.slice(6)}.`;
-  return `<b>${esc(it.label)}${it.title?` (${esc(it.title)})`:''}</b>${it.changed?'<span class="chg">바뀜</span>':''}<div class="cols" style="margin-top:6px"><div><b class="lab">판결 당시(${ymd})${it.thenFrom?' · '+esc(it.thenFrom)+' 시행본':''}</b>${esc(it.then||(it.thenMissing?'그날에는 이 법이 시행되지 않았어요.':'가져오지 못했어요.'))}</div><div><b class="lab">현행</b>${esc(it.now||'가져오지 못했어요.')}</div></div>`;
+  return `<b>${esc(it.label)}${it.title?` (${esc(it.title)})`:''}</b>${it.changed?'<span class="chg">바뀜</span>':''}<div class="cols" style="margin-top:6px"><div><b class="lab">판결 당시(${ymd})${it.thenFrom?' · '+esc(it.thenFrom)+' 시행본':''}</b>${esc(it.then||(it.thenMissing?'그날에는 이 법이 시행되지 않았어요.':'가져오지 못했어요.'))}</div><div><b class="lab">현행</b>${esc(it.now||'가져오지 못했어요.')}</div></div>${it.renamed?'<p class="note">판결문이 쓴 이름은 그때의 법 이름이에요. 지금은 이름이 바뀐 같은 법의 조문을 보여 줘요(조 번호가 달라졌을 수 있어요).</p>':''}`;
 }
 async function caseHTML(no){
   const inNote=nb.docs.find(x=>x.no.replace(/\s/g,'')===no||(x.cite||'').replace(/\s/g,'').includes(no));
