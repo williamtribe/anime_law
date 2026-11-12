@@ -329,7 +329,7 @@ function unitsHTML(no, card) {
   if (idx.length) return idx.map(u => `<a class="unit" href="./?scene=${encodeURIComponent(u.scene)}" title="앱에서 이 장면 열기">교재 ${esc(u.chapter)} · ${esc(u.pages || u.unit)} → 앱 장면 「${esc(u.title)}」</a>`).join('');
   return '<span class="unit">교재 장면에는 없는 판례예요</span>';
 }
-const WHO = { 법제처: '법제처', 코드: '코드', AI: 'AI', 검사: '검사' };
+const WHO = { 법제처: '법제처', 코드: '코드', AI: 'AI', 검사: '검사', 자료: '자료' };
 
 function renderCard() {
   const { card, docs } = view, top = docs[0];
@@ -376,7 +376,7 @@ function renderCard() {
 }
 function renderDoc(used) {
   $('dmeta').textContent = `법제처 전문을 화면에서 문단으로 나눴어요 · 판결문 ${view.docs.length}개`;
-  $('doc').innerHTML = view.docs.map(d => `<div class="dochead">${esc(d.id)} ${esc(d.role)} · ${esc(d.court)} ${esc(d.date)} 선고 ${esc(d.no)}</div>
+  $('doc').innerHTML = view.docs.map(d => `<div class="dochead">${esc(d.id)} ${esc(d.role)} · ${esc(d.court)} ${esc(d.date)} 선고 ${esc(d.no)}${d.src ? ` <span class="note">(${esc(d.src)}에서 직접 넣은 판결문)</span>` : ''}</div>
     <div class="blk ${used.has(d.id + '-0') ? 'used' : ''}" id="b-${d.id}-0"><span class="id">${d.id}-0</span>[당사자 칸] ${esc(hide(view.no, d.meta.join(' / ')))}</div>` +
     d.blocks.map(b => `<div class="blk ${b.kind === 'h' ? 'h' : ''} ${used.has(b.id) ? 'used' : ''}" id="b-${b.id}"><span class="id">${b.id}</span>${esc(hide(view.no, b.text))}</div>`).join('')).join('');
 }

@@ -8,7 +8,8 @@ import { parseText, lawGoText } from '../jd-core.mjs';
 
 // 【원심판결】·【제1심판결】 줄: "서울고법 2005. 9. 28. 선고 2004나38749 판결", "광주고법 2020. 11. 12. 선고 (전주)2018나10468 판결"
 export function lowerRef(text, label) {
-  const line = (new RegExp(`【\\s*${label}\\s*】\\s*([^\\n]+)`).exec(String(text || '')) || [])[1];
+  // 법제처 전문은 【원심판결】, 직접 붙여 넣은 판결문은 괄호 없이 줄 맨 앞에 "원심판결 서울고법 …"으로 온다
+  const line = (new RegExp(`(?:^|\\n)\\s*【?\\s*${label}\\s*】?\\s*:?\\s*([^\\n]*\\d{4}\\.[^\\n]*선고[^\\n]*)`).exec(String(text || '')) || [])[1];
   if (!line) return null;
   // 법원 이름은 날짜 바로 앞 낱말(옛 판결의 "제1심 대전지법, 제2심서울고법 1963. …"과 "춘천지법 강릉지원 2004. …"도 읽는다)
   const m = /(\S+)\s+(\d{4})\.\s*(\d{1,2})\.\s*(\d{1,2})\.?\s*,?\s*선고\s*,?\s*(?:\([^)]*\))?\s*(\d{2,4}[가-힣]{1,3}\d+)/.exec(line);
@@ -20,6 +21,11 @@ export function lowerRef(text, label) {
 }
 export const dateKey = s => { const m = /(\d{4})\.\s*(\d{1,2})\.\s*(\d{1,2})/.exec(String(s || '')); return m ? m[1] + m[2].padStart(2, '0') + m[3].padStart(2, '0') : ''; };
 
+// 사용자가 직접 넣은 하급심 판결문(KV lower:<사건번호>, tools/put_lower.mjs): 붙여 넣은 글을 그대로 나눈다
+export function rawDoc(e, id, role) {
+  const d = parseText(e.raw, { id, paragraphLines: true });
+  return { id, role, court: e.court, date: e.date, no: e.no, name: e.name || '', meta: d.meta, blocks: d.blocks, src: e.src || '직접 넣은 판결문' };
+}
 export function toDoc(c, id, role) {
   const d = parseText(lawGoText(c), { id, paragraphLines: true });
   return { id, role, court: c.court, date: c.date, no: c.no, name: c.name || '', meta: d.meta, blocks: d.blocks };
@@ -36,6 +42,15 @@ export async function caseChain(no, env, ctx, log) {
     const ref = lowerRef(cur.text, label);
     if (!ref) { if (label === '원심판결') log('코드', '판결문에 원심판결 줄이 없어요.'); break; }
     if (!ref.no) { log('코드', `${role} 줄을 읽지 못했어요: ${ref.line}`); break; }
+    // 직접 넣은 판결문이 있으면 먼저 쓴다(법제처에 없는 하급심). 같은 번호를 여러 법원이 쓰니 선고일로 고른다.
+    const own = env.ASK_SOURCES ? await env.ASK_SOURCES.get('lower:' + ref.no, 'json').catch(() => null) : null;
+    const mine = (Array.isArray(own) ? own : []).find(e => dateKey(e.date) === ref.date);
+    if (mine) {
+      docs.push(rawDoc(mine, 'd' + (docs.length + 1), role));
+      log('자료', `${role} ${mine.court} ${mine.date} 선고 ${mine.no} 판결은 법제처에 없어 직접 넣은 판결문(${mine.src || '사용자'})을 썼어요(선고일 확인).`);
+      cur = { text: mine.raw };
+      continue;
+    }
     let got = null;
     try { got = await cachedCase(ref.no, env, ctx, ref.court); } catch (e) { log('법제처', `${role}(${ref.courtName} ${ref.no})을 가져오지 못했어요: ${e.message}`); break; }
     if (!got) { log('법제처', `${role}(${ref.courtName} ${ref.no})은 법제처에 공개되지 않았어요. 사실관계는 위 판결이 적은 만큼만 써요.`); break; }
