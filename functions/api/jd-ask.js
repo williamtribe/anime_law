@@ -1,5 +1,5 @@
 // POST /api/jd-ask {set, question, history?, focus?} → 한 사건의 1·2·3심 판결문과 조문(범행 당시·현행)을 근거로 한 Claude의 답(글자 스트림)
-import { claudeKey, causeOf } from '../../server/key.mjs';
+import { claudeClient, causeOf } from '../../server/key.mjs';
 import Anthropic from '@anthropic-ai/sdk';
 import { json, statutesThenNow } from '../../server/law.mjs';
 import { requireUser } from '../../server/auth.mjs';
@@ -54,7 +54,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
   const focus = typeof body.focus === 'string' && /^d\d-\d{1,3}$/.test(body.focus) ? body.focus : '';
 
   const laws = set.laws && set.at ? await statutesThenNow(set.laws, set.at, env, { waitUntil, origin: new URL(request.url).origin }, 16).catch(() => []) : [];
-  const client = new Anthropic({ apiKey: claudeKey(env) });
+  const client = claudeClient(env);
   const stream = client.beta.messages.stream({
     model: MODEL,
     max_tokens: 16000,
