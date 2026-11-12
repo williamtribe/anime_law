@@ -239,7 +239,10 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const CFG = window.APP_CONFIG && window.APP_CONFIG.supabaseUrl && window.APP_CONFIG.supabaseAnonKey ? window.APP_CONFIG : null;
 const MASKS = Object.fromEntries(CARDS.filter(c => c.mask).map(c => [c.no, c.mask]));   // 법제처 전문에 비실명 처리가 빠진 이름
-let session = null, view = null, blocks = new Map(), stats;
+let session = null, sb = null, view = null, blocks = new Map(), stats;
+let saved = null, savedErr = '';   // 이 계정이 저장한 카드(Supabase saved_cards). 못 읽으면 null
+let allCards = [];                 // 엔진이 만든 카드 전체(GET /api/card?list=1)
+const MAKE = new URLSearchParams(location.search).get('make') === '1';   // 교재·판례 패널의 "카드 ↗"에서 왔다: 없으면 만든다
 let INDEX = {};   // 사건번호 → 교재 단원·앱 장면(tools/case_index.js)
 
 async function loadScript(src) { return new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); }); }
@@ -360,6 +363,7 @@ function renderCard() {
   const lower = docs.slice(1);
   $('card').innerHTML = `<div class="head"><h2>${esc(top.court)} ${esc(top.date)} 선고 ${esc(top.no)} 판결 <span class="note">[${esc(top.name)}]</span></h2>
       <p class="note" style="margin:2px 0 0">${view.human ? '사람이 쓴 시안' : `엔진이 만든 카드 · ${esc(String(view.made || '').slice(0, 10))}`} · 판결문 ${docs.length}개${lower.length ? `(${lower.map(d => `${esc(d.role)} ${esc(d.court)}`).join(', ')})` : ''}</p>
+      <p class="row" style="margin-top:6px">${saveBtn()}</p>
       <p class="one">${esc(card.one)}</p><div class="units">${unitsHTML(view.no, card)}</div>${diagram(card)}
       <p class="note">점선은 다른 사람의 권리를 대신 행사(대위)한 것이에요. 관계선의 근거: ${card.edges.map(e => chips(e.cites)).join(' ')}${edgeChecks}</p></div>
     ${issues}${final}${miss}
@@ -394,14 +398,45 @@ function setView(v) {
   for (const d of v.docs) { blocks.set(`${d.id}-0`, { text: `당사자 칸: ${d.meta.join(' / ')}` }); for (const b of d.blocks) blocks.set(b.id, b); }
   renderCard();
 }
-let made = [];   // 이 기기에서 연 엔진 카드 번호
+let made = [];   // 로그인하지 않았을 때 이 기기에서 연 카드
 try { made = JSON.parse(localStorage.getItem('cc-cards') || '[]'); } catch (e) {}
+const btn = (no, cur) => `<button class="lv" data-no="${esc(no)}" aria-pressed="${no === cur}">${esc(no)}</button>`;
 function renderPick(cur) {
-  $('pick').innerHTML = '<span class="lbl">사람이 쓴 시안</span>' + CARDS.map(c => `<button class="lv" data-no="${esc(c.no)}" aria-pressed="${c.no === cur}">${esc(c.no)}</button>`).join('') +
-    (made.length ? '<span class="lbl" style="margin-left:8px">엔진이 만든 카드</span>' + made.map(n => `<button class="lv" data-no="${esc(n)}" aria-pressed="${n === cur}">${esc(n)}</button>`).join('') : '');
+  const mine = saved ? saved.map(x => x.case_no) : made;
+  const others = allCards.map(c => c.no).filter(n => !mine.includes(n) && !CARDS.some(c => c.no === n));
+  $('pick').innerHTML = '<span class="lbl">사람이 쓴 시안</span>' + CARDS.map(c => btn(c.no, cur)).join('') +
+    `<span class="lbl" style="margin-left:8px">${saved ? '내 카드' : session ? '내 카드(목록을 못 읽어 이 기기 기록)' : '이 기기에서 본 카드'}</span>` + (mine.length ? mine.map(n => btn(n, cur)).join('') : '<span class="note" style="margin:0">아직 없어요</span>') +
+    (others.length ? `<details style="width:100%"><summary>다른 사람이 만든 카드 ${others.length}개</summary><div class="row" style="margin-top:6px">${others.map(n => btn(n, cur)).join('')}</div></details>` : '');
 }
 $('pick').onclick = e => { const b = e.target.closest('[data-no]'); if (b) show(b.dataset.no); };
 function remember(no) { if (CARDS.some(c => c.no === no) || made.includes(no)) return; made = [no, ...made].slice(0, 20); try { localStorage.setItem('cc-cards', JSON.stringify(made)); } catch (e) {} }
+
+// 계정별 저장(Supabase saved_cards, 본인 행만)
+async function loadSaved() {
+  if (!sb || !session) return;
+  const r = await sb.from('saved_cards').select('case_no,title,made,created_at').order('created_at', { ascending: false });
+  if (r.error) { saved = null; savedErr = r.error.message; return; }
+  saved = r.data || [];
+}
+const isSaved = no => !!(saved && saved.some(x => x.case_no === no));
+function saveBtn() {
+  if (!session) return '<span class="note" style="margin:0">로그인하면 내 카드에 저장할 수 있어요.</span>';
+  if (!saved) return `<span class="note" style="margin:0">내 카드 목록을 읽지 못했어요${savedErr ? `(${esc(savedErr.slice(0, 80))})` : ''}.</span>`;
+  return `<button class="lv" id="saveBtn" aria-pressed="${isSaved(view.no)}">${isSaved(view.no) ? '★ 내 카드에 저장됨' : '☆ 내 카드에 저장'}</button>`;
+}
+async function setSaved(no, on, extra = {}) {
+  if (!sb || !saved) return false;
+  const r = on ? await sb.from('saved_cards').upsert({ case_no: no, title: extra.title || null, ...(extra.made ? { made: true } : {}) }, { onConflict: 'user_id,case_no' })
+    : await sb.from('saved_cards').delete().eq('case_no', no);
+  if (r.error) { $('mkNote').textContent = '내 카드 저장에 실패했어요: ' + r.error.message; return false; }
+  await loadSaved(); return true;
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('#saveBtn'); if (!b || !view) return;
+  b.disabled = true;
+  await setSaved(view.no, !isSaved(view.no), { title: view.card.one });
+  renderCard(); renderPick(view.no);
+});
 
 async function show(no) {
   renderPick(no); history.replaceState(null, '', '#' + no);
@@ -411,9 +446,15 @@ async function show(no) {
     if (h) return setView(await humanView(h));
     const r = await fetch(`/api/card?no=${encodeURIComponent(no)}`);
     const j = (r.headers.get('content-type') || '').includes('json') ? await r.json() : { error: '판례 서버(/api)에 닿지 못했어요.' };
-    if (r.status === 404) { $('card').innerHTML = `<p>${esc(no)}의 카드는 아직 없어요. 위 칸에서 <b>만들기</b>를 눌러 주세요(로그인 필요).</p>`; $('no').value = no; return; }
+    if (r.status === 404) {
+      $('no').value = no;
+      if (MAKE && session) return make(no);   // 교재에서 "카드 ↗"로 왔으면 바로 만든다
+      $('card').innerHTML = `<p>${esc(no)}의 카드는 아직 없어요. 위 칸에서 <b>만들기</b>를 눌러 주세요${session ? '' : '(<a href="./">로그인</a> 필요)'}.</p>`; return;
+    }
     if (j.error) throw new Error(j.error);
-    remember(no); renderPick(no); setView(j);
+    remember(no);
+    if (MAKE && saved && !isSaved(no)) await setSaved(no, true, { title: j.card.one });   // 교재에서 열어 본 카드는 내 카드에 넣는다
+    renderPick(no); setView(j);
   } catch (err) { $('card').innerHTML = `<p class="bad">불러오지 못했어요: ${esc(err.message)}</p>`; }
 }
 
@@ -423,6 +464,9 @@ $('mk').onsubmit = async e => {
   const no = $('no').value.replace(/\s+/g, '');
   if (!no) return;
   if (CARDS.some(c => c.no === no)) return show(no);
+  return make(no);
+};
+async function make(no) {
   if (!session) { $('mkNote').innerHTML = CFG ? '카드를 만들려면 <a href="./">변리사 학습 화면</a> 위쪽에서 로그인해 주세요. 이미 만든 카드는 로그인 없이 볼 수 있어요.' : '이 화면에서는 로그인을 쓸 수 없어요.'; const r = await fetch(`/api/card?no=${encodeURIComponent(no)}`).catch(() => null); if (r && r.ok) show(no); return; }
   $('go').disabled = true; renderPick(no); history.replaceState(null, '', '#' + no);
   let k = 0; const tick = () => { $('card').innerHTML = `<p class="note">카드를 만드는 중이에요(1~3분 걸려요).</p><ul class="work">${STEPS.map((s, i) => `<li><span class="who">${i < k ? '✓' : i === k ? '…' : ''}</span><span>${esc(s)}</span></li>`).join('')}</ul>`; };
@@ -431,13 +475,19 @@ $('mk').onsubmit = async e => {
     const r = await fetch('/api/card', { method: 'POST', headers: await headers(), body: JSON.stringify({ no }) });
     const t = await r.text(); let j; try { j = JSON.parse(t); } catch (err) { j = { error: r.status === 404 || r.status === 405 ? '판례 서버(/api)가 꺼져 있어요. 배포된 사이트에서 써 보세요.' : '결과를 읽지 못했어요.' }; }
     if (j.error) throw new Error(j.error);
-    remember(no); renderPick(no); setView(j); $('mkNote').textContent = j.cached ? '전에 만든 카드를 보여 줘요.' : '';
+    remember(no);
+    if (saved) await setSaved(no, true, { title: j.card.one, made: !j.cached });   // 만든(연) 카드는 내 카드에 넣는다
+    setView(j); renderPick(no);
+    $('mkNote').textContent = j.cached ? '전에 만든 카드를 보여 줘요.' : j.stored ? '서버에 저장했어요.' : '카드는 만들었지만 서버에 저장하지 못했어요(작업 기록 참고).';
+    if (!j.cached) allCards.unshift({ no, one: j.card.one, made: j.made });
   } catch (err) { $('card').innerHTML = `<p class="bad">카드를 만들지 못했어요: ${esc(err.message)}</p>`; }
   finally { clearInterval(timer); $('go').disabled = false; }
-};
+}
 
 try { INDEX = await (await fetch('assets/case-index.json')).json(); } catch (e) {}
-if (CFG) { try { await loadScript('vendor/supabase-2.117.2.js'); const sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey); ({ data: { session } } = await sb.auth.getSession()); } catch (e) {} }
+if (CFG) { try { await loadScript('vendor/supabase-2.117.2.js'); sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey); ({ data: { session } } = await sb.auth.getSession()); } catch (e) {} }
+await loadSaved();
+try { allCards = (await (await fetch('/api/card?list=1')).json()).cards || []; } catch (e) {}
 $('mkNote').innerHTML = session ? '' : '만들기는 <a href="./">로그인</a>이 필요해요. 만든 카드는 누구나 볼 수 있어요.';
 show(decodeURIComponent(location.hash.slice(1)) || CARDS[0].no);
 </script>
