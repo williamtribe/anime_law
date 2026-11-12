@@ -15,7 +15,7 @@ const clean = s => String(s || '')
 // 20180628 → 2018. 6. 28.
 const ymd = s => { const m = /^(\d{4})(\d{2})(\d{2})$/.exec(String(s || '').replace(/\D/g, '')); return m ? `${m[1]}. ${+m[2]}. ${+m[3]}.` : clean(s); };
 
-async function drf(path, params, origin) {
+export async function drf(path, params, origin) {
   // 법제처는 신청 때 등록한 도메인·IP로 사용자를 확인한다. 우리 사이트 주소를 Referer로 알려 준다.
   const headers = { Accept: 'application/json' };
   if (origin) { headers.Referer = origin + '/'; headers.Origin = origin; }
