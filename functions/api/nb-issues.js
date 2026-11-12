@@ -2,6 +2,7 @@
 // 쟁점의 판단 문장은 검증 에이전트가 근거와 맞는지 검사한다(로그인 필요).
 import { json } from '../../server/law.mjs';
 import { requireUser } from '../../server/auth.mjs';
+import { loadCustomTerms } from '../../server/terms.mjs';
 import { cleanNote, noteText, noteLaws, RULES, client, structured, verify, slowJson } from '../../server/nb.mjs';
 
 const S = (p, r = Object.keys(p)) => ({ type: 'object', additionalProperties: false, required: r, properties: p });
@@ -21,6 +22,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
   if (!note.docs.length) return json({ error: '노트에 판결문이 없어요.' }, 400);
   return slowJson(async () => {
     await noteLaws(note, env, { waitUntil, origin: new URL(request.url).origin });
+    await loadCustomTerms(env);   // 관리자가 추가한 용어도 민감어 검사에 쓴다
     const c = client(env), tries = [];
     const r = await structured(c, { tries,
       system: `판결문 노트의 쟁점 정리 단계예요. 판결마다 다음을 정리해요.

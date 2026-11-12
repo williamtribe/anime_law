@@ -2,6 +2,7 @@
 // → {sentences:[{text, cites, ok, verdict, note}], stats:{total, ok}} (로그인 필요)
 import { json } from '../../server/law.mjs';
 import { requireUser } from '../../server/auth.mjs';
+import { loadCustomTerms } from '../../server/terms.mjs';
 import { cleanNote, noteText, noteLaws, RULES, client, structured, verify, slowJson } from '../../server/nb.mjs';
 
 // 수준별 프롬프트: 말투와 깊이만 바꾸고 사실은 바꾸지 못한다
@@ -25,6 +26,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
   while (history.length && history[history.length - 1].role !== 'assistant') history.pop();
   return slowJson(async () => {
     await noteLaws(note, env, { waitUntil, origin: new URL(request.url).origin });
+    await loadCustomTerms(env);   // 관리자가 추가한 용어도 민감어 검사에 쓴다
     const c = client(env), tries = [];
     const r = await structured(c, { tries,
       system: `판결문 노트의 질문 에이전트예요. 노트에 모인 판결문들과 판결문 밖 자료를 근거로 질문에 답해요.\n${LEVELS[level]}\n답은 문장 단위로 나눠 sentences에 담고, 문장마다 근거 번호를 cites에 넣어요. 근거가 필요 없는 연결 문장은 만들지 말고, 모든 문장이 근거를 갖게 써요.\n${RULES}`,

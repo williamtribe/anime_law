@@ -133,7 +133,7 @@ svg.graph{width:100%;height:auto;display:block}
 </head>
 <body>
 <main>
-  <nav class="track" aria-label="학습 갈래"><a href="./">변리사 학습</a><a href="notebook.html" aria-current="page">판결문 학습</a></nav>
+  <nav class="track" aria-label="학습 갈래"><a href="./">변리사 학습</a><a href="notebook.html" aria-current="page">판결문 학습</a><a href="terms.html">법률 용어 사전</a></nav>
   <div class="row" style="justify-content:space-between"><h1>판결문 노트</h1><div class="row"><button class="btn hidden" id="addMore">판결 더하기</button><button class="btn hidden" id="clearNb">노트 비우기</button></div></div>
   <p class="lead">판결문을 올리거나, 사건번호를 넣거나, 사건을 설명하면 엔진이 판결문을 나누고(1), 서로 잇고(2), 연대기로 세워요(3). 모든 단계가 오른쪽 작업 기록에 남아요.</p>
 
@@ -195,7 +195,7 @@ svg.graph{width:100%;height:auto;display:block}
 <script src="config.js"></script>
 <script type="module">
 import { parseText, lawGoText, linkDocs, eventsOf, laneOf, NO_IN_TEXT, dateKey } from './jd-core.mjs';
-import { glossSpans, termOf } from './legal-terms.mjs';
+import { glossSpans, termOf, useCustom } from './legal-terms.mjs';
 
 /* ---------- 상태: 노트는 이 기기의 localStorage(cc-nb)에만 둔다 ---------- */
 const $=id=>document.getElementById(id);
@@ -451,7 +451,7 @@ function glossify(h,seen=new Set()){
     return out+p.slice(at);}).join('');}
 function termHTML(t){const x=termOf(t);if(!x)return '';
   const kind={effect:'효과어: 짝과 바꾸면 결론이 바뀌어요. 답에서 바뀌면 코드가 경고해요.',modal:'조동사: 코드가 조문과 비교해요.',range:'범위어: 코드가 숫자와 함께 비교해요.',gloss:'풀이'}[x.rule];
-  return `<b>${esc(x.t)}</b>${x.pair?` <span class="note">↔ ${esc(x.pair)}</span>`:''}<p style="margin:6px 0">${esc(x.legal)}</p>${x.misread?`<p class="note" style="margin:0 0 4px">주의: ${esc(x.misread)}</p>`:''}<p class="note" style="margin:0">${esc(kind)} · <a href="https://github.com/williamtribe/anime_law/blob/main/docs/legal-terms.md" target="_blank" rel="noopener">용어 사전</a></p>`;}
+  return `<b>${esc(x.t)}</b>${x.pair?` <span class="note">↔ ${esc(x.pair)}</span>`:''}<p style="margin:6px 0">${esc(x.legal)}</p>${x.misread?`<p class="note" style="margin:0 0 4px">주의: ${esc(x.misread)}</p>`:''}<p class="note" style="margin:0">${esc(kind)} · <a href="terms.html#t-${encodeURIComponent(x.t)}" target="_blank" rel="noopener">용어 사전에서 보기</a></p>`;}
 const lawCache={},caseCache={};
 async function lawHTML(label,at){
   const k=label+'@'+at;
@@ -695,6 +695,8 @@ $('clearNb').onclick=()=>{if(!confirm('이 기기에 저장된 노트를 비울�
 
 /* ---------- 시작 ---------- */
 try{localStorage.setItem('cc-track','jd');}catch(e){}
+// 관리자가 추가한 용어도 밑줄에 쓴다(못 받으면 코드의 용어만)
+try{const r=await fetch('/api/terms',{cache:'no-store'});if((r.headers.get('content-type')||'').includes('json'))useCustom((await r.json()).terms);}catch(e){}
 if(nb.docs.length){showWork();cur=nb.docs[0].id;linkInfo=linkDocs(nb.docs);renderAll();}
 if(CFG){try{await loadScript('vendor/supabase-2.117.2.js');const sb=window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseAnonKey);({data:{session}}=await sb.auth.getSession());}catch(e){}}
 if(CFG&&!session) $('descNote').innerHTML='AI가 웹에서 사건번호 후보를 찾고 법제처에서 하나씩 확인해요. AI 찾기는 <a href="./">로그인</a>이 필요하고, 법제처 낱말 검색은 지금도 돼요.';
