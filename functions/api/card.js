@@ -81,7 +81,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
 
     const out = {
       no, made: new Date().toISOString(), card, units,
-      docs: docs.map(d => ({ id: d.id, role: d.role, court: d.court, date: d.date, no: d.no, name: d.name, meta: d.meta, blocks: d.blocks })),
+      docs: docs.map(d => ({ id: d.id, role: d.role, court: d.court, date: d.date, no: d.no, name: d.name, meta: d.meta, blocks: d.blocks, ...(d.src ? { src: d.src } : {}) })),
       summary: top.summary || '', work,
       stats: { claims: v.length, ok: v.length - bad.length, law: lawN, lawOk, sum: sumN, docs: docs.length }
     };
