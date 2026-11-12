@@ -12891,6 +12891,10 @@ const LEVELS=[['s','쉬운 설명'],['j','강의 요약'],['p','판례 포섭']]
 let state={unit:'req',scene:{},facts:{},assign:{},pick:{},hidden:[],level:'s'};
 try{const s=JSON.parse(localStorage.getItem('cc2-state')||'null'); if(s&&s.unit) state=Object.assign(state,s);}catch(e){}
 state.pick=state.pick||{};state.hidden=state.hidden||[];
+// 다른 화면(판례 카드)에서 ?scene=장면id 로 오면 그 장면을 연다. 계정 설정을 불러온 뒤에도 다시 적용한다.
+const DEEP=new URLSearchParams(location.search).get('scene');
+function applyDeep(){if(!DEEP)return;const u=UNITS.find(u=>u.scenes.some(s=>s.id===DEEP));if(u){state.unit=u.id;state.scene=state.scene||{};state.scene[u.id]=DEEP;}}
+applyDeep();
 const PANELS={scene:'사건',ex:'설명',case:'판례 원문·질문',find:'판례 찾기',roles:'배역',cast:'인물 보관함',story:'인스타 화면',book:'자료 읽기'};
 const DEF_LAYOUT={cols:2,order:['scene','ex','case','find','roles','cast','story','book'],off:['story','book'],wide:[]};
 let bkDock=false;try{bkDock=localStorage.getItem('cc-bk-dock')==='1';const w=+localStorage.getItem('cc-bk-w');if(w>=280)document.documentElement.style.setProperty('--bkw',w+'px');}catch(e){}   // 옆에 펴기와 그 폭(이 기기에 기억)
@@ -13818,7 +13822,8 @@ trackPick.querySelectorAll('[data-track]').forEach(b=>b.onclick=()=>{
 trackPick.addEventListener('cancel',e=>e.preventDefault());   // 고르기 전에는 닫지 않는다
 $('toJd').addEventListener('click',()=>{try{localStorage.setItem('cc-track','jd');}catch(e){}});
 try{
-  if(!localStorage.getItem('cc-track')){if(trackPick.showModal)trackPick.showModal();else trackPick.setAttribute('open','');}
+  if(DEEP){if(!localStorage.getItem('cc-track'))localStorage.setItem('cc-track','bar');}   // 장면 링크로 왔으면 갈래 고르기·개관을 건너뛴다
+  else if(!localStorage.getItem('cc-track')){if(trackPick.showModal)trackPick.showModal();else trackPick.setAttribute('open','');}
   else if(!localStorage.getItem('cc-intro-seen'))openIntro();
 }catch(e){}
 
@@ -14487,7 +14492,7 @@ async function loadLocal(){
 
 async function loadCloud(){
   const pr=await sb.from('prefs').select('data').eq('user_id',user.id).maybeSingle();
-  if(pr.data&&pr.data.data&&pr.data.data.state){state=Object.assign(state,pr.data.data.state);state.pick=state.pick||{};state.hidden=state.hidden||[];fixLayout();applyLayout();}
+  if(pr.data&&pr.data.data&&pr.data.data.state){state=Object.assign(state,pr.data.data.state);state.pick=state.pick||{};state.hidden=state.hidden||[];fixLayout();applyDeep();applyLayout();}
   const {data,error}=await sb.from('people').select('id,name,tag,img_path').order('created_at');
   if(error){$('storeNote').textContent='계정의 인물을 불러오지 못했어요. 새로고침해 주세요.';return;}
   await loadPrivateSeeds();
