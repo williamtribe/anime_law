@@ -156,7 +156,7 @@ async function lawId(name, oc, origin) {
   // 현행 법 이름에 없으면 연혁에서 찾는다: 판결문은 그때의 법 이름을 쓰는데, 법 이름이 바뀌기도 한다
   // (예: 특정 성폭력범죄자에 대한 위치추적 전자장치 부착에 관한 법률 → 전자장치 부착 등에 관한 법률). 법령ID는 이름이 바뀌어도 같다.
   if (!id) {
-    const h = await drf('lawSearch.do', { OC: oc, target: 'eflaw', type: 'JSON', query: name, nw: '1,2,3', display: '100' }, origin).catch(() => null);
+    const h = await drf('lawSearch.do', { OC: oc, target: 'eflaw', type: 'JSON', query: name, nw: '1,2,3', sort: 'efasc', display: '100' }, origin).catch(() => null);
     const old = arr(Object.values(h || {}).map(x => x && typeof x === 'object' && x.law).find(Boolean)).find(l => String(l['법령명한글']).replace(/\s/g, '') === name.replace(/\s/g, ''));
     if (old) { id = String(old['법령ID']); renamed.add(name); }
   }
@@ -219,7 +219,7 @@ export async function fetchArticleAt(ref, at, oc, origin) {
 export async function statutesThenNow(refsText, at, env, ctx, max = 12) {
   const refs = parseRefs(refsText, max);
   if (!refs.length || !env.LAW_OC) return refs.map(r => ({ label: r.label, law: r.law }));
-  const key = new Request(`https://law-cache.invalid/at-v2/${at}/${encodeURIComponent(refs.map(r => r.label).join(','))}`);
+  const key = new Request(`https://law-cache.invalid/at-v3/${at}/${encodeURIComponent(refs.map(r => r.label).join(','))}`);
   const cache = typeof caches !== 'undefined' && caches.default;
   if (cache) { const hit = await cache.match(key); if (hit) return hit.json(); }
   // 법제처가 Cloudflare의 요청을 가끔 거부하니 한 번 더 시도한다. 그래도 실패하면 그 조문은 비워 두고 lastError를 남긴다.
