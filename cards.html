@@ -86,13 +86,28 @@ summary{cursor:pointer;color:var(--muted);font-size:14px}
 .blk.hl{background:var(--mark)}
 .blk.used{border-left:3px solid var(--accent);padding-left:8px}
 .dmeta{color:var(--muted);font-size:13px;margin:0 0 8px}
+.mk{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 6px}
+.mk input{font:inherit;border:1px solid var(--line);border-radius:8px;padding:5px 10px;background:var(--card);color:var(--ink);width:14em;max-width:100%}
+.mk button.go{border:1px solid var(--accent);background:var(--accent);color:var(--paper);border-radius:8px;padding:5px 14px;cursor:pointer}
+.mk button.go:disabled{opacity:.5;cursor:default}
+.lbl{font-size:13px;color:var(--muted)}
+.vk{font-size:12px;font-weight:600;margin-left:2px}
+.vk.y{color:var(--ok)}.vk.n{color:var(--bad)}
+.work{list-style:none;padding:0;margin:6px 0 0;font-size:13.5px}
+.work li{margin:3px 0;display:grid;grid-template-columns:56px 1fr;gap:8px}
+.work .who{font-size:12px;font-weight:600;border:1px solid var(--line);border-radius:6px;text-align:center;align-self:start}
+.dochead{font-weight:600;margin:14px 0 4px;padding-top:8px;border-top:1px solid var(--line)}
+.dochead:first-child{border-top:0;margin-top:0;padding-top:0}
+.gaps{margin-top:10px}
+a.unit{text-decoration:none;color:var(--accent);border-color:var(--accent)}
 </style>
 </head>
 <body>
 <main>
   <nav class="track" aria-label="학습 갈래"><a href="./">변리사 학습</a><a href="notebook.html">판결문 학습</a><a href="terms.html">법률 용어 사전</a></nav>
-  <h1>판례 카드 <span class="note" style="font-size:15px">시안</span></h1>
-  <p class="lead">교재는 판결요지(법리)만, 판결문은 법리 다음에 사실을 흩어 놓아요. 판례 카드는 쟁점마다 <b>사실관계 → 법리 → 결론</b> 순서로 다시 세우고, 모든 줄에 판결문 문단 번호를 달아요. 법리 문장은 사람이 옮겨 적지 않고 화면이 판결문에서 직접 가져와요.</p>
+  <h1>판례 카드</h1>
+  <p class="lead">교재는 판결요지(법리)만, 판결문은 법리 다음에 사실을 흩어 놓아요. 판례 카드는 쟁점마다 <b>사실관계 → 법리 → 결론</b> 순서로 다시 세우고, 모든 줄에 판결문 문단 번호를 달아요. 법리 문장은 옮겨 적지 않고 판결문에서 직접 잘라 와요. 사건번호를 넣으면 엔진이 대법원 판결과 원심·제1심(법제처에 있으면)을 가져와 카드를 만들고, 문장마다 근거를 검사해요.</p>
+  <form class="mk" id="mk"><label class="lbl" for="no">사건번호로 카드 만들기</label><input id="no" placeholder="예: 2005다58656" autocomplete="off"><button class="go" id="go">만들기</button><span class="note" id="mkNote" style="margin:0"></span></form>
   <div class="row" id="pick" role="group" aria-label="판례 고르기"></div>
   <div class="wrap">
     <article class="card" id="card" aria-live="polite"><p class="note">판결문을 불러오는 중…</p></article>
@@ -100,6 +115,7 @@ summary{cursor:pointer;color:var(--muted);font-size:14px}
   </div>
 </main>
 
+<script src="config.js"></script>
 <script type="module">
 import { parseText, lawGoText } from './jd-core.mjs';
 import { termCheck } from './legal-terms.mjs';
@@ -221,93 +237,148 @@ const CARDS = [
 /* ---------- 화면 ---------- */
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-let cur = 0, doc = null, caseData = null;
-const cache = {};
+const CFG = window.APP_CONFIG && window.APP_CONFIG.supabaseUrl && window.APP_CONFIG.supabaseAnonKey ? window.APP_CONFIG : null;
+const MASKS = Object.fromEntries(CARDS.filter(c => c.mask).map(c => [c.no, c.mask]));   // 법제처 전문에 비실명 처리가 빠진 이름
+let session = null, view = null, blocks = new Map(), stats;
+let INDEX = {};   // 사건번호 → 교재 단원·앱 장면(tools/case_index.js)
 
-async function load(no) {
-  if (cache[no]) return cache[no];
-  const r = await fetch(`/api/case?no=${encodeURIComponent(no)}`);
+async function loadScript(src) { return new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); }); }
+async function headers() { const h = { 'Content-Type': 'application/json' }; if (session) h.Authorization = 'Bearer ' + session.access_token; return h; }
+const hide = (no, t) => (MASKS[no] || []).reduce((s, m) => s.split(m).join('○○○'), String(t || ''));
+
+// 사람이 쓴 시안: 판결문을 받아 엔진 카드와 같은 꼴로 바꾼다
+async function humanView(h) {
+  const r = await fetch(`/api/case?no=${encodeURIComponent(h.no)}`);
   const c = (r.headers.get('content-type') || '').includes('json') ? await r.json() : { error: '판결문 서버(/api)에 닿지 못했어요.' };
   if (c.error) throw new Error(c.error);
-  const masks = (CARDS.find(x => x.no === no) || {}).mask || [];
-  const hide = t => masks.reduce((s, m) => s.split(m).join('○○○'), String(t || ''));
-  const d = parseText(hide(lawGoText(c)), { id: 'd1', paragraphLines: true });
-  // 당사자 칸을 d1-0으로
-  d.blocks.unshift({ id: 'd1-0', kind: 'p', text: '[당사자 칸] ' + d.meta.join(' / ') });
-  return (cache[no] = { c, d });
+  const d = parseText(hide(h.no, lawGoText(c)), { id: 'd1', paragraphLines: true });
+  const L = x => ({ t: x.t, cites: x.c, ...(x.key === false ? { key: false } : { key: true }) });
+  return {
+    human: true, no: h.no, summary: c.summary || '',
+    docs: [{ id: 'd1', role: '대법원', court: c.court, date: c.date, no: c.no, name: c.name, meta: d.meta, blocks: d.blocks }],
+    card: {
+      one: h.one, people: h.people.map(p => ({ id: p.id, label: p.label, sub: p.sub })),
+      edges: h.edges.map(e => ({ a: e.a, b: e.b, label: e.label.replace('\n', ' '), kind: e.dash ? '대위' : e.noArrow ? '계약' : '청구', cites: e.c })),
+      issues: h.issues.map(is => ({ q: is.q, unit: is.unit, facts: is.facts.map(L), law: is.law.map(l => ({ c: l.c, from: l.from || '', to: l.to || '' })), apply: is.apply.map(L), result: L(is.result) })),
+      final: L(h.final), miss: h.miss.map(L), gaps: []
+    }
+  };
 }
-const blockOf = id => doc.blocks.find(b => b.id === id);
-// law 항목: 판결문 문단에서 from~to를 잘라 온다(못 찾으면 문단 전체와 함께 표시)
+
+// 법리: 판결문 문단에서 from~to를 잘라 온다(못 찾으면 문단 전체와 함께 표시)
 function lawText(x) {
-  const b = blockOf(x.c); if (!b) return { text: '', ok: false };
+  const b = blocks.get(x.c); if (!b) return { text: '', ok: false };
   let t = b.text, ok = true;
   if (x.from) { const i = t.indexOf(x.from); if (i < 0) ok = false; else t = t.slice(i); }
   if (x.to) { const j = t.indexOf(x.to); if (j < 0) ok = false; else t = t.slice(0, j + x.to.length); }
+  if (!ok) t = b.text;
   return { text: t.replace(/\s+/g, ' ').trim(), ok };
 }
 // 판결요지와 같은 문장인지(글자 두 개씩 겹치는 비율, 코드로 계산)
 const bigrams = s => { const t = s.replace(/[^가-힣0-9]/g, ''), m = new Map(); for (let i = 0; i < t.length - 1; i++) { const g = t.slice(i, i + 2); m.set(g, (m.get(g) || 0) + 1); } return m; };
 function overlap(a, b) { const A = bigrams(a), B = bigrams(b); let n = 0, na = 0; for (const [g, k] of A) { na += k; n += Math.min(k, B.get(g) || 0); } return na ? n / na : 0; }
-function summaryParts(c) { return String(c.summary || '').replace(/<br\s*\/?>/g, '\n').split(/\n+|(?=\[\d+\])|(?=(?:^|\s)[가-하]\.\s)/).map(s => s.trim()).filter(s => s.length > 15); }
+function summaryParts(t) { return String(t || '').replace(/<br\s*\/?>/g, '\n').split(/\n+|(?=\[\d+\])|(?=(?:^|\s)[가-하]\.\s)/).map(s => s.trim()).filter(s => s.length > 15); }
 
 const chips = ids => (ids || []).map(id => `<button class="chip" data-c="${esc(id)}">${esc(id)}</button>`).join('');
-function check(t, ids) {   // 근거가 있는지, 민감어가 근거와 다른지(코드)
-  const srcs = (ids || []).map(blockOf).filter(Boolean);
-  const missing = (ids || []).filter(id => !blockOf(id));
-  const w = srcs.length ? termCheck(t, srcs.map(b => ({ text: b.text }))) : [];
-  stats.cites += (ids || []).length; stats.missing += missing.length; stats.terms += w.length;
-  return (missing.length ? ` <span class="bad">없는 문단: ${esc(missing.join(', '))}</span>` : '') + w.map(x => ` <span class="${x.hard ? 'bad' : 'warn'}">민감어 ${x.hard ? '불일치' : '확인'}: ${esc(x.msg)}</span>`).join('');
+// 문장 하나의 검사 표시: 근거 번호가 있는지·민감어(코드), 검증 에이전트 판정(엔진 카드)
+const VNAME = { supported: '근거와 맞아요', partial: '근거가 일부만 뒷받침해요', unsupported: '근거와 달라요', 'no-cite': '근거 번호가 없어요', 'bad-cite': '없는 번호를 댔어요', 'term-mismatch': '민감어가 근거와 달라요', unchecked: '판정하지 못했어요' };
+function check(x) {
+  const ids = x.cites || [];
+  const srcs = ids.map(id => blocks.get(id)).filter(Boolean);
+  const missing = ids.filter(id => !blocks.has(id));
+  const w = srcs.length ? termCheck(x.t || x.label || '', srcs.map(b => ({ text: b.text }))) : [];
+  stats.cites += ids.length; stats.missing += missing.length; stats.terms += w.length;
+  let v = '';
+  if (x.verdict) { stats.judged++; if (x.ok) stats.ok++; v = x.ok ? ` <span class="vk y" title="${esc(x.note || '')}">✓</span>` : ` <span class="vk n">! ${esc(VNAME[x.verdict] || x.verdict)}${x.note && x.verdict !== 'bad-cite' ? `: ${esc(x.note)}` : ''}</span>`; }
+  return v + (missing.length && x.verdict !== 'bad-cite' ? ` <span class="bad">없는 문단: ${esc(missing.join(', '))}</span>` : '') + w.map(t => ` <span class="${t.hard ? 'bad' : 'warn'}">민감어 ${t.hard ? '불일치' : '확인'}: ${esc(t.msg)}</span>`).join('');
 }
-let stats;
+const li = x => `<li>${esc(x.t)} ${chips(x.cites)}${check(x)}</li>`;
 
+// 관계도: 사람 수에 따라 자리를 정하고, 선은 상자 가장자리에서 끊는다
+const W = 150, H = 46;
+const SLOTS = { 1: [[225, 102]], 2: [[20, 102], [430, 102]], 3: [[20, 102], [430, 20], [430, 185]], 4: [[20, 20], [430, 20], [430, 185], [20, 185]], 5: [[20, 20], [430, 20], [430, 185], [20, 185], [225, 102]] };
+function wrap(t, n = 11) { const out = []; let cur = ''; for (const w of String(t).split(' ')) { if (cur && (cur + ' ' + w).length > n) { out.push(cur); cur = w; } else cur = cur ? cur + ' ' + w : w; } if (cur) out.push(cur); return out.slice(0, 3); }
 function diagram(card) {
-  const P = Object.fromEntries(card.people.map(p => [p.id, p])), W = 150, H = 46;
-  const lab = e => { const [x, y, a] = e.l, lines = e.label.split('\n'); return `<text class="lab" x="${x}" y="${y - (lines.length - 1) * 8}" text-anchor="${a}">${lines.map((t, i) => `<tspan x="${x}" dy="${i ? 16 : 0}">${esc(t)}</tspan>`).join('')}</text>`; };
-  const edge = e => { const [x1, y1, x2, y2] = e.p; return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="${e.dash ? 'dash' : ''}" ${e.noArrow ? '' : `marker-end="url(#ar)"`}/>${lab(e)}`; };
-  return `<svg class="dia" viewBox="0 0 600 250" role="img" aria-label="${esc(card.edges.map(e => `${P[e.a].label}(${P[e.a].sub})에서 ${P[e.b].label}(${P[e.b].sub})로: ${e.label.replace('\n', ' ')}`).join('. '))}">
+  const ppl = card.people.slice(0, 5), slots = SLOTS[ppl.length] || SLOTS[5];
+  const P = Object.fromEntries(ppl.map((p, i) => [p.id, { ...p, x: slots[i][0], y: slots[i][1], cx: slots[i][0] + W / 2, cy: slots[i][1] + H / 2 }]));
+  const edges = card.edges.filter(e => P[e.a] && P[e.b]), seen = {};
+  const cut = (a, b) => { const dx = b.cx - a.cx, dy = b.cy - a.cy, k = 1 / Math.max(Math.abs(dx) / (W / 2 + 6), Math.abs(dy) / (H / 2 + 6)); return [a.cx + dx * k, a.cy + dy * k]; };
+  const svgEdges = edges.map(e => {
+    const A = P[e.a], B = P[e.b], pair = [e.a, e.b].sort().join('|'), n = seen[pair] = (seen[pair] || 0) + 1;
+    const [U, V] = e.a < e.b ? [A, B] : [B, A];   // 옆으로 비낄 방향은 두 사람의 정해진 순서로(선 방향이 반대여도 같은 기준)
+    const dx = V.cx - U.cx, dy = V.cy - U.cy, len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len;
+    const sh = (n - 1) * 22 * (n % 2 ? 1 : -1);   // 같은 두 사람 사이 두 번째 선은 옆으로
+    const [x1, y1] = cut(A, B), [x2, y2] = cut(B, A);
+    const o = [x1 + nx * sh, y1 + ny * sh, x2 + nx * sh, y2 + ny * sh];
+    // 라벨은 선의 바깥쪽에: 첫 선은 법선 방향, 옆으로 비낀 선은 비낀 쪽으로 더 밀어 둔다
+    const dir = n === 1 ? 1 : Math.sign(sh), off = sh + dir * 12, tt = n === 1 ? 0.5 : 0.64, mx = x1 + (x2 - x1) * tt, my = y1 + (y2 - y1) * tt;   // 비낀 선의 라벨은 끝 쪽으로 옮겨 다른 라벨과 겹치지 않게
+    const lx = mx + nx * off, ly = my + ny * off + (Math.abs(nx) > 0.7 ? 0 : (ny * dir > 0 ? 8 : -2));
+    const lines = wrap(e.label), anchor = Math.abs(nx) > 0.7 ? (nx * dir > 0 ? 'start' : 'end') : 'middle';
+    return `<line x1="${o[0]}" y1="${o[1]}" x2="${o[2]}" y2="${o[3]}" class="${e.kind === '대위' ? 'dash' : ''}" ${e.kind === '계약' ? '' : 'marker-end="url(#ar)"'}/>` +
+      `<text class="lab" x="${lx}" y="${ly - (lines.length - 1) * 7}" text-anchor="${anchor}">${lines.map((t, i) => `<tspan x="${lx}" dy="${i ? 15 : 0}">${esc(t)}</tspan>`).join('')}</text>`;
+  }).join('');
+  return `<svg class="dia" viewBox="0 0 600 250" role="img" aria-label="${esc(edges.map(e => `${P[e.a].label}(${P[e.a].sub})에서 ${P[e.b].label}(${P[e.b].sub})로: ${e.label}`).join('. '))}">
     <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
-    ${card.edges.map(edge).join('')}
-    ${card.people.map(p => `<rect x="${p.x}" y="${p.y}" width="${W}" height="${H}" rx="10"/><text x="${p.x + W / 2}" y="${p.y + 19}" text-anchor="middle" font-weight="600">${esc(p.label)}</text><text class="sub" x="${p.x + W / 2}" y="${p.y + 36}" text-anchor="middle">${esc(p.sub)}</text>`).join('')}
+    ${svgEdges}
+    ${ppl.map(p => { const q = P[p.id]; return `<rect x="${q.x}" y="${q.y}" width="${W}" height="${H}" rx="10"/><text x="${q.cx}" y="${q.y + 19}" text-anchor="middle" font-weight="600">${esc(p.label)}</text><text class="sub" x="${q.cx}" y="${q.y + 36}" text-anchor="middle">${esc(String(p.sub).slice(0, 14))}</text>`; }).join('')}
   </svg>`;
 }
 
+function unitsHTML(no, card) {
+  const idx = INDEX[no] || [];
+  if (idx.length) return idx.map(u => `<a class="unit" href="./?scene=${encodeURIComponent(u.scene)}" title="앱에서 이 장면 열기">교재 ${esc(u.chapter)} · ${esc(u.pages || u.unit)} → 앱 장면 「${esc(u.title)}」</a>`).join('');
+  return '<span class="unit">교재 장면에는 없는 판례예요</span>';
+}
+const WHO = { 법제처: '법제처', 코드: '코드', AI: 'AI', 검사: '검사' };
+
 function renderCard() {
-  const card = CARDS[cur], { c } = caseData; stats = { cites: 0, missing: 0, terms: 0, law: 0, lawOk: 0, sum: 0 };
-  const sums = summaryParts(c);
+  const { card, docs } = view, top = docs[0];
+  stats = { cites: 0, missing: 0, terms: 0, law: 0, lawOk: 0, sum: 0, judged: 0, ok: 0 };
+  const sums = summaryParts(view.summary);
   const issues = card.issues.map((is, i) => {
     const facts = is.facts.filter(f => f.key !== false), side = is.facts.filter(f => f.key === false);
     const laws = is.law.map(x => {
       const { text, ok } = lawText(x); stats.law++; if (ok) stats.lawOk++;
-      const best = sums.map((s, k) => ({ k, v: overlap(text, s) })).sort((a, b) => b.v - a.v)[0];
-      const isSum = best && best.v >= 0.8; if (isSum) stats.sum++;
-      stats.cites++; if (!blockOf(x.c)) stats.missing++;
-      return `<div class="quote">${esc(text) || '<span class="bad">판결문에서 문장을 찾지 못했어요</span>'} ${chips([x.c])}${ok ? '' : ' <span class="bad">자르는 말을 못 찾아 문단 전체를 보여 줘요</span>'}${isSum ? ` <span class="ok">판결요지와 같은 문장(겹침 ${Math.round(best.v * 100)}%)</span>` : ''}</div>`;
+      const best = Math.max(0, ...sums.map(s => overlap(text, s)));
+      if (best >= 0.8) stats.sum++;
+      stats.cites++; if (!blocks.has(x.c)) stats.missing++;
+      return `<div class="quote">${esc(text) || '<span class="bad">판결문에서 문장을 찾지 못했어요</span>'} ${chips([x.c])}${ok ? '' : ' <span class="bad">자르는 말을 못 찾아 문단 전체를 보여 줘요</span>'}${best >= 0.8 ? ` <span class="ok">판결요지와 같은 문장(겹침 ${Math.round(best * 100)}%)</span>` : ''}</div>`;
     }).join('');
     return `<section class="issue"><h3>쟁점 ${i + 1}${is.unit ? ` <span class="unit">교재 ${esc(is.unit)}</span>` : ''}</h3><p class="q">${esc(is.q)}</p>
-      <div class="step"><span class="k fact">사실관계</span><div><ul>${facts.map(f => `<li>${esc(f.t)} ${chips(f.c)}${check(f.t, f.c)}</li>`).join('')}</ul>
-        ${side.length ? `<details><summary>곁가지 사실 ${side.length}개 (이 쟁점의 결론에는 쓰이지 않아요)</summary><ul>${side.map(f => `<li>${esc(f.t)} ${chips(f.c)}${check(f.t, f.c)}</li>`).join('')}</ul></details>` : ''}</div></div>
+      <div class="step"><span class="k fact">사실관계</span><div><ul>${facts.map(li).join('')}</ul>
+        ${side.length ? `<details><summary>곁가지 사실 ${side.length}개 (이 쟁점의 결론에는 쓰이지 않아요)</summary><ul>${side.map(li).join('')}</ul></details>` : ''}</div></div>
       <div class="step"><span class="k law">법리</span><div>${laws}</div></div>
-      <div class="step"><span class="k end">결론</span><div><ul>${is.apply.map(a => `<li>${esc(a.t)} ${chips(a.c)}${check(a.t, a.c)}</li>`).join('')}<li><b>${esc(is.result.t)}</b> ${chips(is.result.c)}${check(is.result.t, is.result.c)}</li></ul></div></div>
+      <div class="step"><span class="k end">결론</span><div><ul>${is.apply.map(li).join('')}<li><b>${esc(is.result.t)}</b> ${chips(is.result.cites)}${check(is.result)}</li></ul></div></div>
     </section>`;
   }).join('');
-  const final = `<div class="final"><h3>사건의 결론</h3><p style="margin:4px 0 0">${esc(card.final.t)} ${chips(card.final.c)}${check(card.final.t, card.final.c)}</p></div>`;
-  const miss = `<div class="miss"><h3>판결요지만 보면 놓치는 것</h3><ul style="margin:0;padding-left:18px">${card.miss.map(m => `<li>${esc(m.t)} ${chips(m.c)}${check(m.t, m.c)}</li>`).join('')}</ul><p class="note">사람이 정리한 문장이에요. 근거 문단과 함께 읽어 주세요.</p></div>`;
-  const used = new Set(); JSON.stringify(card).replace(/"(d1-\d+)"/g, (m, id) => used.add(id));
-  $('card').innerHTML = `<div class="head"><h2>대법원 ${esc(c.date)} 선고 ${esc(c.no)} 판결 <span class="note">[${esc(c.name)}]</span></h2>
-      <p class="one">${esc(card.one)}</p><div class="units">${card.units.map(u => `<span class="unit">${esc(u)}</span>`).join('')}</div>${diagram(card)}
-      <p class="note">점선은 다른 사람의 권리를 대신 행사(대위)한 것이에요. 화살표 라벨의 근거: ${card.edges.map(e => chips(e.c)).join(' ')}</p></div>
+  const edgeChecks = card.edges.map(e => check({ ...e, t: e.label })).join('');
+  const final = `<div class="final"><h3>사건의 결론</h3><p style="margin:4px 0 0">${esc(card.final.t)} ${chips(card.final.cites)}${check(card.final)}</p></div>`;
+  const miss = `<div class="miss"><h3>판결요지만 보면 놓치는 것</h3><ul style="margin:0;padding-left:18px">${card.miss.map(li).join('')}</ul>
+    ${(card.gaps || []).length ? `<h3 class="gaps">판결문에 적혀 있지 않은 것</h3><ul style="margin:0;padding-left:18px">${card.gaps.map(g => `<li>${esc(g)}</li>`).join('')}</ul>` : ''}
+    <p class="note">${view.human ? '사람이 정리한 문장이에요.' : 'AI가 쓴 문장이에요.'} 근거 문단과 함께 읽어 주세요.</p></div>`;
+  const used = new Set(); JSON.stringify(card).replace(/"(d\d-\d+)"/g, (m, id) => used.add(id));
+  const lower = docs.slice(1);
+  $('card').innerHTML = `<div class="head"><h2>${esc(top.court)} ${esc(top.date)} 선고 ${esc(top.no)} 판결 <span class="note">[${esc(top.name)}]</span></h2>
+      <p class="note" style="margin:2px 0 0">${view.human ? '사람이 쓴 시안' : `엔진이 만든 카드 · ${esc(String(view.made || '').slice(0, 10))}`} · 판결문 ${docs.length}개${lower.length ? `(${lower.map(d => `${esc(d.role)} ${esc(d.court)}`).join(', ')})` : ''}</p>
+      <p class="one">${esc(card.one)}</p><div class="units">${unitsHTML(view.no, card)}</div>${diagram(card)}
+      <p class="note">점선은 다른 사람의 권리를 대신 행사(대위)한 것이에요. 관계선의 근거: ${card.edges.map(e => chips(e.cites)).join(' ')}${edgeChecks}</p></div>
     ${issues}${final}${miss}
-    <div class="checks"><h3>코드가 확인한 것</h3><ul>
+    <div class="checks"><h3>코드와 검사가 확인한 것</h3><ul>
       <li>근거 문단 번호 ${stats.cites}개 중 판결문에 없는 번호 ${stats.missing}개 ${stats.missing ? '<span class="bad">확인 필요</span>' : '<span class="ok">모두 있어요</span>'}</li>
-      <li>법리 문장 ${stats.law}개를 판결문에서 직접 가져왔어요(자르는 말 확인 ${stats.lawOk}/${stats.law}). 그중 법제처 판결요지와 같은 문장 ${stats.sum}개.</li>
-      <li>민감어 검사(사실·결론 문장과 근거 문단 비교): ${stats.terms ? `<span class="warn">경고 ${stats.terms}개</span>` : '<span class="ok">경고 없음</span>'} · <a href="terms.html">검사 규칙</a></li>
-      <li>판결문 문단 ${doc.blocks.length - 1}개 중 이 카드가 쓴 문단 ${used.size}개(오른쪽에 선으로 표시).</li>
-    </ul><p class="note">사실·결론 문장은 사람이 쓴 시안이에요. 엔진으로 만들 때는 이 문장을 AI가 쓰고, 위 검사와 검증 에이전트를 거쳐요.</p></div>`;
+      <li>법리 문장 ${stats.law}개를 판결문에서 직접 잘라 왔어요(자르는 말 확인 ${stats.lawOk}/${stats.law}). 그중 법제처 판결요지와 같은 문장 ${stats.sum}개.</li>
+      ${stats.judged ? `<li>검증 에이전트: 문장 ${stats.judged}개 중 근거와 맞음 ${stats.ok}개${stats.judged - stats.ok ? ` · <span class="bad">확인 필요 ${stats.judged - stats.ok}개</span>(문장 옆 ! 표시)` : ' <span class="ok">모두 맞아요</span>'}</li>` : ''}
+      <li>민감어 검사(문장과 근거 문단 비교): ${stats.terms ? `<span class="warn">경고 ${stats.terms}개</span>` : '<span class="ok">경고 없음</span>'} · <a href="terms.html">검사 규칙</a></li>
+      <li>판결문 문단 ${blocks.size - docs.length}개 중 이 카드가 쓴 문단 ${used.size}개(오른쪽에 선으로 표시).</li>
+    </ul>
+    ${view.work ? `<h3 style="margin-top:12px">작업 기록</h3><ul class="work">${view.work.map(w => `<li><span class="who">${esc(WHO[w.who] || w.who)}</span><span>${esc(w.msg)}</span></li>`).join('')}</ul>` : ''}
+    <p class="note">${view.human ? '사실·결론 문장은 사람이 쓴 시안이에요.' : '법제처가 판결문을 주고, 코드가 심급을 잇고 문단을 나누고, AI가 사실·결론 문장을 쓰고 법리 위치를 고르고, 검사가 문장마다 근거를 확인했어요.'}</p></div>`;
   renderDoc(used);
 }
 function renderDoc(used) {
-  $('dmeta').textContent = `${caseData.c.court} ${caseData.c.date} 선고 ${caseData.c.no} · 법제처 전문을 화면에서 문단으로 나눴어요`;
-  $('doc').innerHTML = doc.blocks.map(b => `<div class="blk ${b.kind === 'h' ? 'h' : ''} ${used.has(b.id) ? 'used' : ''}" id="b-${b.id}"><span class="id">${b.id}</span>${esc(b.text)}</div>`).join('');
+  $('dmeta').textContent = `법제처 전문을 화면에서 문단으로 나눴어요 · 판결문 ${view.docs.length}개`;
+  $('doc').innerHTML = view.docs.map(d => `<div class="dochead">${esc(d.id)} ${esc(d.role)} · ${esc(d.court)} ${esc(d.date)} 선고 ${esc(d.no)}</div>
+    <div class="blk ${used.has(d.id + '-0') ? 'used' : ''}" id="b-${d.id}-0"><span class="id">${d.id}-0</span>[당사자 칸] ${esc(hide(view.no, d.meta.join(' / ')))}</div>` +
+    d.blocks.map(b => `<div class="blk ${b.kind === 'h' ? 'h' : ''} ${used.has(b.id) ? 'used' : ''}" id="b-${b.id}"><span class="id">${b.id}</span>${esc(hide(view.no, b.text))}</div>`).join('')).join('');
 }
 function jump(id) {
   document.querySelectorAll('.blk.hl').forEach(e => e.classList.remove('hl'));
@@ -318,16 +389,57 @@ function jump(id) {
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (b) jump(b.dataset.c); });
 
-function renderPick() { $('pick').innerHTML = CARDS.map((c, i) => `<button class="lv" data-i="${i}" aria-pressed="${i === cur}">${esc(c.no)}</button>`).join(''); }
-$('pick').onclick = e => { const b = e.target.closest('[data-i]'); if (b) show(+b.dataset.i); };
-async function show(i) {
-  cur = i; renderPick(); history.replaceState(null, '', '#' + CARDS[i].no);
-  $('card').innerHTML = '<p class="note">판결문을 불러오는 중…</p>';
-  try { caseData = await load(CARDS[i].no); doc = caseData.d; renderCard(); }
-  catch (err) { $('card').innerHTML = `<p class="bad">판결문을 불러오지 못했어요: ${esc(err.message)}</p>`; }
+function setView(v) {
+  view = v; blocks = new Map();
+  for (const d of v.docs) { blocks.set(`${d.id}-0`, { text: `당사자 칸: ${d.meta.join(' / ')}` }); for (const b of d.blocks) blocks.set(b.id, b); }
+  renderCard();
 }
-const start = Math.max(0, CARDS.findIndex(c => '#' + c.no === decodeURIComponent(location.hash)));
-show(start);
+let made = [];   // 이 기기에서 연 엔진 카드 번호
+try { made = JSON.parse(localStorage.getItem('cc-cards') || '[]'); } catch (e) {}
+function renderPick(cur) {
+  $('pick').innerHTML = '<span class="lbl">사람이 쓴 시안</span>' + CARDS.map(c => `<button class="lv" data-no="${esc(c.no)}" aria-pressed="${c.no === cur}">${esc(c.no)}</button>`).join('') +
+    (made.length ? '<span class="lbl" style="margin-left:8px">엔진이 만든 카드</span>' + made.map(n => `<button class="lv" data-no="${esc(n)}" aria-pressed="${n === cur}">${esc(n)}</button>`).join('') : '');
+}
+$('pick').onclick = e => { const b = e.target.closest('[data-no]'); if (b) show(b.dataset.no); };
+function remember(no) { if (CARDS.some(c => c.no === no) || made.includes(no)) return; made = [no, ...made].slice(0, 20); try { localStorage.setItem('cc-cards', JSON.stringify(made)); } catch (e) {} }
+
+async function show(no) {
+  renderPick(no); history.replaceState(null, '', '#' + no);
+  $('card').innerHTML = '<p class="note">판결문을 불러오는 중…</p>'; $('doc').innerHTML = '';
+  const h = CARDS.find(c => c.no === no);
+  try {
+    if (h) return setView(await humanView(h));
+    const r = await fetch(`/api/card?no=${encodeURIComponent(no)}`);
+    const j = (r.headers.get('content-type') || '').includes('json') ? await r.json() : { error: '판례 서버(/api)에 닿지 못했어요.' };
+    if (r.status === 404) { $('card').innerHTML = `<p>${esc(no)}의 카드는 아직 없어요. 위 칸에서 <b>만들기</b>를 눌러 주세요(로그인 필요).</p>`; $('no').value = no; return; }
+    if (j.error) throw new Error(j.error);
+    remember(no); renderPick(no); setView(j);
+  } catch (err) { $('card').innerHTML = `<p class="bad">불러오지 못했어요: ${esc(err.message)}</p>`; }
+}
+
+const STEPS = ['법제처에서 대법원 판결을 가져와요', '원심·제1심 판결이 공개돼 있는지 찾아요', '판결문을 문단으로 나눠요', 'AI가 쟁점을 나누고 사실·결론 문장을 써요', '법리 문장을 판결문에서 잘라 와요', '검증 에이전트가 문장마다 근거를 확인해요'];
+$('mk').onsubmit = async e => {
+  e.preventDefault();
+  const no = $('no').value.replace(/\s+/g, '');
+  if (!no) return;
+  if (CARDS.some(c => c.no === no)) return show(no);
+  if (!session) { $('mkNote').innerHTML = CFG ? '카드를 만들려면 <a href="./">변리사 학습 화면</a> 위쪽에서 로그인해 주세요. 이미 만든 카드는 로그인 없이 볼 수 있어요.' : '이 화면에서는 로그인을 쓸 수 없어요.'; const r = await fetch(`/api/card?no=${encodeURIComponent(no)}`).catch(() => null); if (r && r.ok) show(no); return; }
+  $('go').disabled = true; renderPick(no); history.replaceState(null, '', '#' + no);
+  let k = 0; const tick = () => { $('card').innerHTML = `<p class="note">카드를 만드는 중이에요(1~3분 걸려요).</p><ul class="work">${STEPS.map((s, i) => `<li><span class="who">${i < k ? '✓' : i === k ? '…' : ''}</span><span>${esc(s)}</span></li>`).join('')}</ul>`; };
+  tick(); const timer = setInterval(() => { if (k < STEPS.length - 1) { k++; tick(); } }, 15000);
+  try {
+    const r = await fetch('/api/card', { method: 'POST', headers: await headers(), body: JSON.stringify({ no }) });
+    const t = await r.text(); let j; try { j = JSON.parse(t); } catch (err) { j = { error: r.status === 404 || r.status === 405 ? '판례 서버(/api)가 꺼져 있어요. 배포된 사이트에서 써 보세요.' : '결과를 읽지 못했어요.' }; }
+    if (j.error) throw new Error(j.error);
+    remember(no); renderPick(no); setView(j); $('mkNote').textContent = j.cached ? '전에 만든 카드를 보여 줘요.' : '';
+  } catch (err) { $('card').innerHTML = `<p class="bad">카드를 만들지 못했어요: ${esc(err.message)}</p>`; }
+  finally { clearInterval(timer); $('go').disabled = false; }
+};
+
+try { INDEX = await (await fetch('assets/case-index.json')).json(); } catch (e) {}
+if (CFG) { try { await loadScript('vendor/supabase-2.117.2.js'); const sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey); ({ data: { session } } = await sb.auth.getSession()); } catch (e) {} }
+$('mkNote').innerHTML = session ? '' : '만들기는 <a href="./">로그인</a>이 필요해요. 만든 카드는 누구나 볼 수 있어요.';
+show(decodeURIComponent(location.hash.slice(1)) || CARDS[0].no);
 </script>
 </body>
 </html>

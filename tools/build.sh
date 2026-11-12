@@ -4,6 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 node tools/check_scenes.js
+node tools/case_index.js   # 사건번호 → 교재 단원·앱 장면(판례 카드가 쓴다)
 rm -rf dist && mkdir -p dist/vendor
 cp index.html privacy.html shorts.html judgment.html notebook.html terms.html cards.html jd-core.mjs legal-terms.mjs dist/
 cp vendor/supabase-*.js dist/vendor/
