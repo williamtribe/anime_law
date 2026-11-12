@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>법률 용어 사전 — 판례 캐스팅</title>
+<meta name="description" content="판결문·조문에 자주 나오는데 일상 뜻과 다른 법률 용어, 그리고 AI 답에서 바뀌면 결론이 달라지는 말을 코드가 어떻게 검사하는지 보여 줘요.">
+<meta name="robots" content="noai, noimageai">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="판례 캐스팅">
+<meta property="og:title" content="법률 용어 사전 — 판례 캐스팅">
+<meta property="og:description" content="일상 뜻과 다른 법률 용어와, AI 답을 검사하는 민감어 규칙.">
+<meta property="og:image" content="https://anime-law.pages.dev/assets/og.jpg">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=IBM+Plex+Sans+KR:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#F7F8F6;--card:#FFFFFF;--ink:#1D2433;--muted:#5E6572;--line:#D9DCD6;
+  --accent:#0E6E66;--note-bg:#ECEEF2;--warn:#8A5A12;--bad:#B03A2E;--ok:#0E6E66;
+  box-sizing:border-box;color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --paper:#13161C;--card:#1B1F27;--ink:#E8EAEE;--muted:#9AA1AC;--line:#2C313A;
+  --accent:#4FB7AA;--note-bg:#252A33;--warn:#D9A55A;--bad:#E07A6C;--ok:#4FB7AA;color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --paper:#13161C;--card:#1B1F27;--ink:#E8EAEE;--muted:#9AA1AC;--line:#2C313A;
+  --accent:#4FB7AA;--note-bg:#252A33;--warn:#D9A55A;--bad:#E07A6C;--ok:#4FB7AA;color-scheme:dark;}
+*,*::before,*::after{box-sizing:inherit}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.65 "IBM Plex Sans KR",system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+main{max-width:1100px;margin:0 auto;padding:16px 16px 48px}
+h1{font:700 clamp(24px,5vw,32px)/1.2 "Gowun Batang","Nanum Myeongjo",serif;margin:0 0 4px}
+h2{font:700 18px/1.35 "Gowun Batang",serif;margin:0 0 10px}
+button,input,textarea,select{font:inherit;color:inherit}
+a{color:var(--accent)}
+.track{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:0 0 16px;flex-wrap:wrap}
+.track a{padding:8px 14px;text-decoration:none;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px}
+.track a[aria-current="page"]{color:var(--ink);border-bottom-color:var(--ink);font-weight:600}
+.lead{color:var(--muted);margin:0 0 18px;max-width:72ch}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;min-width:0;margin-bottom:14px}
+.note{font-size:13px;color:var(--muted);margin:6px 0 0}
+.rules{display:grid;gap:10px}
+@media(min-width:760px){.rules{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.rule{border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.rule b{display:block;margin-bottom:2px}
+.rule .sev{font-size:12px;border-radius:999px;padding:0 8px;border:1px solid currentColor}
+.sev.hard{color:var(--bad)}.sev.soft{color:var(--warn)}.sev.none{color:var(--muted)}
+.try{display:grid;gap:10px}
+@media(min-width:760px){.try{grid-template-columns:1fr 1fr}}
+label.f{display:grid;gap:4px;font-size:14px;color:var(--muted)}
+input[type=text],input[type=search],textarea,select{width:100%;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--card)}
+textarea{min-height:84px;resize:vertical}
+.out{margin-top:10px;border-radius:10px;padding:10px 12px;background:var(--note-bg);font-size:14.5px}
+.out .w{display:block}.out .w.hard{color:var(--bad);font-weight:600}.out .w.soft{color:var(--warn)}.out .pass{color:var(--ok);font-weight:600}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.lv{border:1px solid var(--line);background:transparent;border-radius:8px;padding:3px 10px;cursor:pointer;font-size:13.5px;line-height:1.5}
+.lv[aria-pressed="true"]{border-color:var(--ink);background:var(--ink);color:var(--paper)}
+.btn{border:1px solid var(--ink);background:transparent;border-radius:10px;padding:6px 12px;cursor:pointer;line-height:1.4}
+.btn.solid{background:var(--ink);color:var(--paper)}
+.btn:disabled{opacity:.45;cursor:default}
+.list{display:grid;gap:10px;margin-top:12px}
+@media(min-width:760px){.list{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.term{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--card);scroll-margin-top:16px}
+.term:target{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+.term h3{margin:0;font:600 17px/1.4 inherit;display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}
+.tag{font-size:12px;font-weight:500;border-radius:999px;padding:0 8px;border:1px solid var(--line);color:var(--muted)}
+.tag.effect{border-color:var(--warn);color:var(--warn)}.tag.modal,.tag.range{border-color:var(--bad);color:var(--bad)}.tag.custom{border-color:var(--accent);color:var(--accent)}
+.term p{margin:6px 0 0}
+.term .mis{font-size:14px;color:var(--muted)}
+.term .find{font-size:12.5px;color:var(--muted)}
+.term .act{margin-top:8px;display:flex;gap:6px}
+.hidden{display:none!important}
+table{border-collapse:collapse;width:100%;font-size:14px}
+td,th{border-bottom:1px solid var(--line);text-align:left;padding:6px 4px;vertical-align:top}
+.adm{display:grid;gap:10px}
+@media(min-width:760px){.adm{grid-template-columns:1fr 1fr}.adm .wide{grid-column:1/-1}}
+.err{color:var(--bad);font-size:14px;margin:6px 0 0}
+</style>
+</head>
+<body>
+<main>
+  <nav class="track" aria-label="학습 갈래"><a href="./">변리사 학습</a><a href="notebook.html">판결문 학습</a><a href="terms.html" aria-current="page">법률 용어 사전</a></nav>
+  <h1>법률 용어 사전</h1>
+  <p class="lead">판결문과 조문에는 일상 뜻과 다른 말이 많아요. 그중 몇몇은 한 글자만 바꿔도 결론이 달라져요. 판결문 노트는 이 사전으로 판결문의 용어에 풀이를 달고, AI가 쓴 답이 근거의 말을 바꿨는지 <b>코드로</b> 검사해요.</p>
+
+  <section class="card" aria-labelledby="h-rule">
+    <h2 id="h-rule">AI 답을 어떻게 검사하나</h2>
+    <p class="note" style="margin:0 0 10px">답의 문장마다 그 문장이 근거로 단 글(판결문 문단, 조문, 기사 원문 인용)만 가져와 글자로 비교해요. LLM 검증 에이전트가 맞다고 해도 코드가 틀림을 찾으면 틀림으로 바꿔요.</p>
+    <div class="rules">
+      <div class="rule"><b>조동사</b><span class="sev hard">다르면 틀림</span><p class="note">같은 동사에 붙은 한다(필요적)·할 수 있다(임의적)·하지 못한다(금지)를 조문과 비교해요.</p></div>
+      <div class="rule"><b>범위어</b><span class="sev hard">다르면 틀림</span><p class="note">같은 숫자에 붙은 이상·이하·초과·미만을 비교해요.</p></div>
+      <div class="rule"><b>효과어</b><span class="sev soft">다르면 확인 요청</span><p class="note">답에 쓴 말이 근거에 없고 짝(예: 무효 ↔ 대항하지 못한다)만 있으면 알려요. 반대해석은 맞을 수 있어 틀림으로 치지 않아요.</p></div>
+      <div class="rule"><b>풀이</b><span class="sev none">검사 안 함</span><p class="note">판결문과 답에 밑줄을 긋고, 누르면 뜻을 보여 줘요.</p></div>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="h-try">
+    <h2 id="h-try">직접 검사해 보기</h2>
+    <div class="try">
+      <label class="f">AI가 쓴 문장<textarea id="trySent">판결 당시 형법은 심신미약이면 형을 임의적으로 감경할 수 있었어요.</textarea></label>
+      <label class="f">근거(조문이나 판결문 문단)<textarea id="trySrc">②심신장애로 인하여 전항의 능력이 미약한 자의 행위는 형을 감경한다.</textarea></label>
+    </div>
+    <div class="row" style="margin-top:8px"><label class="row" style="gap:6px;font-size:14px"><input type="checkbox" id="tryStat" checked> 근거가 조문이에요(조동사 비교는 조문에서만 해요)</label></div>
+    <div class="out" id="tryOut" aria-live="polite"></div>
+    <p class="note">예: 위 문장은 발표에서 사람이 실제로 헷갈린 표현이에요. 2009년 당시 형법 제10조 제2항은 "감경한다"(필요적)였어요.</p>
+  </section>
+
+  <section class="card" aria-labelledby="h-list">
+    <h2 id="h-list">용어 <span class="note" id="count"></span></h2>
+    <div class="row"><input type="search" id="q" placeholder="용어나 뜻으로 찾기" aria-label="용어 찾기" style="max-width:320px"></div>
+    <div class="row" id="filters" role="group" aria-label="종류" style="margin-top:8px"></div>
+    <div class="list" id="list"></div>
+  </section>
+
+  <section class="card hidden" id="admCard" aria-labelledby="h-adm">
+    <h2 id="h-adm">용어 추가하기 <span class="note">관리자</span></h2>
+    <form class="adm" id="admForm">
+      <label class="f">용어<input type="text" id="aT" maxlength="20" required placeholder="예: 추심"></label>
+      <label class="f">판결문에서 찾을 말(쉼표로 나눠 6개까지)<input type="text" id="aFind" maxlength="140" placeholder="비우면 용어 그대로 찾아요. 예: 추심, 추심명령"></label>
+      <label class="f">종류<select id="aRule"><option value="gloss">풀이(검사 안 함)</option><option value="effect">효과어(짝과 바뀌면 확인 요청)</option></select></label>
+      <label class="f" id="aGroupWrap">짝 무리<select id="aGroup"></select></label>
+      <label class="f hidden" id="aNewWrap">새 무리 이름(영문 소문자·숫자·-)<input type="text" id="aNew" maxlength="20" placeholder="예: withdraw"></label>
+      <label class="f">헷갈리는 짝(보여 주기만 해요)<input type="text" id="aPair" maxlength="40" placeholder="예: 취소"></label>
+      <label class="f wide">법률 뜻(해요체, 200자)<textarea id="aLegal" maxlength="200" required></textarea></label>
+      <label class="f wide">흔한 오해(없으면 비워요)<textarea id="aMis" maxlength="200" style="min-height:56px"></textarea></label>
+      <div class="row wide"><button class="btn solid" id="aSave">추가하기</button><button type="button" class="btn hidden" id="aCancel">고치기 그만두기</button></div>
+      <p class="err wide" id="aErr" role="alert"></p>
+    </form>
+    <p class="note">추가한 용어는 서버에 저장되고 1분 안에 판결문 노트의 밑줄과 AI 답 검사에 함께 쓰여요. 코드에 있는 용어는 여기서 고칠 수 없어요(저장소의 <code>legal-terms.mjs</code>).</p>
+  </section>
+  <p class="note" id="admHint"></p>
+
+  <section class="card" aria-labelledby="h-not">
+    <h2 id="h-not">아직 검사하지 않는 말</h2>
+    <table><tbody id="notList"></tbody></table>
+    <p class="note">한계: 답이 낱말 자체를 바꾸면(예: "감경" 대신 "줄여 줄 수 있다") 조동사 비교가 같은 동사를 찾지 못해요. 그래서 LLM 검증 에이전트도 함께 둬요. 용어 후보는 판결문 590개(약 266만 자)에서 자주 나온 말과 형사 용어로 골랐어요.</p>
+  </section>
+</main>
+
+<script src="config.js"></script>
+<script type="module">
+import { TERMS, NOT_CHECKED, GROUPS, RULE_NAME, termCheck, useCustom } from './legal-terms.mjs';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const CFG=window.APP_CONFIG&&window.APP_CONFIG.supabaseUrl&&window.APP_CONFIG.supabaseAnonKey?window.APP_CONFIG:null;
+let session=null,admin=false,custom=[],filter='all',editing=null;
+
+/* 직접 검사해 보기 */
+function runTry(){
+  const w=termCheck($('trySent').value,[{text:$('trySrc').value,statute:$('tryStat').checked}]);
+  $('tryOut').innerHTML=w.length?w.map(x=>`<span class="w ${x.hard?'hard':'soft'}">${x.hard?'틀림':'확인'} · ${esc(x.msg)}</span>`).join(''):'<span class="pass">통과</span> <span class="note">근거와 다른 조동사·범위어·효과어가 없어요.</span>';
+}
+['trySent','trySrc','tryStat'].forEach(id=>$(id).addEventListener('input',runTry));
+
+/* 용어 목록 */
+const FILTERS=[['all','전체'],['effect','효과어'],['modal','조동사'],['range','범위어'],['gloss','풀이'],['custom','추가한 말']];
+function renderFilters(){$('filters').innerHTML=FILTERS.map(([k,n])=>`<button class="lv" data-f="${k}" aria-pressed="${filter===k}">${n}</button>`).join('');}
+$('filters').onclick=e=>{const b=e.target.closest('[data-f]');if(!b)return;filter=b.dataset.f;renderFilters();renderList();};
+function renderList(){
+  const q=$('q').value.trim();
+  const items=TERMS.filter(x=>(filter==='all'||(filter==='custom'?x.custom:x.rule===filter))&&(!q||[x.t,x.legal,x.misread,x.pair].join(' ').includes(q)));
+  $('count').textContent=`${TERMS.length}개 중 ${items.length}개${custom.length?` · 추가한 말 ${custom.length}개`:''}`;
+  $('list').innerHTML=items.map(x=>`<article class="term" id="t-${esc(x.t)}">
+    <h3>${esc(x.t)} <span class="tag ${x.rule}">${RULE_NAME[x.rule]}${x.rule==='effect'&&GROUPS[x.group]?' · '+esc(GROUPS[x.group]):x.rule==='effect'?' · '+esc(x.group):''}</span>${x.custom?'<span class="tag custom">추가한 말</span>':''}</h3>
+    ${x.pair?`<p class="note" style="margin:2px 0 0">↔ ${esc(x.pair)}</p>`:''}
+    <p>${esc(x.legal)}</p>${x.misread?`<p class="mis">주의: ${esc(x.misread)}</p>`:''}
+    ${x.custom?`<p class="find">찾을 말: ${esc((x.find||[x.t]).join(', '))}${x.at?` · ${esc(x.at)} 추가`:''}</p>`:''}
+    ${admin&&x.custom?`<div class="act"><button class="lv" data-edit="${esc(x.t)}">고치기</button><button class="lv" data-del="${esc(x.t)}">지우기</button></div>`:''}
+  </article>`).join('')||'<p class="note">찾는 용어가 없어요.</p>';
+}
+$('q').addEventListener('input',renderList);
+$('notList').innerHTML=NOT_CHECKED.map(x=>`<tr><th scope="row" style="white-space:nowrap">${esc(x.t)}</th><td>${esc(x.why)}</td></tr>`).join('');
+
+/* 관리자 */
+async function headers(){const h={'Content-Type':'application/json'};if(session)h.Authorization='Bearer '+session.access_token;return h;}
+function groupOptions(){
+  const extra=[...new Set(custom.filter(x=>x.group&&!GROUPS[x.group]).map(x=>x.group))];
+  $('aGroup').innerHTML=Object.entries(GROUPS).map(([k,n])=>`<option value="${k}">${esc(n)}</option>`).join('')+extra.map(k=>`<option value="${esc(k)}">${esc(k)}</option>`).join('')+'<option value="__new">새 무리 만들기</option>';
+}
+function syncForm(){const eff=$('aRule').value==='effect';$('aGroupWrap').classList.toggle('hidden',!eff);$('aNewWrap').classList.toggle('hidden',!(eff&&$('aGroup').value==='__new'));}
+$('aRule').onchange=syncForm;$('aGroup').onchange=syncForm;
+function resetForm(){editing=null;$('admForm').reset();$('aSave').textContent='추가하기';$('aCancel').classList.add('hidden');$('aErr').textContent='';syncForm();}
+$('aCancel').onclick=resetForm;
+async function post(body){
+  const r=await fetch('/api/terms',{method:'POST',headers:await headers(),body:JSON.stringify(body)});
+  const d=(r.headers.get('content-type')||'').includes('json')?await r.json():{error:`서버 오류(${r.status})`};
+  if(d.error){$('aErr').textContent=d.error;return false;}
+  custom=d.terms;useCustom(custom);groupOptions();renderList();return true;
+}
+$('admForm').onsubmit=async e=>{e.preventDefault();$('aErr').textContent='';
+  const group=$('aGroup').value==='__new'?$('aNew').value.trim():$('aGroup').value;
+  const term={t:$('aT').value,find:$('aFind').value,rule:$('aRule').value,group,pair:$('aPair').value,legal:$('aLegal').value,misread:$('aMis').value};
+  $('aSave').disabled=true;const ok=await post(editing?{op:'edit',from:editing,term}:{op:'add',term});$('aSave').disabled=false;
+  if(ok){const t=term.t.trim();resetForm();location.hash='t-'+t;}
+};
+$('list').onclick=async e=>{
+  const ed=e.target.closest('[data-edit]'),del=e.target.closest('[data-del]');
+  if(ed){const x=custom.find(y=>y.t===ed.dataset.edit);if(!x)return;editing=x.t;
+    $('aT').value=x.t;$('aFind').value=(x.find||[]).join(', ');$('aRule').value=x.rule;groupOptions();$('aGroup').value=x.group||'know';$('aPair').value=x.pair||'';$('aLegal').value=x.legal;$('aMis').value=x.misread||'';
+    $('aSave').textContent='고친 내용 저장';$('aCancel').classList.remove('hidden');syncForm();$('admCard').scrollIntoView({behavior:'smooth'});}
+  if(del){if(!confirm(`이 용어를 사전에서 지울까요? ${del.dataset.del}`))return;await post({op:'del',t:del.dataset.del});}
+};
+
+/* 시작 */
+renderFilters();runTry();renderList();
+async function loadScript(src){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=no;document.head.appendChild(s);});}
+if(CFG){try{await loadScript('vendor/supabase-2.117.2.js');const sb=window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseAnonKey);({data:{session}}=await sb.auth.getSession());}catch(e){}}
+try{
+  const r=await fetch('/api/terms',{headers:await headers(),cache:'no-store'});
+  if((r.headers.get('content-type')||'').includes('json')){const d=await r.json();custom=d.terms||[];admin=!!d.admin;useCustom(custom);}
+}catch(e){}
+groupOptions();syncForm();renderList();
+$('admCard').classList.toggle('hidden',!admin);
+$('admHint').innerHTML=admin?'':session?'용어 추가는 관리자 계정만 할 수 있어요.':'관리자는 <a href="./">로그인</a>하면 이 페이지에서 용어를 추가할 수 있어요.';
+if(location.hash){const el=document.getElementById(decodeURIComponent(location.hash.slice(1)));if(el)el.scrollIntoView({block:'center'});}
+</script>
+</body>
+</html>

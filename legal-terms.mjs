@@ -136,3 +136,36 @@ export function glossSpans(text) {
   return out.sort((a, b) => a.start - b.start);
 }
 export const termOf = t => TERMS.find(x => x.t === t);
+
+// 효과어 무리(관리자가 추가하는 효과어는 이 중 하나에 넣거나 새 무리를 만든다)
+export const GROUPS = { know: '선의·악의', presume: '추정·간주', void: '무효·취소·대항', end: '해제·해지', dismiss: '각하·기각', fault: '고의·과실', period: '소멸시효·제척기간' };
+export const RULE_NAME = { effect: '효과어', modal: '조동사', range: '범위어', gloss: '풀이' };
+
+// ---- 관리자가 추가한 용어(KV terms:custom). 코드의 용어는 바꾸지 않고, 추가한 것만 넣고 뺀다.
+const ESC = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const VARIANT = /^[가-힣A-Za-z0-9·()\s]{1,20}$/;
+// 꼴 검사·다듬기. 잘못되면 {error}
+export function cleanCustom(x) {
+  const t = String(x && x.t || '').replace(/\s+/g, ' ').trim();
+  if (!t || !VARIANT.test(t)) return { error: '용어는 20자 안의 한글·영문·숫자로 써 주세요.' };
+  const find = String(x.find || t).split(/[,，]/).map(v => v.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  if (!find.length || find.length > 6 || !find.every(v => VARIANT.test(v))) return { error: '찾을 말은 쉼표로 나눠 6개까지, 각각 20자 안으로 써 주세요.' };
+  const rule = x.rule === 'effect' ? 'effect' : 'gloss';
+  const group = String(x.group || '').trim();
+  if (rule === 'effect' && !/^[a-z0-9-]{1,20}$/.test(group)) return { error: '효과어는 짝 무리를 골라 주세요.' };
+  const legal = String(x.legal || '').trim(), misread = String(x.misread || '').trim(), pair = String(x.pair || '').trim();
+  if (!legal || legal.length > 200) return { error: '법률 뜻을 200자 안으로 써 주세요.' };
+  if (misread.length > 200 || pair.length > 40) return { error: '흔한 오해는 200자, 짝은 40자까지예요.' };
+  return { t, find, rule, ...(rule === 'effect' ? { group } : {}), legal, ...(misread ? { misread } : {}), ...(pair ? { pair } : {}) };
+}
+export const builtIn = t => TERMS.some(x => !x.custom && x.t === t);
+// 추가한 용어를 사전에 넣는다(먼저 넣었던 것은 빼고 다시 넣는다)
+export function useCustom(list) {
+  for (let i = TERMS.length - 1; i >= 0; i--) if (TERMS[i].custom) TERMS.splice(i, 1);
+  for (const raw of Array.isArray(list) ? list : []) {
+    const x = cleanCustom(raw);
+    if (x.error || builtIn(x.t)) continue;
+    TERMS.push({ ...x, custom: true, by: raw.by, at: raw.at, re: new RegExp(x.find.map(ESC).sort((a, b) => b.length - a.length).join('|'), 'g') });
+  }
+  return TERMS;
+}
