@@ -23,7 +23,7 @@ export function cleanNote(body) {
   for (const c of context) Object.assign(c, { quote: String((body.context.find(x => x && x.id === c.id) || {}).quote || '').slice(0, 600), quoteOk: (body.context.find(x => x && x.id === c.id) || {}).quoteOk === true });
   // 조문: 브라우저가 판결문에서 찾은 조문 이름과 기준일(가장 이른 선고일). 글은 서버가 법제처에서 가져온다(noteLaws).
   const lawsAt = /^\d{8}$/.test(String(body && body.lawsAt || '')) ? String(body.lawsAt) : '';
-  const lawLabels = (Array.isArray(body && body.laws) ? body.laws : []).map(x => String(x).replace(/\s+/g, ' ').trim()).filter(x => /^[가-힣·\s]{1,60} 제\d{1,4}조(의\d{1,3})?$/.test(x)).slice(0, 15);
+  const lawLabels = (Array.isArray(body && body.laws) ? body.laws : []).map(x => String(x).replace(/\s+/g, ' ').trim()).filter(x => /^[가-힣·\s]{1,60} 제\d{1,4}조(의\d{1,3})?$/.test(x)).slice(0, 10);
   return { docs, context, lawLabels, lawsAt, laws: [] };
 }
 
@@ -31,7 +31,7 @@ export function cleanNote(body) {
 export async function noteLaws(note, env, ctx) {
   if (!note.lawLabels.length || !note.lawsAt || !env.LAW_OC) return note;
   try {
-    const items = await statutesThenNow(note.lawLabels.join(', '), note.lawsAt, env, ctx, 15);
+    const items = await statutesThenNow(note.lawLabels.join(', '), note.lawsAt, env, ctx, 10);   // 바깥 요청 50번 한도 때문에 10개까지
     note.laws = items.filter(x => x.then || x.now).map((x, i) => ({ id: 's' + (i + 1), label: x.label, title: x.title || '', then: x.then || (x.thenMissing ? '(그날에는 시행되지 않던 조문이에요)' : '(가져오지 못했어요)'), thenFrom: x.thenFrom || '', now: x.now || '(가져오지 못했어요)', changed: !!x.changed }));
   } catch (e) {}
   return note;
