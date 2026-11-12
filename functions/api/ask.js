@@ -1,5 +1,5 @@
 // POST /api/ask {no, question, history?, context?, scene?} → 판결문(과 장면의 학습 자료)을 근거로 한 Claude의 답(글자 스트림)
-import { claudeKey, causeOf } from '../../server/key.mjs';
+import { claudeClient, causeOf } from '../../server/key.mjs';
 import Anthropic from '@anthropic-ai/sdk';
 import { CASE_NO, cachedCase, json } from '../../server/law.mjs';
 import { requireUser } from '../../server/auth.mjs';
@@ -62,7 +62,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
 
   const sources = await sceneSources(env, body.scene);
 
-  const client = new Anthropic({ apiKey: claudeKey(env) });
+  const client = claudeClient(env);
   const stream = client.beta.messages.stream({
     model: MODEL,
     max_tokens: 16000,

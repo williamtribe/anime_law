@@ -2,7 +2,7 @@
 // ① Claude가 웹 검색으로 사건번호 후보를 찾는다(근거 URL 필수, 지어내지 않기).
 // ② 서버(코드)가 후보마다 사건번호 형식을 검사하고 법제처에 공개된 판례인지 확인한다. 확인되지 않은 후보도 지우지 않고 그대로 알린다.
 // Claude가 검색하는 동안 연결이 끊기지 않게 공백을 조금씩 보내고, 마지막에 JSON을 보낸다.
-import { claudeKey, causeOf } from '../../server/key.mjs';
+import { claudeClient, causeOf } from '../../server/key.mjs';
 import Anthropic from '@anthropic-ai/sdk';
 import { CASE_NO, DETC_NO, AmbiguousCase, cachedCase, cachedDetc, json } from '../../server/law.mjs';
 import { requireUser } from '../../server/auth.mjs';
@@ -63,7 +63,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
   if (description.length > MAX_D) return json({ error: `설명은 ${MAX_D}자까지 쓸 수 있어요.` }, 400);
   const ctx = { waitUntil, origin: new URL(request.url).origin };
 
-  const client = new Anthropic({ apiKey: claudeKey(env) });
+  const client = claudeClient(env);
   const enc = new TextEncoder();
   const out = new ReadableStream({
     async start(ctrl) {
