@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>판례 카드 — 판례 캐스팅</title>
+<meta name="description" content="판례를 사실관계 → 법리 → 결론 순서로, 모든 줄에 판결문 문단 근거를 달아 보여 주는 판례 카드 시안이에요.">
+<meta name="robots" content="noai, noimageai">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="판례 캐스팅">
+<meta property="og:title" content="판례 카드 — 판례 캐스팅">
+<meta property="og:description" content="사실관계 → 법리 → 결론, 모든 줄에 판결문 근거.">
+<meta property="og:image" content="https://anime-law.pages.dev/assets/og.jpg">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=IBM+Plex+Sans+KR:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#F7F8F6;--card:#FFFFFF;--ink:#1D2433;--muted:#5E6572;--line:#D9DCD6;
+  --accent:#0E6E66;--mark:#FFF1B8;--note-bg:#ECEEF2;--warn:#8A5A12;--bad:#B03A2E;--ok:#0E6E66;
+  --fact:#3B4A8C;--law:#0E6E66;--end:#8A5A12;
+  box-sizing:border-box;color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --paper:#13161C;--card:#1B1F27;--ink:#E8EAEE;--muted:#9AA1AC;--line:#2C313A;
+  --accent:#4FB7AA;--mark:#4A4224;--note-bg:#252A33;--warn:#D9A55A;--bad:#E07A6C;--ok:#4FB7AA;
+  --fact:#93A2E6;--law:#4FB7AA;--end:#D9A55A;color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --paper:#13161C;--card:#1B1F27;--ink:#E8EAEE;--muted:#9AA1AC;--line:#2C313A;
+  --accent:#4FB7AA;--mark:#4A4224;--note-bg:#252A33;--warn:#D9A55A;--bad:#E07A6C;--ok:#4FB7AA;
+  --fact:#93A2E6;--law:#4FB7AA;--end:#D9A55A;color-scheme:dark;}
+*,*::before,*::after{box-sizing:inherit}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.7 "IBM Plex Sans KR",system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+main{max-width:1400px;margin:0 auto;padding:16px 16px 48px}
+h1{font:700 clamp(24px,5vw,32px)/1.2 "Gowun Batang","Nanum Myeongjo",serif;margin:0 0 4px}
+h2{font:700 19px/1.35 "Gowun Batang",serif;margin:0}
+h3{font:600 15px/1.4 inherit;margin:0}
+button{font:inherit;color:inherit}
+a{color:var(--accent)}
+.track{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:0 0 16px;flex-wrap:wrap}
+.track a{padding:8px 14px;text-decoration:none;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px}
+.lead{color:var(--muted);margin:0 0 14px;max-width:76ch}
+.note{font-size:13px;color:var(--muted);margin:6px 0 0}
+.lv{border:1px solid var(--line);background:transparent;border-radius:8px;padding:4px 12px;cursor:pointer;font-size:14px;line-height:1.5}
+.lv[aria-pressed="true"]{border-color:var(--ink);background:var(--ink);color:var(--paper)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.wrap{display:grid;gap:14px;margin-top:14px}
+@media(min-width:1000px){.wrap{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:start}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;min-width:0}
+.head .meta{color:var(--muted);font-size:14px}
+.one{font-size:17px;margin:8px 0 0}
+.units{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.unit{font-size:12.5px;border:1px solid var(--line);border-radius:999px;padding:1px 10px;color:var(--muted)}
+svg.dia{width:100%;height:auto;display:block;margin-top:10px}
+.dia text{fill:var(--ink);font:13px "IBM Plex Sans KR",sans-serif}
+.dia .sub{fill:var(--muted);font-size:11.5px}
+.dia .lab{font-size:12px}
+.dia rect{fill:var(--card);stroke:var(--ink);stroke-width:1.2}
+.dia line{stroke:var(--ink);stroke-width:1.3}
+.dia line.dash{stroke-dasharray:5 4;stroke:var(--accent)}
+.issue{border-top:1px solid var(--line);margin-top:16px;padding-top:14px}
+.issue .q{font-size:16.5px;font-weight:600;margin:4px 0 0}
+.step{display:grid;grid-template-columns:72px 1fr;gap:10px;margin-top:12px}
+.step .k{font-size:13px;font-weight:600;border-radius:8px;padding:2px 0;text-align:center;align-self:start;color:var(--paper)}
+.k.fact{background:var(--fact)}.k.law{background:var(--law)}.k.end{background:var(--end)}
+.step ul{margin:0;padding-left:18px}
+.step li{margin:2px 0}
+.quote{border-left:3px solid var(--law);padding:2px 0 2px 10px;margin:2px 0;font-family:"Gowun Batang",serif}
+.chip{display:inline-block;border:1px solid var(--line);border-radius:5px;padding:0 5px;font-size:11.5px;cursor:pointer;background:var(--note-bg);margin:0 1px;line-height:1.5;color:var(--ink)}
+.chip:hover{border-color:var(--accent)}
+.ok{color:var(--ok);font-size:12px}.bad{color:var(--bad);font-size:12px;font-weight:600}.warn{color:var(--warn);font-size:12px}
+details{margin-top:8px}
+summary{cursor:pointer;color:var(--muted);font-size:14px}
+.miss{background:var(--note-bg);border-radius:12px;padding:12px 14px;margin-top:16px}
+.miss h3{margin-bottom:4px}
+.final{margin-top:16px;border:2px solid var(--end);border-radius:12px;padding:10px 14px}
+.checks{margin-top:16px;font-size:13.5px}
+.checks li{margin:2px 0}
+.doc{max-height:80vh;overflow:auto;font-size:14.5px}
+@media(min-width:1000px){.docwrap{position:sticky;top:12px}}
+.blk{padding:4px 6px;border-radius:6px;margin:2px 0;scroll-margin-top:40px}
+.blk .id{font-size:11px;color:var(--muted);margin-right:6px}
+.blk.h{font-weight:600;margin-top:10px}
+.blk.hl{background:var(--mark)}
+.blk.used{border-left:3px solid var(--accent);padding-left:8px}
+.dmeta{color:var(--muted);font-size:13px;margin:0 0 8px}
+</style>
+</head>
+<body>
+<main>
+  <nav class="track" aria-label="학습 갈래"><a href="./">변리사 학습</a><a href="notebook.html">판결문 학습</a><a href="terms.html">법률 용어 사전</a></nav>
+  <h1>판례 카드 <span class="note" style="font-size:15px">시안</span></h1>
+  <p class="lead">교재는 판결요지(법리)만, 판결문은 법리 다음에 사실을 흩어 놓아요. 판례 카드는 쟁점마다 <b>사실관계 → 법리 → 결론</b> 순서로 다시 세우고, 모든 줄에 판결문 문단 번호를 달아요. 법리 문장은 사람이 옮겨 적지 않고 화면이 판결문에서 직접 가져와요.</p>
+  <div class="row" id="pick" role="group" aria-label="판례 고르기"></div>
+  <div class="wrap">
+    <article class="card" id="card" aria-live="polite"><p class="note">판결문을 불러오는 중…</p></article>
+    <div class="docwrap"><section class="card" aria-labelledby="h-doc"><h2 id="h-doc">판결문</h2><p class="dmeta" id="dmeta"></p><div class="doc" id="doc"></div></section></div>
+  </div>
+</main>
+
+<script type="module">
+import { parseText, lawGoText } from './jd-core.mjs';
+import { termCheck } from './legal-terms.mjs';
+
+/* ---------- 카드 데이터: 사실·적용·정리 문장은 사람이 쓴 것, law는 판결문에서 화면이 가져온다 ----------
+   c: 근거 문단(이 화면이 법제처 전문을 jd-core의 parseText로 나눈 번호). key:false인 사실은 '곁가지'로 접는다.
+   law: {c, from?, to?} — 그 문단에서 from부터 to까지(없으면 문단 전체)를 보여 준다. */
+const CARDS = [
+  {
+    no: '2001다52506',
+    one: '은행이 대출금을 갚으라고 하자, 돈을 빌린 회사 이사가 "회사가 은행에 받을 돈과 맞비기면(상계) 대출금은 없다"며 회사의 상계권을 대신 썼어요.',
+    units: ['교재 채권자대위 · 무자력 예외 60–61쪽', '교재 상계 · 고의 불법행위 165–168쪽'],
+    people: [
+      { id: 'bank', label: '원고', sub: '대출한 은행', x: 20, y: 100 },
+      { id: 'dir', label: '피고 1', sub: '회사 이사(대출받음)', x: 390, y: 20 },
+      { id: 'co', label: '피고 2', sub: '회사', x: 390, y: 185 }
+    ],
+    edges: [
+      { a: 'bank', b: 'dir', label: '대출금 1억 원 청구', c: ['d1-6'], p: [172, 104, 388, 40], l: [250, 58, 'middle'] },
+      { a: 'dir', b: 'co', label: '빌린 돈을 건넴\n(공장 매수대금)', c: ['d1-14'], p: [465, 68, 465, 183], l: [475, 118, 'start'] },
+      { a: 'co', b: 'bank', label: '부당이득반환채권(확정)', c: ['d1-6'], p: [388, 192, 172, 124], l: [282, 140, 'middle'] },
+      { a: 'dir', b: 'bank', label: '회사의 상계권 대위행사', dash: true, c: ['d1-13'], p: [388, 56, 172, 118], l: [312, 110, 'middle'] }
+    ],
+    issues: [
+      {
+        q: '이사가 회사에 대한 대변제청구권을 지키려고 회사의 상계권을 대신 쓸 때, 회사가 무자력이어야 하나요?',
+        unit: '채권자대위 60–61쪽',
+        facts: [
+          { t: '피고 1은 회사(피고 2)의 이사예요. 이사와 회사 사이에는 위임 규정이 준용돼요(상법 제382조 제2항).', c: ['d1-14'] },
+          { t: '피고 1은 회사의 공장 매수대금 일부를 마련하려고 은행에서 1억 원을 빌려 회사에 건넸어요.', c: ['d1-14'] },
+          { t: '그래서 피고 1은 회사 일을 처리하다 대출금 채무를 진 셈이 되어, 회사에 "이 빚을 나 대신 갚아 달라"고 할 수 있어요(대변제청구권, 민법 제688조 제2항 전단).', c: ['d1-14'] },
+          { t: '회사는 은행을 상대로 한 다른 소송(계약금반환청구)에서 부당이득반환채권 256,049,810원이 확정돼 있었어요.', c: ['d1-6'] },
+          { t: '피고 1은 대변제청구권을 지키려고 회사의 은행에 대한 상계권을 대신 행사한다고 주장했어요.', c: ['d1-13'] },
+          { t: '피고 1이 "대출금은 원고(양산시지부)로부터 돌려받아야 한다"고 한 말을 상계의 의사표시로 볼 수 있는지도 다퉈졌어요(제1점).', c: ['d1-6', 'd1-7'], key: false },
+          { t: '회사가 원심에서 직접 상계 의사표시를 했다는 판단도 다퉈졌지만, 결론에 영향이 없는 부가적 판단이라고 했어요(제4점).', c: ['d1-19'], key: false }
+        ],
+        law: [{ c: 'd1-15' }],
+        apply: [{ t: '회사의 자력을 따지지 않고, 피고 1은 회사의 상계권을 대위행사할 수 있어요. 그래서 대출원리금 채권이 모두 소멸했다는 원심 판단이 옳아요.', c: ['d1-14', 'd1-16'] }],
+        result: { t: '은행의 이 부분 상고이유는 받아들이지 않았어요.', c: ['d1-17'] }
+      },
+      {
+        q: '고의의 불법행위가 원인인 부당이득반환채무를, 그 가해자(은행)가 자기 채권과 맞비길 수 있나요?',
+        unit: '상계 165–168쪽',
+        facts: [
+          { t: '회사가 은행에 대해 가진 부당이득반환채권은 원인이 은행 쪽(양산시지부)의 고의의 불법행위였어요.', c: ['d1-10'] },
+          { t: '은행은 이 부당이득반환채무를 수동채권으로 삼아 상계하겠다고 했어요.', c: ['d1-10'] }
+        ],
+        law: [{ c: 'd1-9' }],
+        apply: [{ t: '같은 취지에서 은행의 상계를 허용하지 않은 원심은 옳아요(원심의 설명이 다소 미흡한 점은 있다고 했어요).', c: ['d1-10'] }],
+        result: { t: '은행의 이 부분 상고이유도 받아들이지 않았어요.', c: ['d1-11'] }
+      }
+    ],
+    final: { t: '상고 기각. 은행이 졌어요. 대출원리금 채권이 모두 소멸했다는 원심 판단이 그대로 유지돼요.', c: ['d1-2', 'd1-16', 'd1-21'] },
+    miss: [
+      { t: '교재 대위 단원은 "대변제청구권이면 무자력이 필요 없다"는 문장만 실어요. 실제 사건에서 두 권리를 잇는 것은 이사가 회사의 공장 매수대금을 위해 빌린 돈이라는 사실이에요. "왜 이 둘이 밀접한가"에 대한 답이 사실관계에 있어요.', c: ['d1-14'] },
+      { t: '같은 두 채권을 놓고 누가 상계하느냐에 따라 결과가 갈렸어요. 가해자인 은행의 상계는 막히고(쟁점 2), 이사가 대신 쓴 회사의 상계는 통했어요(쟁점 1). 교재는 두 쟁점을 다른 단원에 나눠 실어서 이 대비가 보이지 않아요.', c: ['d1-10', 'd1-16'] },
+      { t: '피고는 3명(피고 1 외 2인)인데, 셋째 피고의 역할은 이 판결문에 나오지 않아요.', c: ['d1-0'] }
+    ]
+  },
+  {
+    no: '88다카4253',
+    mask: ['서재명', '오중현'],   // 법제처 전문에 비실명 처리가 빠진 이름. 화면에서 가린다.
+    one: '임차인에게서 보증금반환채권을 넘겨받은 사람이, 임대인 대신 임차인에게 "건물을 비워 임대인에게 돌려줘라"라고 청구했어요.',
+    units: ['교재 채권자대위 · 무자력 예외 60–61쪽', '교재 채권양도 · 통지 때까지 생긴 사유 119–122쪽'],
+    people: [
+      { id: 'asg', label: '원고', sub: '보증금반환채권 양수인', x: 20, y: 100 },
+      { id: 'lor', label: '피고 1', sub: '임대인', x: 390, y: 20 },
+      { id: 'ten', label: '피고 2', sub: '임차인', x: 390, y: 185 }
+    ],
+    edges: [
+      { a: 'ten', b: 'asg', label: '보증금반환채권 양도', c: ['d1-7'], p: [388, 192, 172, 124], l: [282, 140, 'middle'] },
+      { a: 'asg', b: 'lor', label: '보증금(양수금) 청구', c: ['d1-15'], p: [172, 104, 388, 40], l: [250, 58, 'middle'] },
+      { a: 'lor', b: 'ten', label: '임대차\n(1년, 묵시 갱신)', noArrow: true, c: ['d1-8'], p: [465, 68, 465, 183], l: [475, 118, 'start'] },
+      { a: 'asg', b: 'ten', label: '임대인 대위 명도 청구', dash: true, c: ['d1-9'], p: [172, 140, 388, 214], l: [270, 214, 'middle'] }
+    ],
+    issues: [
+      {
+        q: '보증금반환채권 양도 통지를 받은 뒤 임대인과 임차인이 임대차를 갱신하면, 그 효과가 양수인에게도 미치나요?',
+        unit: '채권양도 119–122쪽',
+        facts: [
+          { t: '피고 1(임대인)과 피고 2(임차인)는 1984. 9. 10. 기간 1년으로 임대차계약을 맺었고, 묵시의 갱신으로 임대차가 이어지고 있었어요.', c: ['d1-8'] },
+          { t: '원고는 피고 2에게서 보증금반환채권을 넘겨받았고, 1986. 1. 11. 피고 1에게 양도 통지를 했어요.', c: ['d1-7', 'd1-8'] },
+          { t: '통지 당시에는 1985. 9. 10.의 묵시의 갱신으로 1986. 9. 9.까지 기간이 남아 있었어요.', c: ['d1-8'] },
+          { t: '원심은 피고들 사이의 임대차가 아직 기간이 남아 있다고 봤어요. 통지 뒤에 임대인과 임차인이 갱신·연장한 효과가 양수인에게도 미친다고 본 셈이에요.', c: ['d1-11'] }
+        ],
+        law: [{ c: 'd1-8', from: '원고에 대한 관계에서는', to: '할 것이다.' }],
+        apply: [{ t: '원고에 대한 관계에서 임대차는 1986. 9. 9.이 지나 끝났어요. 원심은 아직 기간이 남아 있다고 오해했어요.', c: ['d1-8', 'd1-11'] }],
+        result: { t: '이 점을 지적한 원고의 상고 논지는 이유 있어요.', c: ['d1-12'] }
+      },
+      {
+        q: '양수인이 임대인을 대위해 임차인에게 명도를 구할 때, 임대인이 무자력이어야 하나요?',
+        unit: '채권자대위 60–61쪽',
+        facts: [
+          { t: '원심은 원고의 "임대차계약 대위해지"가 효력이 없다고 보고, 피고 2에 대한 건물명도 청구를 받아들이지 않았어요.', c: ['d1-7'] },
+          { t: '임대인(피고 1)은 임차인에게서 건물을 돌려받는 것과 맞바꿔 보증금을 양수인에게 줘야 해요. 그런데 임대인은 임차인에게 명도를 청구하지 않고 있어요.', c: ['d1-9'] }
+        ],
+        law: [{ c: 'd1-9', from: '피고 1이 피고 2에 대하여 명도청구를 해태하고 있다면' }, { c: 'd1-10' }],
+        apply: [{ t: '원고는 피고 1을 대위해 피고 2에게 "건물을 임대인에게 명도하라"고 청구할 수 있고, 임대인의 자력은 상관없어요.', c: ['d1-9', 'd1-10'] }],
+        result: { t: '피고 2에 대한 청구를 기각한 원심 부분을 파기하고 서울고등법원에 돌려보냈어요.', c: ['d1-2', 'd1-13'] }
+      },
+      {
+        q: '양수인은 임대인에게 보증금을 바로 달라고 할 수 있나요?',
+        unit: '',
+        facts: [{ t: '원고는 소송을 낼 때 보증금을 곧바로 받을 수 있다는 전제로 피고 1에게 청구했어요.', c: ['d1-15'] }],
+        law: [{ c: 'd1-15', from: '피고 1로서는', to: '부당하다.' }],
+        apply: [{ t: '원심의 이유는 다르지만 피고 1에 대한 청구를 기각한 결론은 정당해요.', c: ['d1-15'] }],
+        result: { t: '피고 1에 대한 원고의 상고는 기각했어요.', c: ['d1-3', 'd1-15'] }
+      }
+    ],
+    final: { t: '임차인(피고 2)에 대한 명도 청구 부분은 원고가 이겨 다시 재판하게 됐고(파기환송), 임대인(피고 1)에 대한 보증금 청구는 원고가 졌어요(상고 기각).', c: ['d1-2', 'd1-3'] },
+    miss: [
+      { t: '원고가 명도를 구할 수 있게 된 근거는 "대위해지"가 아니라, 양수인에 대한 관계에서 임대차가 기간 만료로 끝났다는 점이에요. 원심은 대위해지가 효력이 없다고 했고, 대법원 판결 이유에는 대위해지에 대한 판단이 없어요.', c: ['d1-7', 'd1-8'] },
+      { t: '판결요지의 "가옥명도가 선 이행되어야"는 선이행의무라는 뜻이 아니에요. 같은 판결은 임대인이 명도와 상환으로(동시이행) 보증금을 주면 된다고 했어요.', c: ['d1-9', 'd1-15'] },
+      { t: '양수인은 임차인에게 "나에게" 명도하라가 아니라 "임대인에게" 명도하라고 청구했어요.', c: ['d1-9'] }
+    ]
+  }
+];
+
+/* ---------- 화면 ---------- */
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let cur = 0, doc = null, caseData = null;
+const cache = {};
+
+async function load(no) {
+  if (cache[no]) return cache[no];
+  const r = await fetch(`/api/case?no=${encodeURIComponent(no)}`);
+  const c = (r.headers.get('content-type') || '').includes('json') ? await r.json() : { error: '판결문 서버(/api)에 닿지 못했어요.' };
+  if (c.error) throw new Error(c.error);
+  const masks = (CARDS.find(x => x.no === no) || {}).mask || [];
+  const hide = t => masks.reduce((s, m) => s.split(m).join('○○○'), String(t || ''));
+  const d = parseText(hide(lawGoText(c)), { id: 'd1', paragraphLines: true });
+  // 당사자 칸을 d1-0으로
+  d.blocks.unshift({ id: 'd1-0', kind: 'p', text: '[당사자 칸] ' + d.meta.join(' / ') });
+  return (cache[no] = { c, d });
+}
+const blockOf = id => doc.blocks.find(b => b.id === id);
+// law 항목: 판결문 문단에서 from~to를 잘라 온다(못 찾으면 문단 전체와 함께 표시)
+function lawText(x) {
+  const b = blockOf(x.c); if (!b) return { text: '', ok: false };
+  let t = b.text, ok = true;
+  if (x.from) { const i = t.indexOf(x.from); if (i < 0) ok = false; else t = t.slice(i); }
+  if (x.to) { const j = t.indexOf(x.to); if (j < 0) ok = false; else t = t.slice(0, j + x.to.length); }
+  return { text: t.replace(/\s+/g, ' ').trim(), ok };
+}
+// 판결요지와 같은 문장인지(글자 두 개씩 겹치는 비율, 코드로 계산)
+const bigrams = s => { const t = s.replace(/[^가-힣0-9]/g, ''), m = new Map(); for (let i = 0; i < t.length - 1; i++) { const g = t.slice(i, i + 2); m.set(g, (m.get(g) || 0) + 1); } return m; };
+function overlap(a, b) { const A = bigrams(a), B = bigrams(b); let n = 0, na = 0; for (const [g, k] of A) { na += k; n += Math.min(k, B.get(g) || 0); } return na ? n / na : 0; }
+function summaryParts(c) { return String(c.summary || '').replace(/<br\s*\/?>/g, '\n').split(/\n+|(?=\[\d+\])|(?=(?:^|\s)[가-하]\.\s)/).map(s => s.trim()).filter(s => s.length > 15); }
+
+const chips = ids => (ids || []).map(id => `<button class="chip" data-c="${esc(id)}">${esc(id)}</button>`).join('');
+function check(t, ids) {   // 근거가 있는지, 민감어가 근거와 다른지(코드)
+  const srcs = (ids || []).map(blockOf).filter(Boolean);
+  const missing = (ids || []).filter(id => !blockOf(id));
+  const w = srcs.length ? termCheck(t, srcs.map(b => ({ text: b.text }))) : [];
+  stats.cites += (ids || []).length; stats.missing += missing.length; stats.terms += w.length;
+  return (missing.length ? ` <span class="bad">없는 문단: ${esc(missing.join(', '))}</span>` : '') + w.map(x => ` <span class="${x.hard ? 'bad' : 'warn'}">민감어 ${x.hard ? '불일치' : '확인'}: ${esc(x.msg)}</span>`).join('');
+}
+let stats;
+
+function diagram(card) {
+  const P = Object.fromEntries(card.people.map(p => [p.id, p])), W = 150, H = 46;
+  const lab = e => { const [x, y, a] = e.l, lines = e.label.split('\n'); return `<text class="lab" x="${x}" y="${y - (lines.length - 1) * 8}" text-anchor="${a}">${lines.map((t, i) => `<tspan x="${x}" dy="${i ? 16 : 0}">${esc(t)}</tspan>`).join('')}</text>`; };
+  const edge = e => { const [x1, y1, x2, y2] = e.p; return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="${e.dash ? 'dash' : ''}" ${e.noArrow ? '' : `marker-end="url(#ar)"`}/>${lab(e)}`; };
+  return `<svg class="dia" viewBox="0 0 600 250" role="img" aria-label="${esc(card.edges.map(e => `${P[e.a].label}(${P[e.a].sub})에서 ${P[e.b].label}(${P[e.b].sub})로: ${e.label.replace('\n', ' ')}`).join('. '))}">
+    <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+    ${card.edges.map(edge).join('')}
+    ${card.people.map(p => `<rect x="${p.x}" y="${p.y}" width="${W}" height="${H}" rx="10"/><text x="${p.x + W / 2}" y="${p.y + 19}" text-anchor="middle" font-weight="600">${esc(p.label)}</text><text class="sub" x="${p.x + W / 2}" y="${p.y + 36}" text-anchor="middle">${esc(p.sub)}</text>`).join('')}
+  </svg>`;
+}
+
+function renderCard() {
+  const card = CARDS[cur], { c } = caseData; stats = { cites: 0, missing: 0, terms: 0, law: 0, lawOk: 0, sum: 0 };
+  const sums = summaryParts(c);
+  const issues = card.issues.map((is, i) => {
+    const facts = is.facts.filter(f => f.key !== false), side = is.facts.filter(f => f.key === false);
+    const laws = is.law.map(x => {
+      const { text, ok } = lawText(x); stats.law++; if (ok) stats.lawOk++;
+      const best = sums.map((s, k) => ({ k, v: overlap(text, s) })).sort((a, b) => b.v - a.v)[0];
+      const isSum = best && best.v >= 0.8; if (isSum) stats.sum++;
+      stats.cites++; if (!blockOf(x.c)) stats.missing++;
+      return `<div class="quote">${esc(text) || '<span class="bad">판결문에서 문장을 찾지 못했어요</span>'} ${chips([x.c])}${ok ? '' : ' <span class="bad">자르는 말을 못 찾아 문단 전체를 보여 줘요</span>'}${isSum ? ` <span class="ok">판결요지와 같은 문장(겹침 ${Math.round(best.v * 100)}%)</span>` : ''}</div>`;
+    }).join('');
+    return `<section class="issue"><h3>쟁점 ${i + 1}${is.unit ? ` <span class="unit">교재 ${esc(is.unit)}</span>` : ''}</h3><p class="q">${esc(is.q)}</p>
+      <div class="step"><span class="k fact">사실관계</span><div><ul>${facts.map(f => `<li>${esc(f.t)} ${chips(f.c)}${check(f.t, f.c)}</li>`).join('')}</ul>
+        ${side.length ? `<details><summary>곁가지 사실 ${side.length}개 (이 쟁점의 결론에는 쓰이지 않아요)</summary><ul>${side.map(f => `<li>${esc(f.t)} ${chips(f.c)}${check(f.t, f.c)}</li>`).join('')}</ul></details>` : ''}</div></div>
+      <div class="step"><span class="k law">법리</span><div>${laws}</div></div>
+      <div class="step"><span class="k end">결론</span><div><ul>${is.apply.map(a => `<li>${esc(a.t)} ${chips(a.c)}${check(a.t, a.c)}</li>`).join('')}<li><b>${esc(is.result.t)}</b> ${chips(is.result.c)}${check(is.result.t, is.result.c)}</li></ul></div></div>
+    </section>`;
+  }).join('');
+  const final = `<div class="final"><h3>사건의 결론</h3><p style="margin:4px 0 0">${esc(card.final.t)} ${chips(card.final.c)}${check(card.final.t, card.final.c)}</p></div>`;
+  const miss = `<div class="miss"><h3>판결요지만 보면 놓치는 것</h3><ul style="margin:0;padding-left:18px">${card.miss.map(m => `<li>${esc(m.t)} ${chips(m.c)}${check(m.t, m.c)}</li>`).join('')}</ul><p class="note">사람이 정리한 문장이에요. 근거 문단과 함께 읽어 주세요.</p></div>`;
+  const used = new Set(); JSON.stringify(card).replace(/"(d1-\d+)"/g, (m, id) => used.add(id));
+  $('card').innerHTML = `<div class="head"><h2>대법원 ${esc(c.date)} 선고 ${esc(c.no)} 판결 <span class="note">[${esc(c.name)}]</span></h2>
+      <p class="one">${esc(card.one)}</p><div class="units">${card.units.map(u => `<span class="unit">${esc(u)}</span>`).join('')}</div>${diagram(card)}
+      <p class="note">점선은 다른 사람의 권리를 대신 행사(대위)한 것이에요. 화살표 라벨의 근거: ${card.edges.map(e => chips(e.c)).join(' ')}</p></div>
+    ${issues}${final}${miss}
+    <div class="checks"><h3>코드가 확인한 것</h3><ul>
+      <li>근거 문단 번호 ${stats.cites}개 중 판결문에 없는 번호 ${stats.missing}개 ${stats.missing ? '<span class="bad">확인 필요</span>' : '<span class="ok">모두 있어요</span>'}</li>
+      <li>법리 문장 ${stats.law}개를 판결문에서 직접 가져왔어요(자르는 말 확인 ${stats.lawOk}/${stats.law}). 그중 법제처 판결요지와 같은 문장 ${stats.sum}개.</li>
+      <li>민감어 검사(사실·결론 문장과 근거 문단 비교): ${stats.terms ? `<span class="warn">경고 ${stats.terms}개</span>` : '<span class="ok">경고 없음</span>'} · <a href="terms.html">검사 규칙</a></li>
+      <li>판결문 문단 ${doc.blocks.length - 1}개 중 이 카드가 쓴 문단 ${used.size}개(오른쪽에 선으로 표시).</li>
+    </ul><p class="note">사실·결론 문장은 사람이 쓴 시안이에요. 엔진으로 만들 때는 이 문장을 AI가 쓰고, 위 검사와 검증 에이전트를 거쳐요.</p></div>`;
+  renderDoc(used);
+}
+function renderDoc(used) {
+  $('dmeta').textContent = `${caseData.c.court} ${caseData.c.date} 선고 ${caseData.c.no} · 법제처 전문을 화면에서 문단으로 나눴어요`;
+  $('doc').innerHTML = doc.blocks.map(b => `<div class="blk ${b.kind === 'h' ? 'h' : ''} ${used.has(b.id) ? 'used' : ''}" id="b-${b.id}"><span class="id">${b.id}</span>${esc(b.text)}</div>`).join('');
+}
+function jump(id) {
+  document.querySelectorAll('.blk.hl').forEach(e => e.classList.remove('hl'));
+  const el = $('b-' + id); if (!el) return;
+  el.classList.add('hl');
+  const box = $('doc'); box.scrollTo({ top: el.offsetTop - box.offsetTop - 40, behavior: 'smooth' });
+  if (innerWidth < 1000) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (b) jump(b.dataset.c); });
+
+function renderPick() { $('pick').innerHTML = CARDS.map((c, i) => `<button class="lv" data-i="${i}" aria-pressed="${i === cur}">${esc(c.no)}</button>`).join(''); }
+$('pick').onclick = e => { const b = e.target.closest('[data-i]'); if (b) show(+b.dataset.i); };
+async function show(i) {
+  cur = i; renderPick(); history.replaceState(null, '', '#' + CARDS[i].no);
+  $('card').innerHTML = '<p class="note">판결문을 불러오는 중…</p>';
+  try { caseData = await load(CARDS[i].no); doc = caseData.d; renderCard(); }
+  catch (err) { $('card').innerHTML = `<p class="bad">판결문을 불러오지 못했어요: ${esc(err.message)}</p>`; }
+}
+const start = Math.max(0, CARDS.findIndex(c => '#' + c.no === decodeURIComponent(location.hash)));
+show(start);
+</script>
+</body>
+</html>
