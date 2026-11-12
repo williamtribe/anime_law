@@ -152,10 +152,18 @@ async function lawId(name, oc, origin) {
   const s = await drf('lawSearch.do', { OC: oc, target: 'law', type: 'JSON', query: name, display: '50' }, origin);
   const list = arr(s && s.LawSearch && s.LawSearch.law);
   const hit = list.find(l => l['법령명한글'] === name) || list.find(l => l['법령약칭명'] === name);
-  const id = hit ? String(hit['법령ID']) : null;
+  let id = hit ? String(hit['법령ID']) : null;
+  // 현행 법 이름에 없으면 연혁에서 찾는다: 판결문은 그때의 법 이름을 쓰는데, 법 이름이 바뀌기도 한다
+  // (예: 특정 성폭력범죄자에 대한 위치추적 전자장치 부착에 관한 법률 → 전자장치 부착 등에 관한 법률). 법령ID는 이름이 바뀌어도 같다.
+  if (!id) {
+    const h = await drf('lawSearch.do', { OC: oc, target: 'eflaw', type: 'JSON', query: name, nw: '1,2,3', display: '100' }, origin).catch(() => null);
+    const old = arr(Object.values(h || {}).map(x => x && typeof x === 'object' && x.law).find(Boolean)).find(l => String(l['법령명한글']).replace(/\s/g, '') === name.replace(/\s/g, ''));
+    if (old) { id = String(old['법령ID']); renamed.add(name); }
+  }
   lawIds.set(name, id);
   return id;
 }
+const renamed = new Set();   // 지금은 이름이 바뀐 법(연혁에서 찾은 이름)
 
 // 조문 응답(lawjosub·eflawjosub 공통)에서 조문 하나의 글을 뽑는다.
 function articleOf(d) {
@@ -178,7 +186,7 @@ export async function fetchArticle(ref, oc, origin) {
   const id = await lawId(ref.law, oc, origin);
   if (!id) return null;
   const a = articleOf(await drf('lawService.do', { OC: oc, target: 'lawjosub', type: 'JSON', ID: id, JO: joOf(ref) }, origin));
-  return a && { label: ref.label, law: ref.law, title: a.title, old: ref.old, text: a.text };
+  return a && { label: ref.label, law: ref.law, title: a.title, old: ref.old, text: a.text, renamed: renamed.has(ref.law) };
 }
 
 // 어떤 날(yyyymmdd)에 시행 중이던 법령 버전: 시행일이 그날까지인 버전(연혁+현행) 중 가장 늦은 것 → {mst, efYd}
@@ -211,7 +219,7 @@ export async function fetchArticleAt(ref, at, oc, origin) {
 export async function statutesThenNow(refsText, at, env, ctx, max = 12) {
   const refs = parseRefs(refsText, max);
   if (!refs.length || !env.LAW_OC) return refs.map(r => ({ label: r.label, law: r.law }));
-  const key = new Request(`https://law-cache.invalid/at-v1/${at}/${encodeURIComponent(refs.map(r => r.label).join(','))}`);
+  const key = new Request(`https://law-cache.invalid/at-v2/${at}/${encodeURIComponent(refs.map(r => r.label).join(','))}`);
   const cache = typeof caches !== 'undefined' && caches.default;
   if (cache) { const hit = await cache.match(key); if (hit) return hit.json(); }
   // 법제처가 Cloudflare의 요청을 가끔 거부하니 한 번 더 시도한다. 그래도 실패하면 그 조문은 비워 두고 lastError를 남긴다.
@@ -220,7 +228,7 @@ export async function statutesThenNow(refsText, at, env, ctx, max = 12) {
   const out = await Promise.all(refs.map(async r => {
     const [then, now] = await Promise.all([retry(() => fetchArticleAt(r, at, env.LAW_OC, ctx.origin)), retry(() => fetchArticle(r, env.LAW_OC, ctx.origin))]);
     const t = then && !then.missing ? then : null;
-    return { label: r.label, law: r.law, title: (now || t || {}).title || '', then: t && t.text, thenFrom: t && t.efYd, thenMissing: !!(then && then.missing && now), now: now && now.text, changed: !!(t && now && t.text.replace(/\s/g, '') !== now.text.replace(/\s/g, '')) };
+    return { label: r.label, law: r.law, title: (now || t || {}).title || '', renamed: !!(now && now.renamed), then: t && t.text, thenFrom: t && t.efYd, thenMissing: !!(then && then.missing && now), now: now && now.text, changed: !!(t && now && t.text.replace(/\s/g, '') !== now.text.replace(/\s/g, '')) };
   }));
   const complete = out.every(x => x.now && (x.then || x.thenMissing));
   if (cache && complete) ctx.waitUntil(cache.put(key, new Response(JSON.stringify(out), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=86400' } })));
