@@ -13842,6 +13842,7 @@ function renderCase(){
   const box=$('caseNos');box.innerHTML='';
   nos.forEach(no=>{const b=document.createElement('button');b.className='lv';b.textContent=no;
     b.setAttribute('aria-pressed',String(no===caseUI.no));b.onclick=()=>pickCase(no);box.appendChild(b);});
+  if(nos.length){const no=caseUI.no||nos[0];box.appendChild(cardLink(no,`${no} 판례 카드 ↗`));}
   // 사실을 켜고 끌 때마다 다시 그리면 펼쳐 둔 전문이 접히니, 장면·판례·로그인 상태가 바뀔 때만 그린다.
   const key=[sc.id,caseUI.no,user&&user.id].join('|');
   if(caseUI.drawn!==key){caseUI.drawn=key;renderCaseBody();}
@@ -14329,6 +14330,8 @@ function bookSegments(text){
   ms.forEach((m,k)=>{out.push({t:m[1]||m[2],body:text.slice(m.index+m[0].length,k+1<ms.length?ms[k+1].index:text.length).trim()});});
   return out;
 }
+// 판례 카드 새 창 링크: cards.html이 카드가 없으면 로그인한 계정으로 만든다(?make=1)
+function cardLink(no,label){const a=document.createElement('a');a.className='lv';a.href=`cards.html?make=1#${encodeURIComponent(no)}`;a.target='_blank';a.rel='noopener';a.textContent=label;a.title=`${no} 판례 카드를 새 창에서 열어요(사실관계 → 법리 → 결론)`;a.style.textDecoration='none';return a;}
 function sceneOfCase(no){for(const u of UNITS) for(const sc of u.scenes) if(caseNosOf(sc).includes(no)) return [u,sc];return null;}
 async function renderBook(){
   if(!bookOn()) return;
@@ -14382,13 +14385,15 @@ async function renderBook(){
   // 이 쪽에 나오는 판례 번호 중 장면이 있는 것은 누르면 그 장면과 판결문이 열린다.
   const box=$('bkCases');box.innerHTML='';
   const nos=[...new Set(pg.text.replace(/\s/g,'').match(CASE_RE)||[])];let none=0;
-  nos.forEach(no=>{const hit=sceneOfCase(no);if(!hit){none++;return;}
-    const b=document.createElement('button');b.className='lv';b.type='button';b.textContent=`${no} 설명 보기`;
-    b.onclick=()=>{state.unit=hit[0].id;state.scene[hit[0].id]=hit[1].id;save();renderAll();
-      if(!state.layout.off.includes('case'))pickCase(no);
-      document.querySelector('[data-panel="scene"]').scrollIntoView({behavior:'smooth',block:'nearest'});};
-    box.appendChild(b);});
-  if(none){const sp=document.createElement('span');sp.className='note';sp.textContent=`장면이 아직 없는 판례 ${none}건`;box.appendChild(sp);}
+  // 판례마다 "판례 카드" 새 창(없으면 만든다). 장면이 있는 판례는 "설명 보기"도.
+  nos.forEach(no=>{const hit=sceneOfCase(no);if(!hit)none++;
+    if(hit){const b=document.createElement('button');b.className='lv';b.type='button';b.textContent=`${no} 설명 보기`;
+      b.onclick=()=>{state.unit=hit[0].id;state.scene[hit[0].id]=hit[1].id;save();renderAll();
+        if(!state.layout.off.includes('case'))pickCase(no);
+        document.querySelector('[data-panel="scene"]').scrollIntoView({behavior:'smooth',block:'nearest'});};
+      box.appendChild(b);}
+    box.appendChild(cardLink(no,hit?'카드 ↗':`${no} 카드 ↗`));});
+  if(none){const sp=document.createElement('span');sp.className='note';sp.textContent=`장면이 아직 없는 판례 ${none}건(카드는 만들 수 있어요)`;box.appendChild(sp);}
   const cv=$('bkCanvas'),cbox=$('bkCanvasBox'),plain=$('bkPlain');
   plain.style.fontSize=(14*bk.zoom)+'px';
   if(!d.pdf){cbox.hidden=true;plain.hidden=false;plain.textContent=pg.text;

@@ -11,8 +11,29 @@ import { caseChain, docsText, sliceLaw, overlap, summaryParts, CARD_SCHEMA, CARD
 const KEY = no => `card:v1:${no}`;
 const cleanNo = s => String(s || '').replace(/\s+/g, '');
 
-export async function onRequestGet({ request, env }) {
-  const no = cleanNo(new URL(request.url).searchParams.get('no'));
+// GET /api/card?list=1 → 엔진이 만든 카드 전체 목록 [{no, one, made}] (KV 목록 읽기는 하루 1,000번 한도라 엣지에 5분 둔다)
+async function listCards(env, waitUntil) {
+  const key = new Request('https://card-cache.invalid/list-v1');
+  const cache = typeof caches !== 'undefined' && caches.default;
+  if (cache) { const hit = await cache.match(key); if (hit) return hit.json(); }
+  const out = []; let cursor;
+  do {
+    const r = await env.ASK_SOURCES.list({ prefix: 'card:v1:', cursor });
+    for (const k of r.keys) out.push({ no: k.name.slice(8), ...(k.metadata || {}) });
+    cursor = r.list_complete ? null : r.cursor;
+  } while (cursor && out.length < 3000);
+  out.sort((a, b) => String(b.made || '').localeCompare(String(a.made || '')));
+  if (cache) waitUntil(cache.put(key, new Response(JSON.stringify(out), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=300' } })));
+  return out;
+}
+
+export async function onRequestGet({ request, env, waitUntil }) {
+  const u = new URL(request.url);
+  if (u.searchParams.get('list')) {
+    if (!env.ASK_SOURCES) return json({ cards: [] });
+    try { return json({ cards: await listCards(env, waitUntil) }); } catch (e) { return json({ error: '카드 목록을 읽지 못했어요.' }, 500); }
+  }
+  const no = cleanNo(u.searchParams.get('no'));
   if (!CASE_NO.test(no)) return json({ error: '사건번호 꼴이 아니에요.' }, 400);
   const card = env.ASK_SOURCES && await env.ASK_SOURCES.get(KEY(no), 'json').catch(() => null);
   return card ? json(card) : json({ error: '아직 만든 카드가 없어요.' }, 404);
@@ -85,10 +106,17 @@ export async function onRequestPost({ request, env, waitUntil }) {
       summary: top.summary || '', work,
       stats: { claims: v.length, ok: v.length - bad.length, law: lawN, lawOk, sum: sumN, docs: docs.length }
     };
+    // 저장: KV에 쓰고 다시 읽어 같은지 확인한다(목록에 보일 한 줄 요약은 메타데이터로)
+    out.stored = false;
     if (env.ASK_SOURCES) {
-      try { await env.ASK_SOURCES.put(KEY(no), JSON.stringify(out)); }
-      catch (e) { out.work.push({ who: '코드', msg: kvError(e) ? '오늘 저장 한도를 넘어 카드를 저장하지 못했어요(내일 다시 저장돼요).' : '카드를 저장하지 못했어요.' }); }
-    }
+      const body = JSON.stringify(out);
+      try {
+        await env.ASK_SOURCES.put(KEY(no), body, { metadata: { one: String(card.one || '').slice(0, 200), made: out.made, issues: card.issues.length } });
+        const back = await env.ASK_SOURCES.get(KEY(no));
+        out.stored = !!back && JSON.parse(back).made === out.made;
+        out.work.push({ who: '코드', msg: out.stored ? '카드를 서버(KV)에 저장하고 다시 읽어 확인했어요. 다음부터는 누구나 바로 볼 수 있어요.' : '카드를 저장했지만 다시 읽어 확인하지 못했어요. 잠시 뒤 새로 고쳐 보세요.' });
+      } catch (e) { out.work.push({ who: '코드', msg: kvError(e).status === 429 ? '오늘 서버 저장 한도를 넘어 카드를 저장하지 못했어요(한국 시간 오전 9시에 풀려요).' : '카드를 서버에 저장하지 못했어요.' }); }
+    } else out.work.push({ who: '코드', msg: '서버 저장소(KV)가 없어 카드를 저장하지 못했어요.' });
     return out;
   });
 }

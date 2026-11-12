@@ -174,3 +174,18 @@ create policy "anyone reads overrides" on public.ex_overrides for select to anon
 drop policy if exists "editors write overrides" on public.ex_overrides;
 create policy "editors write overrides" on public.ex_overrides for all to authenticated
   using (public.is_editor()) with check (public.is_editor());
+
+-- ---------- 계정별로 저장한 판례 카드 ----------
+-- 카드 내용은 서버만 쓰는 KV(card:v1:<사건번호>)에 있고, 여기는 계정마다의 목록만 둔다. 본인 행만 읽고 쓴다.
+create table if not exists public.saved_cards (
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  case_no text not null check (case_no ~ '^[0-9]{2,4}[가-힣]{1,3}[0-9]{1,7}$'),
+  title text check (char_length(title) <= 300),
+  made boolean not null default false,          -- 이 계정이 만들기를 눌러 만든 카드
+  created_at timestamptz not null default now(),
+  primary key (user_id, case_no)
+);
+alter table public.saved_cards enable row level security;
+drop policy if exists "own saved cards" on public.saved_cards;
+create policy "own saved cards" on public.saved_cards for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
