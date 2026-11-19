@@ -18,8 +18,12 @@ export const TRAPS = [
   ['소멸시효', '제척기간', 'period'], ['원칙적으로', '예외적으로', 'rule'], ['특별한 사정이 없는 한', '언제나', 'rule'],
   ['채권자', '채무자', 'party'], ['수익자', '전득자', 'party'], ['양도인', '양수인', 'party'], ['주채무자', '보증인', 'party'],
   ['종류채권', '선택채권', 'concept'], ['불가분채무', '연대채무', 'concept'], ['분할채무', '연대채무', 'concept'],
-  ['동시이행관계에 있다', '동시이행관계에 있지 않다', 'neg']
+  ['동시이행관계에 있다', '동시이행관계에 있지 않다', 'neg'],
+  ['요한다', '요하지 아니한다', 'neg'], ['요한다', '요하는 것도 아니다', 'neg'], ['필요가 있다', '필요가 없다', 'neg'], ['필요하다', '필요하지 않다', 'neg'],
+  ['한다', '하지 아니한다', 'neg'], ['된다', '되지 아니한다', 'neg'], ['미친다', '미치지 아니한다', 'neg'], ['볼 수 있다', '볼 수 없다', 'modal']
 ];
+// 짝 목록에 없어도, 바뀐 곳이 부정어(아니하·않·아니다·없)를 붙이거나 뗀 것뿐이면 긍정 ↔ 부정으로 본다
+const NEG = /지\s*아니하|지\s*않|것도\s*아니|것은\s*아니|아니다|없/;
 export const TRAP_KIND = { modal: '할 수 있다 ↔ 없다', neg: '긍정 ↔ 부정', know: '선의 ↔ 악의', fault: '고의·과실 정도', void: '무효·취소·유효', presume: '추정 ↔ 간주', range: '이상·초과·이하·미만', dismiss: '각하 ↔ 기각', end: '해제 ↔ 해지', period: '소멸시효 ↔ 제척기간', rule: '원칙 ↔ 예외', party: '사람 바꾸기', concept: '개념 바꾸기' };
 
 const norm = s => String(s || '').replace(/\s+/g, ' ').trim();
@@ -33,6 +37,7 @@ export function trapOf(span, to) {
       if ((norm(span).includes(p) && norm(to).includes(q) && norm(span).replace(p, q) === norm(to))) return { kind, from: p, to: q };
     }
   }
+  if (NEG.test(a) !== NEG.test(b) && a.length + b.length < 24) return { kind: 'neg', from: a, to: b, loose: true };
   // 덜어 낸 뒤의 차이가 짝의 일부인지(예: "있" ↔ "없")
   for (const [x, y, kind] of TRAPS) if ((x.includes(a) && y.includes(b) || y.includes(a) && x.includes(b)) && (a || b) && a !== b) return { kind, from: a, to: b, loose: true };
   return null;
@@ -48,7 +53,7 @@ export function flipCheck(source, item) {
   if (!span || !keep.includes(span)) return { ok: false, why: '뒤집을 곳(span)이 원문에 그대로 있지 않아요.' };
   if (keep.split(span).length !== 2) return { ok: false, why: '뒤집을 곳이 원문에 여러 번 나와서 어디인지 정할 수 없어요.' };
   const trap = trapOf(span, item.to);
-  if (!trap) return { ok: false, why: `"${span}" → "${norm(item.to)}"은 함정 짝 목록에 없는 바꾸기예요.` };
+  if (!trap) return { ok: false, why: `함정 짝 목록에 없는 바꾸기예요: "${span}" → "${norm(item.to)}"` };
   return { ok: true, text: keep.replace(span, norm(item.to)), answer: 'X', trap };
 }
 

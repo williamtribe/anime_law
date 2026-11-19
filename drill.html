@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>회독·지문 풀기 — 판례 캐스팅</title>
+<meta name="description" content="판결요지의 결론을 정하는 말을 가리고 떠올리는 회독, 한 곳만 뒤집은 O/X 지문 풀기. 확실한 것은 접고 헷갈리는 것만 다시 나와요.">
+<meta name="robots" content="noai, noimageai">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="판례 캐스팅">
+<meta property="og:title" content="회독·지문 풀기 — 판례 캐스팅">
+<meta property="og:description" content="확실한 건 접고, 헷갈리는 판례만 다시.">
+<meta property="og:image" content="https://anime-law.pages.dev/assets/og.jpg">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=IBM+Plex+Sans+KR:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#F7F8F6;--card:#FFFFFF;--ink:#1D2433;--muted:#5E6572;--line:#D9DCD6;
+  --accent:#0E6E66;--note-bg:#ECEEF2;--warn:#8A5A12;--bad:#B03A2E;--ok:#0E6E66;--blank:#E3E7F5;--del:#F6D9D5;--ins:#D5EFE9;
+  box-sizing:border-box;color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --paper:#13161C;--card:#1B1F27;--ink:#E8EAEE;--muted:#9AA1AC;--line:#2C313A;
+  --accent:#4FB7AA;--note-bg:#252A33;--warn:#D9A55A;--bad:#E07A6C;--ok:#4FB7AA;--blank:#2B3350;--del:#4A2A26;--ins:#1F3F3A;color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --paper:#13161C;--card:#1B1F27;--ink:#E8EAEE;--muted:#9AA1AC;--line:#2C313A;
+  --accent:#4FB7AA;--note-bg:#252A33;--warn:#D9A55A;--bad:#E07A6C;--ok:#4FB7AA;--blank:#2B3350;--del:#4A2A26;--ins:#1F3F3A;color-scheme:dark;}
+*,*::before,*::after{box-sizing:inherit}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.75 "IBM Plex Sans KR",system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+main{max-width:860px;margin:0 auto;padding:16px 16px 64px}
+h1{font:700 clamp(24px,5vw,32px)/1.2 "Gowun Batang","Nanum Myeongjo",serif;margin:0 0 6px}
+h2{font:700 19px/1.35 "Gowun Batang",serif;margin:0 0 6px}
+p{margin:6px 0}
+a{color:var(--accent)}
+button,select{font:inherit;color:inherit}
+.track{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:0 0 16px;flex-wrap:wrap}
+.track a{padding:8px 14px;text-decoration:none;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px}
+.track a[aria-current]{color:var(--ink);border-bottom-color:var(--accent);font-weight:600}
+.lead{color:var(--muted)}
+.note{color:var(--muted);font-size:14px}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
+select{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 8px;max-width:100%}
+.btn{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--paper);font-weight:600}
+.btn:disabled{opacity:.5;cursor:default}
+.tabs{display:flex;gap:6px}
+.tabs .btn[aria-pressed="true"]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);font-weight:600}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:10px 0}
+.stat{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;color:var(--muted)}
+.stat b{color:var(--ink)}
+.q{font-size:17px;line-height:1.85}
+.blank{background:var(--blank);border:0;border-radius:6px;padding:0 10px;cursor:pointer;min-width:5em;color:var(--muted)}
+.shown{background:var(--blank);border-radius:6px;padding:0 4px;font-weight:600}
+del{background:var(--del);text-decoration:line-through;border-radius:4px;padding:0 2px}
+ins{background:var(--ins);text-decoration:none;border-radius:4px;padding:0 2px;font-weight:600}
+.src{font-size:13.5px;color:var(--muted);margin:0 0 6px}
+.ans{display:flex;gap:10px;margin:12px 0 0}
+.ans .btn{flex:1;padding:10px;font-size:17px;font-weight:600}
+.verdict{font-weight:700}
+ul.work{list-style:none;padding:0;margin:6px 0;font-size:13.5px}
+ul.work li{display:grid;grid-template-columns:44px 1fr auto;gap:8px}
+ul.work .who{font-size:12px;border:1px solid var(--line);border-radius:6px;text-align:center;align-self:start}
+ul.work .ms{font:12px ui-monospace,monospace;color:var(--muted)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{border-bottom:1px solid var(--line);padding:5px 6px;text-align:left}
+details{margin:8px 0}summary{cursor:pointer}
+.prog{height:6px;background:var(--note-bg);border-radius:4px;overflow:hidden;margin:8px 0}
+.prog i{display:block;height:100%;background:var(--accent)}
+</style>
+</head>
+<body>
+<main>
+  <nav class="track" aria-label="학습 갈래"><a href="./">변리사 학습</a><a href="drill.html" aria-current="page">회독·지문</a><a href="cards.html">판례 카드</a><a href="notebook.html">판결문 학습</a><a href="engine.html">엔진 속</a></nav>
+  <h1>회독·지문 풀기</h1>
+  <p class="lead">시험은 판례 결론 한 문장을 한 곳만 뒤집어 내요. <b>회독</b>은 판결요지에서 결론을 정하는 말을 가리고 떠올리게 하고, <b>지문 풀기</b>는 같은 판례로 만든 O 지문과 한 곳 뒤집은 X 지문을 풀게 해요. "확실"한 것은 접혔다가 간격을 늘려 다시 나오고, "헷갈림"은 계속 남아요.</p>
+
+  <div class="bar"><label class="note" for="ch">단원</label><select id="ch"></select><select id="un" aria-label="소단원"></select></div>
+  <div class="bar"><div class="tabs" role="group" aria-label="방식"><button class="btn" data-mode="cloze">회독(빈칸)</button><button class="btn" data-mode="ox">지문 풀기(O/X)</button></div>
+    <label class="note"><input type="checkbox" id="all"> 접힌 것도 보기</label></div>
+  <div id="unit" class="box" aria-live="polite"><p class="note">불러오는 중…</p></div>
+  <section id="play" aria-live="polite"></section>
+  <details class="box"><summary>이 단원의 회독 기록</summary><div id="hist"></div></details>
+  <p class="note">지문은 공개된 판결요지로 만들어요. AI는 판결요지에서 지문으로 쓸 부분과 뒤집을 곳만 고르고, 코드가 원문에 그대로 있는지·한 곳만 바뀌었는지·출제 함정 짝인지 확인해요. 검증 에이전트가 O 지문은 판결요지와 맞고 X 지문은 어긋나는지 다시 판정해서, 판정이 어긋난 지문은 빼요. <a href="engine.html">엔진 속 보기</a></p>
+</main>
+<script src="config.js"></script>
+<script type="module">
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const CFG = window.APP_CONFIG && window.APP_CONFIG.supabaseUrl && window.APP_CONFIG.supabaseAnonKey ? window.APP_CONFIG : null;
+const LS = 'cc-review', LSS = 'cc-review-sessions';
+const GAP = [0, 1, 3, 7, 14, 30, 60];   // 확실을 누를 때마다 다음에 볼 때까지의 날 수
+const today = () => new Date().toLocaleDateString('sv-SE');
+const addDays = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('sv-SE'); };
+let sb = null, session = null, remote = false, INDEX = {}, UNITS = [];
+let marks = {}, sets = {}, mode = 'cloze', queue = [], cur = null, run = null;
+
+async function loadScript(src) { return new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); }); }
+async function headers() { const h = { 'Content-Type': 'application/json' }; if (session) h.Authorization = 'Bearer ' + session.access_token; return h; }
+const lsGet = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+
+/* ---------- 기록: 로그인하면 Supabase(review_marks·review_sessions, 본인 행만), 아니면 이 기기 ---------- */
+async function loadMarks() {
+  marks = lsGet(LS, {});
+  if (!sb || !session) return;
+  const r = await sb.from('review_marks').select('item,box,due,seen,wrong,last');
+  if (r.error) { remote = false; return; }
+  remote = true; marks = {};
+  for (const m of r.data) marks[m.item] = m;
+}
+async function saveMark(item, sure) {
+  const m = marks[item] || { box: 0, seen: 0, wrong: 0 };
+  const box = sure ? Math.min((m.box || 0) + 1, 6) : 0;
+  const n = { item, box, due: sure ? addDays(GAP[box]) : today(), seen: (m.seen || 0) + 1, wrong: (m.wrong || 0) + (sure ? 0 : 1), last: sure ? 'sure' : 'unsure' };
+  marks[item] = n;
+  if (remote) { const r = await sb.from('review_marks').upsert({ ...n, updated_at: new Date().toISOString() }, { onConflict: 'user_id,item' }); if (r.error) remote = false; }
+  if (!remote) lsSet(LS, marks);
+}
+async function saveSession(s) {
+  if (remote) { const r = await sb.from('review_sessions').insert(s); if (!r.error) return; }
+  const all = lsGet(LSS, []); all.unshift({ ...s, started_at: new Date().toISOString() }); lsSet(LSS, all.slice(0, 200));
+}
+async function loadSessions(unit) {
+  if (remote) { const r = await sb.from('review_sessions').select('mode,started_at,seconds,total,sure,unsure').eq('unit', unit).order('started_at', { ascending: false }).limit(10); if (!r.error) return r.data; }
+  return lsGet(LSS, []).filter(s => s.unit === unit).slice(0, 10);
+}
+
+/* ---------- 단원 ---------- */
+function buildUnits() {
+  const map = new Map();
+  for (const [no, list] of Object.entries(INDEX)) for (const u of list) {
+    const key = u.chapter + ' › ' + u.unit;
+    if (!map.has(key)) map.set(key, { key, chapter: u.chapter, unit: u.unit, cases: new Map() });
+    const e = map.get(key).cases; if (!e.has(no)) e.set(no, u);
+  }
+  UNITS = [...map.values()];
+  const chs = [...new Set(UNITS.map(u => u.chapter))];
+  $('ch').innerHTML = chs.map(c => `<option>${esc(c)}</option>`).join('');
+}
+function fillUnits() { const c = $('ch').value; $('un').innerHTML = UNITS.filter(u => u.chapter === c).map(u => `<option value="${esc(u.key)}">${esc(u.unit)} (${u.cases.size})</option>`).join(''); }
+const unitNow = () => UNITS.find(u => u.key === $('un').value);
+
+async function loadSets(u) {
+  $('unit').innerHTML = '<p class="note">지문을 불러오는 중…</p>'; $('play').innerHTML = '';
+  await Promise.all([...u.cases.keys()].filter(no => !(no in sets)).map(async no => {
+    try { const r = await fetch(`/api/flip?no=${encodeURIComponent(no)}`); sets[no] = r.ok ? await r.json() : null; } catch (e) { sets[no] = null; }
+  }));
+  renderUnit(); renderHist();
+}
+// 회독 단위: 판결요지 문장(s). 빈칸은 그 문장으로 만든 X 지문의 뒤집은 곳(결론을 정하는 말)
+function clozeItems(u) {
+  const out = [];
+  for (const [no, info] of u.cases) {
+    const s = sets[no]; if (!s) continue;
+    for (const x of s.items) if (x.answer === 'X' && x.ok !== false && x.span) {
+      const src = s.sents[x.s - 1]; const i = src.indexOf(x.span); if (i < 0) continue;
+      if (out.some(o => o.item === `${no}#s${x.s}`)) continue;
+      out.push({ item: `${no}#s${x.s}`, no, info, set: s, src, i, span: x.span, x });
+    }
+  }
+  return out;
+}
+function oxItems(u) {
+  const out = [];
+  for (const [no, info] of u.cases) { const s = sets[no]; if (s) for (const x of s.items) if (x.ok !== false) out.push({ item: `${no}#s${x.s}`, no, info, set: s, x }); }
+  return out;
+}
+const isDue = it => { const m = marks[it.item]; return !m || m.due <= today(); };
+function renderUnit() {
+  const u = unitNow(); if (!u) return;
+  const nos = [...u.cases.keys()], have = nos.filter(n => sets[n]), miss = nos.filter(n => !sets[n]);
+  const items = mode === 'cloze' ? clozeItems(u) : oxItems(u), due = items.filter(isDue), folded = items.length - due.length;
+  const shaky = items.filter(it => marks[it.item] && marks[it.item].last === 'unsure').length;
+  $('unit').innerHTML = `<h2>${esc(u.unit)}</h2><p class="note">${esc(u.chapter)} · 판례 ${nos.length}개 중 지문이 있는 판례 ${have.length}개</p>
+    <div class="stat"><span>${mode === 'cloze' ? '빈칸' : '지문'} <b>${items.length}</b>개</span><span>오늘 볼 것 <b>${due.length}</b></span><span>접힌 것(확실) <b>${folded}</b></span><span>헷갈림 <b>${shaky}</b></span><span>기록: ${remote ? '계정' : '이 기기'}</span></div>
+    ${miss.length ? `<p class="note">지문이 아직 없는 판례: ${miss.map(n => esc(n)).join(', ')}</p>${session ? `<button class="btn" id="mk">지문 만들기 (${miss.length}개 판례, 판례마다 20~60초)</button>` : `<p class="note">지문 만들기는 <a href="./">로그인</a>이 필요해요. 만든 지문은 누구나 풀 수 있어요.</p>`}<div id="mkLog"></div>` : ''}
+    <div class="bar"><button class="btn pri" id="start" ${(($('all').checked ? items : due).length) ? '' : 'disabled'}>${mode === 'cloze' ? '회독 시작' : '풀기 시작'} (${($('all').checked ? items : due).length}개)</button></div>`;
+  $('start').onclick = start;
+  if ($('mk')) $('mk').onclick = () => makeSets(miss);
+}
+async function makeSets(list) {
+  $('mk').disabled = true;
+  for (const [k, no] of list.entries()) {
+    $('mkLog').innerHTML = `<p class="note">${k + 1}/${list.length} ${esc(no)} 지문을 만드는 중…</p><div class="prog"><i style="width:${k / list.length * 100}%"></i></div>`;
+    try {
+      const r = await fetch('/api/flip', { method: 'POST', headers: await headers(), body: JSON.stringify({ no }) });
+      const t = await r.text(); let j; try { j = JSON.parse(t); } catch (e) { j = { error: '결과를 읽지 못했어요.' }; }
+      if (j.error) { $('mkLog').innerHTML += `<p class="bad">${esc(no)}: ${esc(j.error)}</p>`; sets[no] = null; await new Promise(z => setTimeout(z, 1200)); continue; }
+      sets[no] = j;
+    } catch (e) { sets[no] = null; }
+  }
+  renderUnit();
+}
+
+/* ---------- 풀기 ---------- */
+function start() {
+  const u = unitNow(); const items = mode === 'cloze' ? clozeItems(u) : oxItems(u);
+  queue = ($('all').checked ? items : items.filter(isDue)).sort(() => Math.random() - 0.5);
+  run = { unit: u.key, mode, t0: Date.now(), total: queue.length, last: new Map(), seen: new Set(), again: new Set() };
+  next();
+}
+function head(it) { return `<p class="src">${esc(it.set.court || '대법원')} ${esc(it.set.date || '')} ${esc(it.no)} · ${esc(it.info.title)} · 교재 ${esc(it.info.pages || '')} · <a href="cards.html?make=1#${encodeURIComponent(it.no)}" target="_blank" rel="noopener">판례 카드 ↗</a> · <a href="./?scene=${encodeURIComponent(it.info.scene)}" target="_blank" rel="noopener">앱 장면 ↗</a></p>`; }
+function progress() { const done = run.seen.size; return `<div class="prog"><i style="width:${run.total ? done / run.total * 100 : 0}%"></i></div><p class="note">${done}/${run.total} · ${Math.round((Date.now() - run.t0) / 1000)}초</p>`; }
+function next() {
+  cur = queue.shift();
+  if (!cur) return finish();
+  requestAnimationFrame(() => $('play').scrollIntoView({ block: 'start', behavior: 'smooth' }));
+  if (run.mode === 'cloze') {
+    const { src, i, span } = cur;
+    $('play').innerHTML = `<div class="box">${progress()}${head(cur)}<p class="q">${esc(src.slice(0, i))}<button class="blank" id="rev" aria-label="가린 말 보기">눌러서 보기</button>${esc(src.slice(i + span.length))}</p>
+      <p class="note">가린 말을 먼저 떠올린 다음 눌러요.</p><div id="after"></div></div>`;
+    $('rev').onclick = () => {
+      $('rev').outerHTML = `<span class="shown">${esc(span)}</span>`;
+      $('after').innerHTML = `<p class="note">시험에서는 이 자리를 "${esc(cur.x.to)}"(으)로 바꿔 내요${cur.x.trap ? ` — ${esc(cur.x.trap)}` : ''}.${cur.x.axis ? ` ${esc(cur.x.axis)}` : ''}</p>
+        <div class="ans"><button class="btn" id="bUn">헷갈림</button><button class="btn pri" id="bSu">확실</button></div>`;
+      $('bSu').onclick = () => mark(true); $('bUn').onclick = () => mark(false);
+      $('bSu').focus();
+    };
+  } else {
+    const x = cur.x;
+    $('play').innerHTML = `<div class="box">${progress()}${head(cur)}<p class="q">${esc(x.text)}</p>
+      <div class="ans"><button class="btn" data-a="O">O 옳다</button><button class="btn" data-a="X">X 틀리다</button></div><div id="after"></div></div>`;
+    $('play').querySelectorAll('[data-a]').forEach(b => b.onclick = () => answer(b.dataset.a));
+  }
+}
+function answer(a) {
+  const x = cur.x, right = a === x.answer, src = cur.set.sents[x.s - 1];
+  $('play').querySelectorAll('[data-a]').forEach(b => { b.disabled = true; });
+  let orig = esc(src);
+  if (x.answer === 'X') { const i = src.indexOf(x.span); if (i >= 0) orig = `${esc(src.slice(0, i))}<del>${esc(x.to)}</del> <ins>${esc(x.span)}</ins>${esc(src.slice(i + x.span.length))}`; }
+  $('after').innerHTML = `<p class="verdict ${right ? 'ok' : 'bad'}">${right ? '맞았어요' : '틀렸어요'} — 정답 ${x.answer}</p>
+    <p><span class="note">판결요지</span><br>${orig}</p>
+    ${x.answer === 'X' ? `<p class="note">함정: ${esc(x.trap)} — 지문은 "${esc(x.to)}", 판례는 "${esc(x.span)}"</p>` : ''}
+    ${x.why ? `<p>${esc(x.why)}</p>` : ''}${x.axis ? `<p class="note">${esc(x.axis)}</p>` : ''}
+    <p class="note">검사: 코드 통과 · 검증 에이전트 판정 ${esc(x.verdict || '')}</p>
+    <div class="ans"><button class="btn pri" id="nx">다음</button></div>`;
+  $('nx').onclick = () => mark(right); $('nx').focus();
+}
+async function mark(sure) {
+  run.seen.add(cur.item);
+  run.last.set(cur.item, sure);
+  if (!sure && !run.again.has(cur.item)) { run.again.add(cur.item); queue.push(cur); run.total++; }
+  await saveMark(cur.item, sure);
+  next();
+}
+async function finish() {
+  const seconds = Math.round((Date.now() - run.t0) / 1000);
+  const fin = [...run.last.values()], s = { unit: run.unit, mode: run.mode, seconds, total: run.seen.size, sure: fin.filter(Boolean).length, unsure: fin.filter(v => !v).length };
+  await saveSession(s);
+  $('play').innerHTML = `<div class="box"><h2>이번 ${run.mode === 'cloze' ? '회독' : '풀기'} 끝</h2><p>${Math.floor(seconds / 60)}분 ${seconds % 60}초 · ${s.total}개 · 끝에 확실 ${s.sure} · 헷갈림 ${s.unsure}${run.again.size ? ` · 다시 본 것 ${run.again.size}` : ''}</p><p class="note">헷갈림은 오늘 다시 나와요. 확실은 ${GAP[1]}일, ${GAP[2]}일, ${GAP[3]}일 … 간격을 늘려 다시 나와요.</p></div>`;
+  run = null; renderUnit(); renderHist();
+}
+async function renderHist() {
+  const u = unitNow(); if (!u) return;
+  const rows = await loadSessions(u.key);
+  $('hist').innerHTML = rows.length ? `<table><thead><tr><th>날짜</th><th>방식</th><th>걸린 시간</th><th>본 것</th><th>확실</th><th>헷갈림</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(String(r.started_at || '').slice(0, 10))}</td><td>${r.mode === 'cloze' ? '회독' : 'O/X'}</td><td>${Math.floor(r.seconds / 60)}분 ${r.seconds % 60}초</td><td>${r.total}</td><td>${r.sure}</td><td>${r.unsure}</td></tr>`).join('')}</tbody></table><p class="note">회독할수록 본 것과 걸린 시간이 줄어야 해요.</p>` : '<p class="note">아직 기록이 없어요.</p>';
+}
+
+/* ---------- 시작 ---------- */
+try { INDEX = await (await fetch('assets/case-index.json')).json(); } catch (e) {}
+if (CFG) { try { await loadScript('vendor/supabase-2.117.2.js'); sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey); ({ data: { session } } = await sb.auth.getSession()); } catch (e) {} }
+await loadMarks();
+buildUnits();
+const P = new URLSearchParams(location.search), want = P.get('unit');
+const pref = lsGet('cc-drill', {});
+const pick = UNITS.find(u => u.key === (want || pref.unit)) || UNITS[0];
+if (pick) { $('ch').value = pick.chapter; fillUnits(); $('un').value = pick.key; }
+mode = P.get('mode') === 'ox' ? 'ox' : pref.mode || 'cloze';
+const setMode = m => { mode = m; document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === m))); lsSet('cc-drill', { unit: $('un').value, mode }); $('play').innerHTML = ''; renderUnit(); };
+document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => setMode(b.dataset.mode));
+$('ch').onchange = () => { fillUnits(); lsSet('cc-drill', { unit: $('un').value, mode }); loadSets(unitNow()); };
+$('un').onchange = () => { lsSet('cc-drill', { unit: $('un').value, mode }); loadSets(unitNow()); };
+$('all').onchange = renderUnit;
+setMode(mode);
+if (pick) loadSets(pick);
+</script>
+</body>
+</html>
