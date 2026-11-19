@@ -84,6 +84,14 @@ th{background:var(--note-bg);font-weight:600}
 .nums .big{font-size:26px;color:var(--ink)}
 .ex{font-size:14.5px}
 .ex li{margin:6px 0}
+select,.btn{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+.btn{cursor:pointer}.btn:disabled{opacity:.5}
+select{max-width:100%}
+.fav-원고{color:var(--code);font-weight:600}.fav-피고{color:var(--src);font-weight:600}.fav-일부,.fav-없음{color:var(--muted)}
+tr.skip td{color:var(--muted)}
+#sdOut td:nth-child(2),#sdOut td:nth-child(3),#sdOut td:nth-child(4),#sdOut th{white-space:nowrap}
+tr.dec td{background:var(--note-bg)}
+.chk{font-size:12px;margin-left:4px}
 @media (max-width:820px){.flow,.roles{grid-template-columns:1fr}.chain,.nums{grid-template-columns:1fr 1fr}}
 </style>
 </head>
@@ -115,19 +123,27 @@ th{background:var(--note-bg);font-weight:600}
 
   <section id="detail" aria-live="polite"></section>
 
-  <h2>3. 지식 층: 용어 사전은 두 가지 일을 해요</h2>
+  <h2>3. 단원별 승패 구조: 채권자취소권</h2>
+  <p class="lead">판례 설명의 뼈대예요. 단원의 요건·효과를 교재 순서대로 칸으로 세우고, 판결이 어느 칸을 판단했는지, 그 칸에서 원고·피고 중 누구에게 유리했는지, 어느 칸에서 승패가 갈렸는지 정리해요. 지금은 채권자취소권만 틀이 있어요.</p>
+  <div class="box" id="frame"></div>
+  <div class="box"><h3 style="margin-top:0">판례로 돌려 보기</h3>
+    <div class="bar" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><select id="sdPick" aria-label="채권자취소 판례"></select><button class="btn" id="sdGo">보기</button><span class="note" id="sdNote"></span></div>
+    <div id="sdOut" aria-live="polite"></div></div>
+
+  <h2>4. 지식 층: 용어 사전은 두 가지 일을 해요</h2>
   <div class="box" id="terms"></div>
 
-  <h2>4. 피드백을 어디에 반영했나</h2>
+  <h2>5. 피드백을 어디에 반영했나</h2>
   <div class="scroll"><table id="fb"></table></div>
 
-  <h2>5. 실제로 돌린 코드 검사</h2>
+  <h2>6. 실제로 돌린 코드 검사</h2>
   <p class="note">지문 변형 엔진의 코드 검사(<code>flipCheck</code>)를 빌드할 때 실제로 돌린 결과예요. AI가 무엇을 내든 이 검사를 통과한 것만 지문이 돼요.</p>
   <div class="box"><ol class="ex" id="flipEx"></ol></div>
   <h3>작업 기록은 날것으로</h3>
   <p class="note">판례 카드의 작업 기록은 단계마다 누가(법제처·코드·AI·검사·자료), 시작부터 몇 초에, 성공했는지(✗ 실패)를 남기고, AI가 대체 방법으로 다시 시도했으면 시도마다 오류 코드를 함께 적어요. 예: <code>법제처 0.4s 원심 서울고등 … 가져왔어요(법원·선고일 확인)</code> · <code>✗ 법제처 0.9s 제1심(…)은 법제처에 공개되지 않았어요</code> · <code>AI 84.2s 쟁점 2개 … (구조화 출력 + 대체 모델: 오류 400 … / 구조화 출력: 성공)</code></p>
 </main>
-<script>
+<script src="config.js"></script>
+<script type="module">
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const $ = id => document.getElementById(id);
 const T = { src: ['재료', 't-src'], code: ['코드', 't-code'], ai: ['AI', 't-ai'], chk: ['검사', 't-chk'] };
@@ -167,6 +183,13 @@ const STAGES = [
     ai: [], chk: [], fail: 'AI를 쓰지 않는 단계예요. 무엇을 다시 보여 줄지는 기록과 규칙으로만 정해요.', prompt: null }
 ];
 
+STAGES.push({ id: 'side', n: '⑦ 승패 구조(단원별)', run: true, who: ['code', 'ai', 'chk'], io: '판결문들 + 단원 틀(요건·효과 칸) → 칸마다 판단·증명책임·유리한 쪽, 승패가 갈린 칸',
+  why: '판례 설명의 뼈대예요. 원고·피고가 이 단원에서 실제로 누구인지(채권자·수익자…) 묶고, 단원의 요건 순서 위에서 어느 칸이 승패를 갈랐는지 보여 줘요. 같은 단원의 판례를 같은 틀로 나란히 볼 수 있어요.',
+  code: ['당사자 칸에서 상고인을 읽고(appealOf), 주문(orderOf)과 합쳐 "대법원 판단이 유리한 쪽"을 먼저 계산해요(favoredOf). 채권자취소 판례 128개 중 126개를 코드만으로 정해요', 'AI가 틀의 칸을 순서대로 다 채웠는지 확인해요', 'AI가 쓴 유리한 쪽이 코드 계산과 다르면 화면에 표시해요'],
+  ai: ['원고·피고의 실제 지위(취소채권자·수익자·전득자)', '틀의 칸마다 판단(충족·결여·다툼 없음·판단 안 함), 증명책임, 유리한 쪽', '승패가 갈린 칸과 그 사실, 보호 축'],
+  chk: ['검증 에이전트: 칸마다 쓴 문장이 근거 문단에 있는지', '민감어 검사: 선의/악의·추정/본다·각하/기각을 판결문과 다르게 썼는지'],
+  fail: '판결문이 다루지 않은 칸은 "판단 안 함"으로 비워요(짐작으로 채우지 않게). 파기환송은 최종 승패가 아니라 대법원 판단의 방향이라고 밝혀요.', prompt: 'side' });
+
 const FB = [
   ['내부 구조를 열어 보여 달라(재료·프롬프트·규칙 순서·파이프라인)', '이 화면. 프롬프트·규칙·스키마를 서버 상수에서 빌드할 때 뽑아 오고, 규칙마다 왜 그 자리에 있는지 적었어요.', '반영'],
   ['수험생의 어떤 고충인지 하나로 좁혀라', '1번: 기출 분석으로 "결론 방향 기억 + 회독 시간"으로 좁혔어요.', '반영'],
@@ -176,6 +199,7 @@ const FB = [
   ['용어가 많아지면 컨텍스트에 다 넣는 방식이 버티나(그래프)', '검사 규칙은 코드에서 돌아 프롬프트에 들어가지 않아요. 지문 변형은 함정 짝만 넣어요. 사전이 커지면 글에 나온 용어와 그 짝만 골라 넣는 방식(짝·무리 그래프)으로 가요.', '설계'],
   ['파기환송이면 하급심이 오염되지 않나', '② 주문을 코드가 읽어 원심을 "파기됨"으로 표시하고, ③ 규칙 5번으로 파기된 원심의 법률 판단·결론을 근거로 쓰지 못하게 했어요. 원심이 인정한 사실은 그대로 써요(파기는 대개 법률 판단을 깨는 것이라). 교재 판례의 절반 이상이 파기 판결이에요.', '반영'],
   ['도구 호출을 날것의 로그로', '작업 기록에 단계별 시각(초)·실패(✗)·재시도 오류 코드를 남겨요.', '반영'],
+  ['판례 설명: 원고·피고 중 누구의 손을 어떤 구조로 들어줬나', '⑦ 승패 구조: 단원 틀(채권자취소권 8칸) 위에서 칸마다 판단·증명책임·유리한 쪽. 유리한 쪽은 코드가 주문·상고인으로 따로 계산해 대조해요.', '반영'],
   ['문제를 풀어 보게', '⑤ 지문 변형 + 회독·지문 화면(drill.html): 판결요지로 O/X 지문, 틀리면 원문과 뒤집은 곳을 나란히 보여 줘요.', '반영'],
   ['내 PDF에 필기하며 공부', '① 교재 재구성 + ⑥ 회독. 종이 필기는 깨끗한 판과의 차이로 한 번 옮겨 와요.', '설계'],
   ['교재·지정 도서를 먼저 찾아 쓰기(RAG)', '질문 답변(/api/ask)은 교재·강의 발췌를 장면별로 붙여요. 카드 엔진은 아직 교재 단원 목록만 써요.', '일부']
@@ -230,8 +254,53 @@ function renderRest() {
     return `<li><span class="note">원문</span> ${esc(x.src)}<br><span class="note">AI가 고른 것</span> ${what}<br>${r.ok ? `<span class="ok">통과</span> → ${esc(r.answer)} 지문 "${esc(r.text)}"${r.trap ? ` <span class="note">(함정: ${esc(r.trap.from)} ↔ ${esc(r.trap.to)})</span>` : ''}` : `<span class="bad">버림</span> — ${esc(r.why)}`}</li>`;
   }).join('');
 }
+const CFG = window.APP_CONFIG && window.APP_CONFIG.supabaseUrl && window.APP_CONFIG.supabaseAnonKey ? window.APP_CONFIG : null;
+let session = null;
+async function loadScript(src) { return new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); }); }
+if (CFG) { try { await loadScript('vendor/supabase-2.117.2.js'); const sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey); ({ data: { session } } = await sb.auth.getSession()); } catch (e) {} }
+
+function renderFrame() {
+  const s = D.sides['채권자취소권'], t = s.tally;
+  $('frame').innerHTML = `<p><b>자리.</b> ${esc(s.frame.roles)}</p>
+    <div class="scroll"><table><thead><tr><th>칸(이 순서로 봐요)</th><th>무엇을 묻나</th><th>교재</th></tr></thead><tbody>${s.frame.reqs.map((x, i) => `<tr><td>${i + 1}. ${esc(x.req)}</td><td>${esc(x.ask)}</td><td>${esc(x.unit)}</td></tr>`).join('')}</tbody></table></div>
+    <p><b>단원 규칙.</b> ${esc(s.frame.rule)}</p>
+    <p><b>코드만으로 본 대법원 판단의 방향</b>(주문 + 상고인, 교재의 채권자취소 판례 ${s.list.length}개): 원고 쪽 ${t['원고'] || 0} · 피고 쪽 ${t['피고'] || 0} · 일부 ${t['일부'] || 0} · 정하지 못함 ${t['정하지 못함'] || 0}(결정 사건). 파기면 상고인 쪽, 상고 기각이면 상대방 쪽으로 쳐요. 원고가 늘 채권자는 아니라서, 실제 지위는 AI가 판결문에서 읽어 묶어요.</p>`;
+  const units = [...new Set(s.list.map(x => x.unit))];
+  $('sdPick').innerHTML = units.map(u => `<optgroup label="${esc(u)}">${s.list.filter(x => x.unit === u).map(x => `<option value="${esc(x.no)}">${esc(x.no)} · ${esc(x.title)} (코드: ${esc(x.fav || '?')})</option>`).join('')}</optgroup>`).join('');
+  $('sdGo').onclick = () => showSide($('sdPick').value, false);
+}
+const mark = x => x && x.ok === true ? '<span class="chk ok" title="근거와 맞아요">✓</span>' : x && x.ok === false ? `<span class="chk bad" title="${esc(x.note || '')}">!</span>` : '';
+const cites = c => (c || []).length ? ` <span class="note">[${(c || []).map(esc).join(' ')}]</span>` : '';
+async function showSide(no, make) {
+  $('sdOut').innerHTML = '<p class="note">불러오는 중…</p>'; $('sdNote').textContent = '';
+  try {
+    let r = await fetch(`/api/side?no=${encodeURIComponent(no)}`), j = r.headers.get('content-type')?.includes('json') ? await r.json() : { error: '판례 서버(/api)에 닿지 못했어요.' };
+    if (r.status === 404 && make) {
+      $('sdOut').innerHTML = '<p class="note">만드는 중이에요(1~2분). 판결문 사슬 → 주문·상고인 → AI → 대조·검사 순서로 돌아가요.</p>';
+      const h = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token };
+      r = await fetch('/api/side', { method: 'POST', headers: h, body: JSON.stringify({ no }) }); const t = await r.text();
+      try { j = JSON.parse(t); } catch (e) { j = { error: '결과를 읽지 못했어요.' }; }
+    }
+    if (j.error) {
+      $('sdOut').innerHTML = `<p class="note">${esc(j.error)}</p>${r.status === 404 ? (session ? '<button class="btn" id="sdMk">이 판례로 만들기</button>' : '<p class="note">만들기는 <a href="./">로그인</a>이 필요해요. 만든 것은 누구나 볼 수 있어요.</p>') : ''}`;
+      if ($('sdMk')) $('sdMk').onclick = () => showSide(no, true);
+      return;
+    }
+    const s = j.side;
+    $('sdOut').innerHTML = `<p><b>${esc(j.court)} ${esc(j.date)} ${esc(j.no)}</b> <span class="note">[${esc(j.name)}] · 주문 ${esc(j.order.kind)} · 상고인 ${esc(j.appeal.appellant || '?')}</span> · <a href="cards.html?make=1#${encodeURIComponent(j.no)}" target="_blank" rel="noopener">판례 카드 ↗</a></p>
+      <p>${s.parties.map(p => `<b>${esc(p.seat)}</b> = ${esc(p.role)}${mark(p)}`).join(' · ')}</p>
+      <p><b>대법원 판단이 유리한 쪽:</b> <span class="fav-${esc(s.favored)}">${esc(s.favored)}</span> ${j.codeFav ? (j.favOk ? '<span class="ok">코드 계산과 같아요</span>' : `<span class="bad">코드 계산은 ${esc(j.codeFav)} — 다름</span>`) : ''}</p>
+      <div class="scroll"><table><thead><tr><th>칸</th><th>판단</th><th>증명</th><th>유리</th><th>내용</th></tr></thead><tbody>${s.cells.map(c => `<tr class="${c.status === '판단 안 함' ? 'skip' : ''}${c.req === s.decisive.req ? ' dec' : ''}"><td>${esc(c.req)}${c.req === s.decisive.req ? ' <b>← 갈린 칸</b>' : ''}</td><td>${esc(c.status)}</td><td>${esc(c.burden)}</td><td class="fav-${esc(c.favored)}">${esc(c.favored)}</td><td>${esc(c.t)}${cites(c.cites)}${mark(c)}</td></tr>`).join('')}</tbody></table></div>
+      ${j.frameOk ? '' : '<p class="bad">틀의 칸이 순서대로 오지 않았어요.</p>'}
+      <p><b>갈린 칸.</b> ${esc(s.decisive.t)}${cites(s.decisive.cites)}${mark(s.decisive)}</p>
+      <p><b>결과.</b> ${esc(s.outcome.t)}${cites(s.outcome.cites)}${mark(s.outcome)}</p>
+      <p><b>누구 편.</b> 보호 ${esc(s.axis.protects)} · 제한 ${esc(s.axis.limits)} · 가치 ${esc(s.axis.value)} ${s.axis.stated ? cites(s.axis.cites) + mark(s.axis) : '<span class="warn">판결문이 직접 말하지 않은 해석이에요</span>'}</p>
+      <details><summary>작업 기록</summary><ul class="ex">${j.work.map(w => `<li>${w.ok === false ? '<span class="bad">✗</span> ' : ''}<b>${esc(w.who)}</b> ${esc(w.msg)} <span class="note">${w.ms != null ? (w.ms / 1000).toFixed(1) + 's' : ''}</span></li>`).join('')}</ul></details>`;
+  } catch (e) { $('sdOut').innerHTML = `<p class="bad">${esc(e.message)}</p>`; }
+}
+
 renderFlow(); renderDetail();
-fetch('assets/engine.json').then(r => r.json()).then(d => { D = d; renderRest(); renderDetail(); })
+fetch('assets/engine.json').then(r => r.json()).then(d => { D = d; renderRest(); renderDetail(); renderFrame(); })
   .catch(() => { $('made').textContent = '엔진 자료(assets/engine.json)를 불러오지 못했어요.'; });
 </script>
 </body>
