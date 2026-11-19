@@ -189,3 +189,35 @@ alter table public.saved_cards enable row level security;
 drop policy if exists "own saved cards" on public.saved_cards;
 create policy "own saved cards" on public.saved_cards for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+
+-- 회독(drill.html): 판결요지 문장마다 확실/헷갈림 기록과 다음에 볼 날(간격 반복). 본인 행만.
+create table if not exists public.review_marks (
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  item text not null check (char_length(item) <= 80),            -- "<사건번호>#s<문장 번호>"
+  box smallint not null default 0 check (box between 0 and 6),   -- 0 헷갈림 … 클수록 간격이 길다
+  due date not null default current_date,
+  seen int not null default 0, wrong int not null default 0,
+  last text check (last in ('sure','unsure')),
+  updated_at timestamptz not null default now(),
+  primary key (user_id, item)
+);
+alter table public.review_marks enable row level security;
+drop policy if exists "own review marks" on public.review_marks;
+create policy "own review marks" on public.review_marks for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+
+-- 회독 한 번의 기록: 걸린 시간과 남은 분량(회독 시간이 줄었는지 보려고)
+create table if not exists public.review_sessions (
+  id bigint generated always as identity primary key,
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  unit text not null check (char_length(unit) <= 120),
+  mode text not null check (mode in ('cloze','ox')),
+  started_at timestamptz not null default now(),
+  seconds int not null check (seconds between 0 and 86400),
+  total int not null, sure int not null, unsure int not null
+);
+alter table public.review_sessions enable row level security;
+drop policy if exists "own review sessions" on public.review_sessions;
+create policy "own review sessions" on public.review_sessions for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+create index if not exists review_sessions_user_unit on public.review_sessions (user_id, unit, started_at desc);
