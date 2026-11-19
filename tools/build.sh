@@ -5,8 +5,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 node tools/check_scenes.js
 node tools/case_index.js   # 사건번호 → 교재 단원·앱 장면(판례 카드가 쓴다)
+node tools/engine_doc.mjs  # 엔진 속 화면(engine.html)의 프롬프트·규칙을 서버 상수에서 뽑는다
 rm -rf dist && mkdir -p dist/vendor
-cp index.html privacy.html shorts.html judgment.html notebook.html terms.html cards.html jd-core.mjs legal-terms.mjs dist/
+cp index.html privacy.html shorts.html judgment.html notebook.html terms.html cards.html engine.html jd-core.mjs legal-terms.mjs dist/
 cp vendor/supabase-*.js dist/vendor/
 cp -r assets dist/
 if [ -n "${SUPABASE_URL:-}" ] && [ -n "${SUPABASE_ANON_KEY:-}" ]; then

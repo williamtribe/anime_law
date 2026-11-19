@@ -95,6 +95,15 @@ export async function structured(c, { system, note, user, schema, effort = 'medi
   throw last;
 }
 
+export const VERIFY_SYSTEM = `판결문 학습 앱의 검증 에이전트예요. 문장마다 붙은 근거(판결문 문단이나 자료)만 보고, 그 근거가 문장을 뒷받침하는지 판정해요.
+- supported: 근거에 그 내용이 있다(바꿔 말한 것은 괜찮다).
+- partial: 일부만 있거나, 근거보다 넓게·세게 말했다.
+- unsupported: 근거에 없거나 근거와 다르다. 다른 판결(1심과 2심, 형사와 민사)의 판단을 섞은 것도 여기다.
+- 판결문에 어떤 주장·판단이 없다는 문장은, 근거로 든 문단(법령의 적용, 항소이유의 요지 등)에 정말 그것이 없으면 supported다.
+- 판결문 밖 자료가 "원문에서 확인된 인용 없음"이면, 요약만으로는 supported가 될 수 없고 partial까지만 준다.
+- "한다/할 수 있다"(필요적/임의적), "이상/초과", "추정/본다", "무효/취소"처럼 법률 효과를 정하는 말이 근거와 다르면 나머지가 맞아도 unsupported예요.
+note에는 판정 이유를 한 줄로 해요체로 써요.`;
+
 const obj = (props, req = Object.keys(props)) => ({ type: 'object', additionalProperties: false, required: req, properties: props });
 const VERIFY_SCHEMA = obj({ results: { type: 'array', items: obj({ i: { type: 'integer' }, verdict: { type: 'string', enum: ['supported', 'partial', 'unsupported'] }, note: { type: 'string' } }) } });
 
@@ -121,14 +130,7 @@ export async function verify(c, note, claims) {
   const prompt = todo.map(({ cl, i }) => `<문장 i="${i}">${cl.text}</문장>\n${cl.cites.map(id => { const s = blocks.get(id) || ctx.get(id); return `<근거 id="${id}" 출처="${s.where}">${s.text}</근거>`; }).join('\n')}`).join('\n\n');
   try {
     const r = await structured(c, {
-      system: `판결문 학습 앱의 검증 에이전트예요. 문장마다 붙은 근거(판결문 문단이나 자료)만 보고, 그 근거가 문장을 뒷받침하는지 판정해요.
-- supported: 근거에 그 내용이 있다(바꿔 말한 것은 괜찮다).
-- partial: 일부만 있거나, 근거보다 넓게·세게 말했다.
-- unsupported: 근거에 없거나 근거와 다르다. 다른 판결(1심과 2심, 형사와 민사)의 판단을 섞은 것도 여기다.
-- 판결문에 어떤 주장·판단이 없다는 문장은, 근거로 든 문단(법령의 적용, 항소이유의 요지 등)에 정말 그것이 없으면 supported다.
-- 판결문 밖 자료가 "원문에서 확인된 인용 없음"이면, 요약만으로는 supported가 될 수 없고 partial까지만 준다.
-- "한다/할 수 있다"(필요적/임의적), "이상/초과", "추정/본다", "무효/취소"처럼 법률 효과를 정하는 말이 근거와 다르면 나머지가 맞아도 unsupported예요.
-note에는 판정 이유를 한 줄로 해요체로 써요.`,
+      system: VERIFY_SYSTEM,
       user: prompt, schema: VERIFY_SCHEMA, effort: 'low', max_tokens: 8000
     });
     for (const x of r.results || []) {

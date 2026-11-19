@@ -94,7 +94,10 @@ summary{cursor:pointer;color:var(--muted);font-size:14px}
 .vk{font-size:12px;font-weight:600;margin-left:2px}
 .vk.y{color:var(--ok)}.vk.n{color:var(--bad)}
 .work{list-style:none;padding:0;margin:6px 0 0;font-size:13.5px}
-.work li{margin:3px 0;display:grid;grid-template-columns:56px 1fr;gap:8px}
+.work li{margin:3px 0;display:grid;grid-template-columns:56px 1fr auto;gap:8px}
+.work .ms{font:12px ui-monospace,monospace;color:var(--muted)}
+.work li.fail span:nth-child(2){color:var(--bad,#b42318)}
+.k.axis{background:#6d3fc0}
 .work .who{font-size:12px;font-weight:600;border:1px solid var(--line);border-radius:6px;text-align:center;align-self:start}
 .dochead{font-weight:600;margin:14px 0 4px;padding-top:8px;border-top:1px solid var(--line)}
 .dochead:first-child{border-top:0;margin-top:0;padding-top:0}
@@ -104,7 +107,7 @@ a.unit{text-decoration:none;color:var(--accent);border-color:var(--accent)}
 </head>
 <body>
 <main>
-  <nav class="track" aria-label="학습 갈래"><a href="./">변리사 학습</a><a href="notebook.html">판결문 학습</a><a href="terms.html">법률 용어 사전</a></nav>
+  <nav class="track" aria-label="학습 갈래"><a href="./">변리사 학습</a><a href="notebook.html">판결문 학습</a><a href="terms.html">법률 용어 사전</a><a href="engine.html">엔진 속</a></nav>
   <h1>판례 카드</h1>
   <p class="lead">교재는 판결요지(법리)만, 판결문은 법리 다음에 사실을 흩어 놓아요. 판례 카드는 쟁점마다 <b>사실관계 → 법리 → 결론</b> 순서로 다시 세우고, 모든 줄에 판결문 문단 번호를 달아요. 법리 문장은 옮겨 적지 않고 판결문에서 직접 잘라 와요. 사건번호를 넣으면 엔진이 대법원 판결과 원심·제1심(법제처에 있으면)을 가져와 카드를 만들고, 문장마다 근거를 검사해요.</p>
   <form class="mk" id="mk"><label class="lbl" for="no">사건번호로 카드 만들기</label><input id="no" placeholder="예: 2005다58656" autocomplete="off"><button class="go" id="go">만들기</button><span class="note" id="mkNote" style="margin:0"></span></form>
@@ -352,6 +355,8 @@ function renderCard() {
         ${side.length ? `<details><summary>곁가지 사실 ${side.length}개 (이 쟁점의 결론에는 쓰이지 않아요)</summary><ul>${side.map(li).join('')}</ul></details>` : ''}</div></div>
       <div class="step"><span class="k law">법리</span><div>${laws}</div></div>
       <div class="step"><span class="k end">결론</span><div><ul>${is.apply.map(li).join('')}<li><b>${esc(is.result.t)}</b> ${chips(is.result.cites)}${check(is.result)}</li></ul></div></div>
+      ${is.axis ? `<div class="step"><span class="k axis">누구 편</span><div><p style="margin:0"><b>보호:</b> ${esc(is.axis.protects)} · <b>제한:</b> ${esc(is.axis.limits)} · <b>가치:</b> ${esc(is.axis.value)}</p>
+        <p style="margin:2px 0 0">${esc(is.axis.t)} ${is.axis.stated ? chips(is.axis.cites) + check(is.axis) : '<span class="warn">판결문이 직접 말하지 않은 해석이에요</span>'}</p></div></div>` : ''}
     </section>`;
   }).join('');
   const edgeChecks = card.edges.map(e => check({ ...e, t: e.label })).join('');
@@ -374,7 +379,7 @@ function renderCard() {
       <li>민감어 검사(문장과 근거 문단 비교): ${stats.terms ? `<span class="warn">경고 ${stats.terms}개</span>` : '<span class="ok">경고 없음</span>'} · <a href="terms.html">검사 규칙</a></li>
       <li>판결문 문단 ${blocks.size - docs.length}개 중 이 카드가 쓴 문단 ${used.size}개(오른쪽에 선으로 표시).</li>
     </ul>
-    ${view.work ? `<h3 style="margin-top:12px">작업 기록</h3><ul class="work">${view.work.map(w => `<li><span class="who">${esc(WHO[w.who] || w.who)}</span><span>${esc(w.msg)}</span></li>`).join('')}</ul>` : ''}
+    ${view.work ? `<h3 style="margin-top:12px">작업 기록</h3><ul class="work">${view.work.map(w => `<li${w.ok === false ? ' class="fail"' : ''}><span class="who">${esc(WHO[w.who] || w.who)}</span><span>${w.ok === false ? '✗ ' : ''}${esc(w.msg)}</span><span class="ms">${w.ms != null ? (w.ms / 1000).toFixed(1) + 's' : ''}</span></li>`).join('')}</ul><p class="note">✗는 실패한 호출이에요. 오른쪽 숫자는 시작부터 걸린 시간이에요. <a href="engine.html">엔진 속 보기</a></p>` : ''}
     <p class="note">${view.human ? '사실·결론 문장은 사람이 쓴 시안이에요.' : '법제처가 판결문을 주고, 코드가 심급을 잇고 문단을 나누고, AI가 사실·결론 문장을 쓰고 법리 위치를 고르고, 검사가 문장마다 근거를 확인했어요.'}</p></div>`;
   renderDoc(used);
 }
